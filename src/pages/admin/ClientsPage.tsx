@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 
 type Environment = "sandbox" | "production";
+type Tenant = { id: number; name: string; nit?: string; status: string };
 type CatalogItem = Record<string, any>;
 
 type ConfirmConfig = {
@@ -40,10 +41,11 @@ type CompanyForm = {
   password: string;
   password_confirmation: string;
   environment: Environment;
+  tenant_id: string;
 };
 
 const inputClass = "h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none transition-all focus:ring-2 focus:ring-[#4F9FF0]/20";
-const emptyForm = (environment: Environment): CompanyForm => ({ request_id: crypto.randomUUID(), company_name: "", nit: "", identity_document_id: "", country_id: "", department_id: "", city_id: "", verification_digit: "", organization_type_id: "", accounting_regime_id: "", fiscal_regime_id: "", address: "", mobile: "+57", phone: "+57", first_name: "", last_name: "", email: "", password: "", password_confirmation: "", environment });
+const emptyForm = (environment: Environment): CompanyForm => ({ request_id: crypto.randomUUID(), company_name: "", nit: "", identity_document_id: "", country_id: "", department_id: "", city_id: "", verification_digit: "", organization_type_id: "", accounting_regime_id: "", fiscal_regime_id: "", address: "", mobile: "+57", phone: "+57", first_name: "", last_name: "", email: "", password: "", password_confirmation: "", environment, tenant_id: "" });
 
 function formatDate(value?: string | null) {
   if (!value) return "Sin registro";
@@ -273,6 +275,27 @@ export function ClientsPage() {
     queryFn: async () => (await apiClient.get<Company[]>("/admin/companies/", { params: { environment, search, provider_status: providerStatus, local_status: localStatus } })).data,
   });
   const catalogsQuery = useQuery({ queryKey: ["company-catalogs", environment], queryFn: async () => (await apiClient.get<{ countries: CatalogItem[]; departments: CatalogItem[]; cities: CatalogItem[]; identity_documents: CatalogItem[]; organization_types: CatalogItem[]; accounting_regimes: CatalogItem[]; fiscal_regimes: CatalogItem[] }>("/admin/companies/catalogs/", { params: { environment } })).data });
+  const tenantsQuery = useQuery({
+    queryKey: ["company-tenants"],
+    queryFn: async () => {
+      const tenants: Tenant[] = [];
+      let page = 1;
+      let hasNextPage = true;
+      while (hasNextPage) {
+        const response = await apiClient.get<Tenant[] | { results: Tenant[]; next: string | null }>("/tenants/", { params: { page } });
+        const data: Tenant[] | { results: Tenant[]; next: string | null } = response.data;
+        if (Array.isArray(data)) {
+          tenants.push(...data);
+          hasNextPage = false;
+        } else {
+          tenants.push(...data.results);
+          hasNextPage = !!data.next;
+          page += 1;
+        }
+      }
+      return tenants;
+    },
+  });
   const syncStatusQuery = useQuery({ queryKey: ["company-provider-status", environment], queryFn: async () => (await apiClient.get<{ ready: boolean; operational_status: string; linked_companies_count: number }>("/admin/companies/provider-sync-status/", { params: { environment } })).data });
   const identityCheckQuery = useQuery({
     queryKey: ["company-identity-check", environment, form.request_id, checkedIdentity.nit, checkedIdentity.email],
@@ -289,6 +312,7 @@ export function ClientsPage() {
   const selectedOrganizationType = catalogs.organization_types.find((item) => optionId(item) === form.organization_type_id);
   const selectedAccountingRegime = catalogs.accounting_regimes.find((item) => optionId(item) === form.accounting_regime_id);
   const selectedFiscalRegime = catalogs.fiscal_regimes.find((item) => optionId(item) === form.fiscal_regime_id);
+  const selectedTenant = tenantsQuery.data?.find((tenant) => String(tenant.id) === form.tenant_id);
   const documentAbbreviation = String(selectedIdentityDocument?.abbreviation || "").toUpperCase();
   const documentCode = String(selectedIdentityDocument?.code || "");
   const requiresVerificationDigit = ["NIT", "CC"].includes(documentAbbreviation) || ["31", "13"].includes(documentCode);
@@ -342,6 +366,7 @@ export function ClientsPage() {
 
   const createPayload = {
     ...form,
+    tenant_id: form.tenant_id ? Number(form.tenant_id) : null,
     identity_document_code: optionCode(selectedIdentityDocument),
     identity_document_name: optionName(selectedIdentityDocument),
     organization_type_code: optionCode(selectedOrganizationType),
@@ -415,6 +440,9 @@ export function ClientsPage() {
         <select value={environment} onChange={(event) => setEnvironment(event.target.value as Environment)} className={inputClass}><option value="sandbox">Sandbox</option><option value="production">Producción</option></select>
       </section>
 
+      {companiesQuery.isLoading && <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 text-sm text-[#39566F]"><Loader2 size={18} className="animate-spin text-[#246FC1]" />Cargando empresas del ambiente seleccionado.</div>}
+      {companiesQuery.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-4 text-sm text-[#A63E4B]"><div><p className="font-bold">No se pudieron consultar las empresas.</p><p className="mt-1">{getApiErrorMessage(companiesQuery.error, "Revisa tu acceso y vuelve a intentarlo.")}</p></div><Button variant="outline" onClick={() => void companiesQuery.refetch()} className="min-h-11 rounded-xl border-[#F2C2C7] bg-white text-[#A63E4B">Reintentar consulta</Button></div>}
+
       <CompaniesTable companies={companiesQuery.data || []} busy={busy} onView={setSelected} onEdit={setEditing} onStats={setStatsCompany} onSync={(company) => confirmCompanyAction(company, "sync")} onEnable={(company) => confirmCompanyAction(company, "enable-provider")} onDisable={(company) => confirmCompanyAction(company, "disable-provider")} onArchive={(company) => confirmCompanyAction(company, "archive")} />
 
       {creating && (
@@ -426,6 +454,16 @@ export function ClientsPage() {
           {formStep === 1 && (
             <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
               <div className="grid gap-4 md:grid-cols-2">
+                <div className="md:col-span-2">
+                  <Field label="Cuenta comercial" hint="Agrupa esta empresa/NIT dentro de una cuenta existente. Si no seleccionas una, se creará una cuenta nueva para esta empresa.">
+                    <select value={form.tenant_id} onChange={(event) => setForm((current) => ({ ...current, tenant_id: event.target.value }))} className={inputClass}>
+                      <option value="">Crear una cuenta nueva</option>
+                      {(tenantsQuery.data || []).filter((tenant) => tenant.status === "active").map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name}{tenant.nit ? ` · NIT ${tenant.nit}` : ""}</option>)}
+                    </select>
+                    {tenantsQuery.isLoading && <p className="mt-1 text-[11px] font-medium text-[#6C8398]">Cargando cuentas existentes…</p>}
+                    {tenantsQuery.isError && <p className="mt-1 text-[11px] font-semibold text-[#C94455]">No se pudieron cargar las cuentas existentes. Puedes continuar y crear una cuenta nueva.</p>}
+                  </Field>
+                </div>
                 <Field label="Razón social" required error={form.company_name && !fieldChecks.companyName ? "Escribe al menos 3 caracteres." : undefined}>
                   <input value={form.company_name} onChange={(e) => setForm((c) => ({ ...c, company_name: e.target.value }))} className={inputClass} placeholder="EMPRESA DEMO SAS" />
                 </Field>
@@ -475,7 +513,7 @@ export function ClientsPage() {
 
           {formStep === 3 && (
             <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-              <div className="grid gap-3 md:grid-cols-2"><Info label="Empresa" value={form.company_name} /><Info label="Tipo identificación" value={optionLabel(selectedIdentityDocument)} /><Info label="Identificación" value={form.nit} /><Info label="DV calculado" value={form.verification_digit || "No aplica"} /><Info label="Tipo contribuyente" value={optionLabel(selectedOrganizationType)} /><Info label="Régimen contable" value={optionLabel(selectedAccountingRegime)} /><Info label="Responsabilidad" value={optionLabel(selectedFiscalRegime)} /><Info label="País" value={<span className="flex items-center gap-2"><ColombiaFlag />Colombia</span>} /><Info label="Departamento" value={optionLabel(selectedDepartment)} /><Info label="Ciudad" value={optionLabel(selectedCity)} /><Info label="Dirección" value={form.address} /><Info label="Celular" value={form.mobile} /><Info label="Teléfono" value={form.phone} /><Info label="Responsable" value={`${form.first_name} ${form.last_name}`} /><Info label="Correo" value={form.email} /><Info label="Ambiente" value={environment === "sandbox" ? "Sandbox" : "Producción"} /></div>
+              <div className="grid gap-3 md:grid-cols-2"><Info label="Empresa" value={form.company_name} /><Info label="Cuenta comercial" value={selectedTenant?.name || "Cuenta nueva"} /><Info label="Tipo identificación" value={optionLabel(selectedIdentityDocument)} /><Info label="Identificación" value={form.nit} /><Info label="DV calculado" value={form.verification_digit || "No aplica"} /><Info label="Tipo contribuyente" value={optionLabel(selectedOrganizationType)} /><Info label="Régimen contable" value={optionLabel(selectedAccountingRegime)} /><Info label="Responsabilidad" value={optionLabel(selectedFiscalRegime)} /><Info label="País" value={<span className="flex items-center gap-2"><ColombiaFlag />Colombia</span>} /><Info label="Departamento" value={optionLabel(selectedDepartment)} /><Info label="Ciudad" value={optionLabel(selectedCity)} /><Info label="Dirección" value={form.address} /><Info label="Celular" value={form.mobile} /><Info label="Teléfono" value={form.phone} /><Info label="Responsable" value={`${form.first_name} ${form.last_name}`} /><Info label="Correo" value={form.email} /><Info label="Ambiente" value={environment === "sandbox" ? "Sandbox" : "Producción"} /></div>
               <LiveChecks checks={fieldChecks} />
             </div>
           )}
@@ -516,7 +554,8 @@ function CompaniesTable({ companies, busy, onView, onEdit, onStats, onSync, onEn
 function DetailModal({ company, environment, onClose, onEdit, onStats, onSettings, onDian }: { company: Company; environment: Environment; onClose: () => void; onEdit: () => void; onStats: () => void; onSettings: () => void; onDian: (resource: DianResource) => void }) {
   const [tab, setTab] = useState("resumen");
   const link = company.provider_link;
-  return <Modal title={company.legal_name} onClose={onClose} wide><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold text-[#39566F]">NIT {company.nit}</p><div className="mt-2 flex flex-wrap gap-2"><StatusPill value={link?.provider_status} label={`Proveedor: ${link?.provider_status_label || "Sin registro"}`} /><StatusPill value={company.onboarding_status} label={`Facturación: ${company.onboarding_status_label}`} /></div></div><div className="flex gap-2"><Button onClick={onEdit} className="rounded-xl"><Pencil size={16} className="mr-2" />Editar</Button><Button variant="outline" onClick={onStats} className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"><BarChart3 size={16} className="mr-2" />Estadísticas</Button><Button variant="outline" onClick={onSettings} className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"><Settings size={16} className="mr-2" />Configuración</Button></div></div><div className="mb-5 flex flex-wrap gap-2">{["resumen", "empresa", "proveedor", "dian", "actividad"].map((item) => <button key={item} onClick={() => setTab(item)} className={cn("rounded-xl px-3 py-2 text-sm font-bold capitalize", tab === item ? "bg-[#E8F0FE] text-[#246FC1]" : "bg-[#F8FCFF] text-[#6C8398] hover:text-[#102F4B]")}>{item}</button>)}</div>{tab === "resumen" && <div className="grid gap-3 md:grid-cols-2"><Info label="Correo" value={company.email} /><Info label="Responsable" value={`${company.owner_first_name} ${company.owner_last_name}`} /><Info label="Dirección" value={company.address} /><Info label="Celular" value={company.mobile} /></div>}{tab === "empresa" && <div className="grid gap-3 md:grid-cols-2"><Info label="País" value={company.country_id} /><Info label="Departamento" value={company.department_id} /><Info label="Ciudad" value={company.city_id} /><Info label="Ejecutivo" value={company.assigned_executive} /><Info label="Notas" value={company.notes} /></div>}{tab === "proveedor" && <div className="grid gap-3 md:grid-cols-2"><Info label="ID de empresa en proveedor" value={link?.matias_company_id} /><Info label="Identificador de cliente" value={link?.matias_client_uuid} /><Info label="Empresa principal" value={link?.parent_company_uuid} /><Info label="Ambiente" value={link?.environment} /><Info label="Última sincronización" value={formatDate(link?.last_sync_at)} /><Info label="Último error" value={link?.last_error_message || "Ninguno"} /><div className="md:col-span-2"><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-[#F8FCFF] p-4 text-xs text-[#39566F]">{JSON.stringify(link?.last_remote_snapshot || {}, null, 2)}</pre></div></div>}{tab === "dian" && <DianChecklist company={company} environment={environment} onConfigure={onDian} />}{tab === "actividad" && <div className="space-y-2">{company.recent_attempts.map((attempt) => <div key={attempt.id} className="rounded-2xl border border-[#D9ECFA] p-3 text-sm"><div className="flex justify-between gap-3"><b className="text-[#102F4B]">{attempt.operation}</b><StatusPill value={attempt.successful ? "REGISTERED" : "SYNC_ERROR"} label={attempt.successful ? "Correcto" : "Error"} /></div><p className="mt-1 text-xs text-[#6C8398]">{attempt.http_method} {attempt.endpoint} · HTTP {attempt.http_status ?? "-"} · {formatDate(attempt.created_at)}</p>{attempt.error_message && <p className="mt-1 text-xs font-semibold text-[#C94455]">{attempt.error_message}</p>}</div>)}</div>}</Modal>;
+  const recommendation = !link?.matias_client_uuid ? "Sin client_uuid confirmado. Usa Sincronizar para consultar el registro remoto." : !link.enabled_in_provider ? "Cliente vinculado pero deshabilitado en MATIAS. Habilítalo solo si ya está autorizado." : link.last_error_message ? "La última operación reportó un error. Revisa el detalle y la actividad antes de reintentar." : "No se recomienda una acción automática. Verifica software, resolución, rangos y certificado en DIAN.";
+  return <Modal title={company.legal_name} onClose={onClose} wide><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold text-[#39566F]">NIT {company.nit}</p><div className="mt-2 flex flex-wrap gap-2"><StatusPill value={link?.provider_status} label={`Proveedor: ${link?.provider_status_label || "Sin registro"}`} /><StatusPill value={company.onboarding_status} label={`Facturación: ${company.onboarding_status_label}`} />{environment === "sandbox" && <span className="rounded-full bg-[#E8F0FE] px-3 py-1 text-xs font-bold text-[#246FC1]">Sandbox · pruebas</span>}</div></div><div className="flex flex-wrap gap-2"><Button onClick={onEdit} className="min-h-11 rounded-xl"><Pencil size={16} className="mr-2" />Editar</Button><Button variant="outline" onClick={onStats} className="min-h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"><BarChart3 size={16} className="mr-2" />Estadísticas</Button><Button variant="outline" onClick={onSettings} className="min-h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"><Settings size={16} className="mr-2" />Configuración</Button></div></div><section aria-label="Estado de la conexión de empresa" className="mb-5 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Info label="client_uuid" value={link?.matias_client_uuid || "Aún no confirmado"} /><Info label="Estado MATIAS" value={link?.provider_status_label || link?.provider_status || "Sin vínculo"} /><Info label="Última sincronización" value={formatDate(link?.last_sync_at)} /><Info label="Último error" value={link?.last_error_message || "Sin error registrado"} /></div><p className="mt-3 rounded-xl bg-white p-3 text-sm text-[#39566F]"><b className="text-[#102F4B]">Acción recomendada:</b> {recommendation}</p><p className="mt-2 text-xs text-[#6C8398]">Los datos del vínculo se obtienen de la ficha existente de empresa; esta pantalla no consulta una lista global de MATIAS.</p></section><div role="tablist" aria-label="Detalle de empresa" className="mb-5 flex flex-wrap gap-2">{["resumen", "empresa", "proveedor", "dian", "actividad"].map((item) => <button type="button" role="tab" aria-selected={tab === item} key={item} onClick={() => setTab(item)} className={cn("min-h-11 rounded-xl px-3 text-sm font-bold capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]", tab === item ? "bg-[#E8F0FE] text-[#246FC1]" : "bg-[#F8FCFF] text-[#6C8398] hover:text-[#102F4B]")}>{item}</button>)}</div>{tab === "resumen" && <div className="grid gap-3 md:grid-cols-2"><Info label="Correo" value={company.email} /><Info label="Responsable" value={`${company.owner_first_name} ${company.owner_last_name}`} /><Info label="Dirección" value={company.address} /><Info label="Celular" value={company.mobile} /></div>}{tab === "empresa" && <div className="grid gap-3 md:grid-cols-2"><Info label="País" value={company.country_id} /><Info label="Departamento" value={company.department_id} /><Info label="Ciudad" value={company.city_id} /><Info label="Ejecutivo" value={company.assigned_executive} /><Info label="Notas" value={company.notes} /></div>}{tab === "proveedor" && <div className="grid gap-3 md:grid-cols-2"><Info label="ID de empresa en proveedor" value={link?.matias_company_id} /><Info label="Identificador de cliente" value={link?.matias_client_uuid} /><Info label="Empresa principal" value={link?.parent_company_uuid} /><Info label="Ambiente" value={link?.environment} /><Info label="Última sincronización" value={formatDate(link?.last_sync_at)} /><Info label="Último error" value={link?.last_error_message || "Ninguno"} /><div className="md:col-span-2"><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-[#F8FCFF] p-4 text-xs text-[#39566F]">{JSON.stringify(link?.last_remote_snapshot || {}, null, 2)}</pre></div></div>}{tab === "dian" && <DianChecklist company={company} environment={environment} onConfigure={onDian} />}{tab === "actividad" && <div className="space-y-2">{company.recent_attempts.length ? company.recent_attempts.map((attempt) => <div key={attempt.id} className="rounded-2xl border border-[#D9ECFA] p-3 text-sm"><div className="flex justify-between gap-3"><b className="text-[#102F4B]">{attempt.operation}</b><StatusPill value={attempt.successful ? "REGISTERED" : "SYNC_ERROR"} label={attempt.successful ? "Correcto" : "Error"} /></div><p className="mt-1 text-xs text-[#6C8398]">{attempt.http_method} {attempt.endpoint} · HTTP {attempt.http_status ?? "-"} · {formatDate(attempt.created_at)}</p>{attempt.error_message && <p className="mt-1 text-xs font-semibold text-[#C94455]">{attempt.error_message}</p>}</div>) : <p className="text-sm text-[#6C8398]">Sin intentos registrados para esta empresa.</p>}</div>}</Modal>;
 }
 
 type DianResource = "software" | "resolutions" | "numbering-range" | "certificate";
@@ -548,7 +587,7 @@ function DianChecklist({ company, environment, onConfigure }: { company: Company
     { title: "Software DIAN", resource: "software" as const, done: !!providerData?.software?.data && extractProviderRows(providerData.software.data).length > 0, detail: providerData?.software?.error || "Consultar o registrar el software vinculado al cliente." },
     { title: "Pruebas DIAN", resource: "software" as const, done: false, detail: providerData?.software?.error || "Iniciar el set de pruebas del software registrado." },
     { title: "Resolución DIAN", resource: "resolutions" as const, done: !!providerData?.resolutions?.data && extractProviderRows(providerData.resolutions.data).length > 0, detail: providerData?.resolutions?.error || "Revisar autorización, prefijo, consecutivos y vigencia." },
-    { title: "Certificado de firma", resource: "certificate" as const, done: environment === "sandbox" ? !!providerData?.certificate && !providerData.certificate.error : !!(providerData?.certificate?.data && Object.keys(providerData.certificate.data).length), detail: providerData?.certificate?.error || (environment === "sandbox" ? "MATIAS asigna un Test Cert automáticamente en Sandbox; la consulta confirma acceso a su metadata." : "Consultar certificado productivo y controlar su fecha real de expiración.") },
+    { title: "Certificado de firma", resource: "certificate" as const, done: !!(providerData?.certificate?.data && Object.keys(providerData.certificate.data).length), detail: providerData?.certificate?.error || (environment === "sandbox" ? "MATIAS asigna un Test Cert automáticamente en Sandbox; se marca disponible solo si la consulta devuelve metadata." : "Consultar certificado productivo y controlar su fecha real de expiración.") },
     { title: "Rangos sincronizados con DIAN", resource: "numbering-range" as const, done: !!providerData?.ranges?.data && extractProviderRows(providerData.ranges.data).length > 0, detail: providerData?.ranges?.error || "Consultar la numeración autorizada y su vigencia oficial." },
   ];
   const resourceErrors = Object.values(providerData || {}).filter((item) => item.error).length;
@@ -732,9 +771,18 @@ function RemoteJsonModal({ title, endpoint, environment, onClose }: { title: str
 
 function SettingsModal({ company, environment, onClose }: { company: Company; environment: Environment; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [key, setKey] = useState("invoice_prefix");
+  const [settingId, setSettingId] = useState("");
   const [value, setValue] = useState("");
   const query = useQuery({ queryKey: ["company-settings", company.id, environment], queryFn: async () => (await apiClient.get(`/admin/companies/${company.id}/settings/`, { params: { environment } })).data });
-  const mutation = useMutation({ mutationFn: async () => (await apiClient.put(`/admin/companies/${company.id}/settings/`, { environment, setting_key: key, setting_value: value })).data, onSuccess: () => { toast.success("Configuración actualizada en proveedor"); queryClient.invalidateQueries({ queryKey: ["company-settings", company.id, environment] }); }, onError: (error: any) => toast.error(getApiErrorMessage(error, "No se pudo actualizar configuración.")) });
-  return <Modal title={`Configuración proveedor · ${company.legal_name}`} onClose={onClose} wide><div className="mb-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]"><Field label="Clave"><input value={key} onChange={(e) => setKey(e.target.value)} className={inputClass} /></Field><Field label="Valor"><input value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} /></Field><div className="flex items-end"><Button onClick={() => mutation.mutate()} disabled={!key || mutation.isPending} className="h-11 rounded-xl">Actualizar</Button></div></div>{query.isLoading ? <p className="text-sm text-[#6C8398]">Consultando proveedor...</p> : <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-2xl bg-[#F8FCFF] p-4 text-xs text-[#39566F]">{JSON.stringify(query.data || {}, null, 2)}</pre>}</Modal>;
+  const responseData = query.data as { settings?: Array<{ id: number; value: string; setting?: { key_value?: string; description?: string } }>; dataRecords?: { settings?: Array<{ id: number; value: string; setting?: { key_value?: string; description?: string } }> } } | undefined;
+  const settings = responseData?.settings || responseData?.dataRecords?.settings || [];
+  useEffect(() => {
+    if (settings.length && !settings.some((setting) => String(setting.id) === settingId)) {
+      setSettingId(String(settings[0].id));
+      setValue(settings[0].value ?? "");
+    }
+  }, [settings, settingId]);
+  const selectedSetting = settings.find((setting) => String(setting.id) === settingId);
+  const mutation = useMutation({ mutationFn: async () => (await apiClient.put(`/admin/companies/${company.id}/settings/`, { environment, setting_id: Number(settingId), setting_value: value })).data, onSuccess: () => { toast.success("Configuración actualizada en proveedor"); queryClient.invalidateQueries({ queryKey: ["company-settings", company.id, environment] }); }, onError: (error: any) => toast.error(getApiErrorMessage(error, "No se pudo actualizar configuración.")) });
+  return <Modal title={`Configuración proveedor · ${company.legal_name}`} onClose={onClose} wide><div className="mb-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]"><Field label="Configuración"><select value={settingId} onChange={(event) => { const selected = settings.find((setting) => String(setting.id) === event.target.value); setSettingId(event.target.value); setValue(selected?.value ?? ""); }} disabled={!settings.length} className={inputClass}><option value="">Seleccionar configuración</option>{settings.map((setting) => <option key={setting.id} value={setting.id}>{setting.setting?.key_value || `Configuración ${setting.id}`}{setting.setting?.description ? ` · ${setting.setting.description}` : ""}</option>)}</select></Field><Field label="Valor"><input value={value} onChange={(event) => setValue(event.target.value)} disabled={!selectedSetting} className={inputClass} /></Field><div className="flex items-end"><Button onClick={() => mutation.mutate()} disabled={!settingId || mutation.isPending || query.isLoading} className="h-11 rounded-xl">Actualizar</Button></div></div>{query.isLoading ? <p role="status" className="text-sm text-[#6C8398]">Consultando proveedor...</p> : query.isError ? <div role="alert" className="rounded-xl bg-[#FFF6F6] p-3 text-sm text-[#A63E4B]">{getApiErrorMessage(query.error, "No se pudo consultar la configuración.")}</div> : settings.length ? <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-2xl bg-[#F8FCFF] p-4 text-xs text-[#39566F]">{JSON.stringify(query.data || {}, null, 2)}</pre> : <p className="text-sm text-[#6C8398]">MATIAS no devolvió configuraciones editables para este cliente.</p>}</Modal>;
 }
