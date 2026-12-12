@@ -86,3 +86,19 @@
 [data-sileo-viewport] {
   z-index: 100000 !important;
 }
+
+[data-sileo-title] {
+  text-transform: none !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+}
+
+[data-sileo-description] {
+  color: rgba(255, 255, 255, 0.9) !important;
+  font-size: 0.8125rem !important;
+  line-height: 1.35 !important;
+}
+
+[data-sileo-svg] {
+  filter: drop-shadow(0 12px 28px rgba(16, 47, 75, 0.24));
+}

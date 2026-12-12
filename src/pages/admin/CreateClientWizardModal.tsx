@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
 export type Environment = "sandbox" | "production";
@@ -363,6 +364,19 @@ export function CreateClientWizardModal({
     }
   }, [form.nit, form.verification_digit, requiresDv, setForm]);
 
+  // Real-time AJAX duplicate notifications
+  useEffect(() => {
+    if (open && existingNit && /^\d{5,15}$/.test(form.nit)) {
+      toast.error("Documento duplicado", `El número ${form.nit} ya está registrado en ${environment === "sandbox" ? "Sandbox" : "Producción"}.`);
+    }
+  }, [open, existingNit, form.nit, environment]);
+
+  useEffect(() => {
+    if (open && existingEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("Correo ya registrado", "Ya existe un cliente o usuario con este correo electrónico.");
+    }
+  }, [open, existingEmail, form.email]);
+
   const selectedOrg = catalogs.organization_types.find((o) => optionId(o) === form.organization_type_id);
   const selectedAcc = catalogs.accounting_regimes.find((r) => optionId(r) === form.accounting_regime_id);
   const selectedFis = catalogs.fiscal_regimes.find((r) => optionId(r) === form.fiscal_regime_id);
@@ -455,6 +469,74 @@ export function CreateClientWizardModal({
   const radius = 20;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (progressPct / 100) * circumference;
+
+  const handleNextStep = () => {
+    if (step === 1 && !step1Valid) {
+      setTouched((t) => ({ ...t, nit: true, nit_confirm: true }));
+      if (!selectedDoc) {
+        toast.warning("Tipo de documento", "Selecciona el tipo de documento del cliente.");
+      } else if (!/^\d{5,15}$/.test(form.nit)) {
+        toast.warning("Documento inválido", "Ingresa entre 5 y 15 dígitos numéricos.");
+      } else if (existingNit) {
+        toast.error("Documento duplicado", "Ya existe un cliente con este número en el ambiente actual.");
+      } else if (form.nit !== form.nit_confirm) {
+        toast.warning("Confirmación pendiente", "Los números de documento no coinciden.");
+      } else if (identityChecking) {
+        toast.info("Verificando documento", "Espera un segundo mientras validamos disponibilidad.");
+      }
+      return;
+    }
+    if (step === 2 && !step2Valid) {
+      if (form.company_name.trim().length < 3) {
+        toast.warning("Razón social requerida", "Ingresa al menos 3 caracteres.");
+      } else {
+        toast.warning("Datos tributarios", "Completa el tipo de contribuyente, régimen y responsabilidad.");
+      }
+      return;
+    }
+    if (step === 3 && !step3Valid) {
+      if (!/^\+57\d{10}$/.test(form.mobile)) {
+        toast.warning("Celular inválido", "Ingresa un número celular colombiano de 10 dígitos.");
+      } else if (!selectedCity) {
+        toast.warning("Ciudad requerida", "Selecciona la ciudad o municipio del cliente.");
+      } else if (form.address.trim().length < 5) {
+        toast.warning("Dirección inválida", "Ingresa una dirección de al menos 5 caracteres.");
+      } else if (phoneDigits.length > 0 && phoneDigits.length < 10) {
+        toast.warning("Teléfono fijo inválido", "Si ingresas teléfono fijo, debe tener 10 dígitos.");
+      }
+      return;
+    }
+    if (step === 4 && !step4Valid) {
+      setTouched((t) => ({ ...t, email: true }));
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+        toast.warning("Correo inválido", "Ingresa un correo electrónico válido.");
+      } else if (existingEmail) {
+        toast.error("Correo duplicado", "Ya existe un cliente o usuario con este correo.");
+      } else if (form.first_name.trim().length < 2 || form.last_name.trim().length < 2) {
+        toast.warning("Titular requerido", "Ingresa nombres y apellidos del titular.");
+      } else if (!pwdChecks.min8) {
+        toast.warning("Contraseña insegura", "La contraseña debe tener al menos 8 caracteres.");
+      } else if (form.password !== form.password_confirmation) {
+        toast.warning("Contraseñas distintas", "La confirmación de contraseña no coincide.");
+      } else if (identityChecking) {
+        toast.info("Verificando correo", "Espera un segundo mientras validamos disponibilidad.");
+      }
+      return;
+    }
+    setStep((s) => s + 1);
+  };
+
+  const handleFinalSubmit = () => {
+    if (!providerReady) {
+      toast.error("Proveedor no listo", "Verifica la conexión con MATIAS antes de crear el cliente.");
+      return;
+    }
+    if (!form.accepted_terms) {
+      toast.warning("Confirmación requerida", "Marca la casilla para confirmar que los datos son verídicos.");
+      return;
+    }
+    onSubmit();
+  };
 
   const selectCity = (city: CatalogItem) => {
     const deptId = cityDepartmentId(city);
@@ -801,7 +883,10 @@ export function CreateClientWizardModal({
                           <input
                             inputMode="numeric"
                             value={form.nit_confirm}
-                            onPaste={(e) => e.preventDefault()}
+                            onPaste={(e) => {
+                              e.preventDefault();
+                              toast.warning("Pegado desactivado", "Escribe manualmente la confirmación del documento.");
+                            }}
                             onBlur={() => setTouched((t) => ({ ...t, nit_confirm: true }))}
                             onChange={(e) => setForm((c) => ({ ...c, nit_confirm: onlyNumbers(e.target.value, 15) }))}
                             placeholder="Repite el número"
@@ -1449,8 +1534,7 @@ export function CreateClientWizardModal({
                 {step < 5 ? (
                   <Button
                     type="button"
-                    disabled={!stepValidMap[step]}
-                    onClick={() => setStep((s) => s + 1)}
+                    onClick={handleNextStep}
                     className="h-11 rounded-xl bg-[#246FC1] px-6 font-bold text-white hover:bg-[#1B5AA0]"
                   >
                     Continuar →
@@ -1458,8 +1542,8 @@ export function CreateClientWizardModal({
                 ) : (
                   <Button
                     type="button"
-                    disabled={!stepValidMap[5] || submitting}
-                    onClick={onSubmit}
+                    disabled={submitting}
+                    onClick={handleFinalSubmit}
                     className="h-11 rounded-xl bg-[#178C68] px-6 font-bold text-white hover:bg-[#127254]"
                   >
                     {submitting ? (

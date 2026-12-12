@@ -333,39 +333,55 @@ export function ClientsPage() {
 
   const createMutation = useMutation({
     mutationFn: async () => (await apiClient.post<Company>("/admin/companies/", createPayload)).data,
-    onMutate: () => toast.loading("Creando cliente y conectando con MATIAS…"),
+    onMutate: () => toast.loading("Creando cliente", "Registrando datos en NUVVI y conectando con MATIAS…"),
     onSuccess: (company, _variables, toastId) => {
       if (toastId) toast.dismiss(toastId);
       const providerStatus = company.provider_link?.provider_status;
       if (providerStatus === "REGISTERED") {
-        toast.success("Cliente creado y sincronizado", "El cliente quedó registrado en NUVVI y MATIAS.");
+        toast.success("Cliente creado", `${company.legal_name} quedó registrado y sincronizado con MATIAS.`);
       } else {
-        toast.warning("Cliente creado con sincronización pendiente", "El proveedor aún no confirmó sus identificadores. Puedes usar Sincronizar.");
+        toast.warning("Sincronización pendiente", "El cliente fue creado, pero MATIAS aún no confirmó sus identificadores. Usa Sincronizar.");
       }
       queryClient.invalidateQueries({ queryKey: ["companies"] });
       queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
       setCreating(false); setSelected(company); setForm(emptyForm(environment));
     },
-    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-identity-check"] }); toast.error(getApiErrorMessage(error, "No se pudo crear el cliente.")); },
+    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-identity-check"] }); toast.error("Error al crear cliente", getApiErrorMessage(error, "No se pudo crear el cliente.")); },
   });
 
   const updateMutation = useMutation({
     mutationFn: async (payload: Partial<ClientFormState> & { id: string }) => (await apiClient.patch<Company>(`/admin/companies/${payload.id}/`, { ...payload, environment })).data,
-    onMutate: () => toast.loading("Guardando cambios del cliente…"),
-    onSuccess: (company, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.success("Cliente actualizado correctamente."); queryClient.invalidateQueries({ queryKey: ["companies"] }); setEditing(null); setSelected(company); },
-    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.error(getApiErrorMessage(error, "No se pudieron guardar los cambios.")); },
+    onMutate: () => toast.loading("Actualizando cliente", "Guardando cambios en NUVVI…"),
+    onSuccess: (company, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.success("Cliente actualizado", `${company.legal_name} se actualizó correctamente.`); queryClient.invalidateQueries({ queryKey: ["companies"] }); setEditing(null); setSelected(company); },
+    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.error("Error al actualizar", getApiErrorMessage(error, "No se pudieron guardar los cambios.")); },
   });
 
   const actionMutation = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: "sync" | "enable-provider" | "disable-provider" | "archive" }) => (await apiClient.post<Company>(`/admin/companies/${id}/${action}/`, { environment })).data,
-    onSuccess: (company, variables) => { toast.success(variables.action === "archive" ? "Cliente eliminado de NUVVI y deshabilitado en el proveedor." : "Acción completada en el proveedor."); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-provider-status"] }); setSelected(variables.action === "archive" ? null : company); },
-    onError: (error: any) => toast.error(getApiErrorMessage(error, "No se pudo ejecutar la acción.")),
+    onSuccess: (company, variables) => {
+      if (variables.action === "archive") {
+        toast.success("Cliente eliminado", "Se deshabilitó en MATIAS y se archivó en NUVVI.");
+      } else {
+        toast.success("Acción completada", `${company.legal_name} actualizado en el proveedor.`);
+      }
+      queryClient.invalidateQueries({ queryKey: ["companies"] });
+      queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
+      setSelected(variables.action === "archive" ? null : company);
+    },
+    onError: (error: any) => toast.error("Error en proveedor", getApiErrorMessage(error, "No se pudo ejecutar la acción.")),
   });
 
   const reconcileMutation = useMutation({
     mutationFn: async () => (await apiClient.post("/admin/companies/reconcile/", { environment })).data,
-    onSuccess: (data: any) => { toast.success(`Sincronización completada: ${data.imported} nuevos, ${data.updated} actualizados${data.skipped ? ` y ${data.skipped} omitidos por datos incompletos` : ""}. ${data.remote_count} clientes encontrados.`); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-provider-status"] }); },
-    onError: (error: any) => toast.error(getApiErrorMessage(error, "No se pudo sincronizar con el proveedor.")),
+    onSuccess: (data: any) => {
+      toast.success(
+        "Sincronización completada",
+        `${data.imported} nuevos · ${data.updated} actualizados${data.skipped ? ` · ${data.skipped} omitidos` : ""} · ${data.remote_count} encontrados`
+      );
+      queryClient.invalidateQueries({ queryKey: ["companies"] });
+      queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
+    },
+    onError: (error: any) => toast.error("Error al sincronizar", getApiErrorMessage(error, "No se pudo sincronizar con el proveedor.")),
   });
   const isBusy = createMutation.isPending || updateMutation.isPending || actionMutation.isPending || reconcileMutation.isPending;
 
