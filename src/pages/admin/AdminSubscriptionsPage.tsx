@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -28,16 +29,17 @@ import {
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import type {
   ApiResponse,
+  Company,
   Plan,
   PlanBundle,
   Subscription,
   SubscriptionCreateInput,
   SubscriptionPayment,
-  Tenant,
 } from "@/types";
 
 type TabKey = "suscripciones" | "cobros" | "vencimientos" | "consumo";
@@ -494,6 +496,25 @@ function SubscriptionsTab({
   const [reviewNotes, setReviewNotes] = useState("");
 
   const sub = detailQuery.data;
+
+  const offerOptions = useMemo<SearchableSelectOption[]>(() => {
+    return [
+      ...plans.map((p) => ({
+        value: `plan:${p.id}`,
+        label: p.name,
+        sublabel: p.monthly_price ? `${formatCop(p.monthly_price)}/mes` : "Cotización",
+        group: "Planes",
+        keywords: p.code || "",
+      })),
+      ...bundles.map((b) => ({
+        value: `bundle:${b.id}`,
+        label: b.name,
+        sublabel: b.monthly_price ? `${formatCop(b.monthly_price)}/mes` : "Cotización",
+        group: "Combos",
+        keywords: b.slug || "",
+      })),
+    ];
+  }, [plans, bundles]);
 
   const transitionMutation = useMutation({
     mutationFn: async ({ status, reason }: { status: Subscription["status"]; reason: string }) =>
@@ -1049,23 +1070,14 @@ function SubscriptionsTab({
                         changePlanMutation.mutate();
                       }}
                     >
-                      <select value={offer} onChange={(e) => setOffer(e.target.value)} className={inputClass}>
-                        <option value="">Selecciona nuevo plan o combo</option>
-                        <optgroup label="Planes">
-                          {plans.map((p) => (
-                            <option key={p.id} value={`plan:${p.id}`}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Combos">
-                          {bundles.map((b) => (
-                            <option key={b.id} value={`bundle:${b.id}`}>
-                              {b.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
+                      <SearchableSelect
+                        options={offerOptions}
+                        value={offer}
+                        onChange={setOffer}
+                        placeholder="Selecciona nuevo plan o combo"
+                        searchPlaceholder="Buscar plan o combo..."
+                        emptyText="Sin planes disponibles"
+                      />
                       <div className="grid grid-cols-2 gap-2">
                         <select value={cycle} onChange={(e) => setCycle(e.target.value as BillingCycle)} className={inputClass}>
                           {billingCycles.map((c) => (
@@ -1342,9 +1354,10 @@ function PaymentsTab({
         </div>
       </section>
 
-      {reviewPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102F4B]/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-2xl">
+      {reviewPayment &&
+        createPortal(
+          <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/45 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-[#102F4B]">
                 Verificar pago #{reviewPayment.id}
@@ -1403,14 +1416,16 @@ function PaymentsTab({
                   {verifyMutation.isPending ? "Guardando..." : "Confirmar"}
                 </Button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
 
-      {newOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102F4B]/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-2xl">
+      {newOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/45 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-[#102F4B]">Registrar cobro / pago</h3>
               <button type="button" onClick={() => setNewOpen(false)} className="text-[#6C8398]">
@@ -1424,14 +1439,19 @@ function PaymentsTab({
                 createMutation.mutate();
               }}
             >
-              <select required value={newSubId} onChange={(e) => setNewSubId(e.target.value)} className={inputClass}>
-                <option value="">Selecciona suscripción</option>
-                {subscriptions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    #{s.id} · {s.tenant_detail?.name} ({s.plan_snapshot?.name})
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                options={subscriptions.map((s) => ({
+                  value: String(s.id),
+                  label: s.tenant_detail?.name || `Cuenta #${s.tenant}`,
+                  sublabel: `${s.plan_snapshot?.name || "Plan"} · #${s.id}`,
+                  keywords: s.tenant_detail?.nit || "",
+                }))}
+                value={newSubId}
+                onChange={setNewSubId}
+                placeholder="Selecciona suscripción"
+                searchPlaceholder="Buscar cliente o suscripción..."
+                emptyText="No se encontraron suscripciones"
+              />
               <input
                 required
                 type="number"
@@ -1462,10 +1482,11 @@ function PaymentsTab({
                   Guardar pago
                 </Button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -1704,13 +1725,60 @@ function CreateSubscriptionModal({
   const [discountPercent, setDiscountPercent] = useState("0");
   const [autoRenew, setAutoRenew] = useState(true);
 
-  const tenantsQuery = useQuery({
-    queryKey: ["subscription-create-tenants"],
+  const activeRegisteredCompaniesQuery = useQuery({
+    queryKey: ["active-registered-companies-for-subscription"],
     queryFn: async () => {
-      const data = (await apiClient.get<Tenant[] | ApiResponse<Tenant>>("/tenants/")).data;
-      return Array.isArray(data) ? data : data.results;
+      const [sandboxRes, prodRes] = await Promise.all([
+        apiClient.get<Company[]>("/admin/companies/", {
+          params: { environment: "sandbox", local_status: "ACTIVE", provider_status: "REGISTERED" },
+        }),
+        apiClient.get<Company[]>("/admin/companies/", {
+          params: { environment: "production", local_status: "ACTIVE", provider_status: "REGISTERED" },
+        }),
+      ]);
+      const combined = [...(sandboxRes.data || []), ...(prodRes.data || [])].filter(
+        (c) =>
+          c.local_status === "ACTIVE" &&
+          c.provider_link?.provider_status === "REGISTERED" &&
+          c.provider_link?.enabled_in_provider &&
+          Boolean(c.tenant)
+      );
+      const seenTenants = new Set<number>();
+      return combined.filter((c) => {
+        if (!c.tenant || seenTenants.has(c.tenant)) return false;
+        seenTenants.add(c.tenant);
+        return true;
+      });
     },
   });
+
+  const clientOptions = useMemo<SearchableSelectOption[]>(() => {
+    return (activeRegisteredCompaniesQuery.data || []).map((c) => ({
+      value: String(c.tenant),
+      label: c.legal_name,
+      sublabel: `NIT ${c.nit}`,
+      keywords: `${c.email} ${c.trade_name || ""}`,
+    }));
+  }, [activeRegisteredCompaniesQuery.data]);
+
+  const offerOptions = useMemo<SearchableSelectOption[]>(() => {
+    return [
+      ...plans.map((p) => ({
+        value: `plan:${p.id}`,
+        label: p.name,
+        sublabel: p.monthly_price ? `${formatCop(p.monthly_price)}/mes` : "Cotización",
+        group: "Planes",
+        keywords: p.code || "",
+      })),
+      ...bundles.map((b) => ({
+        value: `bundle:${b.id}`,
+        label: b.name,
+        sublabel: b.monthly_price ? `${formatCop(b.monthly_price)}/mes` : "Cotización",
+        group: "Combos",
+        keywords: b.slug || "",
+      })),
+    ];
+  }, [plans, bundles]);
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -1745,8 +1813,14 @@ function CreateSubscriptionModal({
     onError: (e) => toast.error(apiError(e)),
   });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102F4B]/40 p-4 backdrop-blur-sm">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/45 p-4 backdrop-blur-sm"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <section className="w-full max-w-lg rounded-2xl border border-[#D9ECFA] bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between border-b border-[#EEF6FC] pb-3">
           <h2 className="text-lg font-extrabold text-[#102F4B]">Nueva suscripción</h2>
@@ -1761,32 +1835,34 @@ function CreateSubscriptionModal({
             createMutation.mutate();
           }}
         >
-          <select required value={tenantId} onChange={(e) => setTenantId(e.target.value)} className={inputClass}>
-            <option value="">Selecciona cliente / cuenta</option>
-            {(tenantsQuery.data || []).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} {t.nit ? `· NIT ${t.nit}` : ""}
-              </option>
-            ))}
-          </select>
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
+              Cliente registrado y activo
+            </label>
+            <SearchableSelect
+              options={clientOptions}
+              value={tenantId}
+              onChange={setTenantId}
+              loading={activeRegisteredCompaniesQuery.isLoading}
+              placeholder="Selecciona cliente / empresa"
+              searchPlaceholder="Buscar por razón social o NIT..."
+              emptyText="No hay clientes activos y registrados en el proveedor"
+            />
+          </div>
 
-          <select required value={offerKey} onChange={(e) => setOfferKey(e.target.value)} className={inputClass}>
-            <option value="">Selecciona plan o combo</option>
-            <optgroup label="Planes">
-              {plans.map((p) => (
-                <option key={p.id} value={`plan:${p.id}`}>
-                  {p.name} {p.monthly_price ? `· ${formatCop(p.monthly_price)}/mes` : ""}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Combos">
-              {bundles.map((b) => (
-                <option key={b.id} value={`bundle:${b.id}`}>
-                  {b.name} {b.monthly_price ? `· ${formatCop(b.monthly_price)}/mes` : ""}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
+              Plan o combo
+            </label>
+            <SearchableSelect
+              options={offerOptions}
+              value={offerKey}
+              onChange={setOfferKey}
+              placeholder="Selecciona plan o combo"
+              searchPlaceholder="Buscar plan o combo..."
+              emptyText="No se encontraron planes"
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <select value={cycle} onChange={(e) => setCycle(e.target.value as BillingCycle)} className={inputClass}>
@@ -1844,6 +1920,7 @@ function CreateSubscriptionModal({
           </div>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

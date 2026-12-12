@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CreditCard, Loader2, MessageSquare, RefreshCw, X } from "lucide-react";
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import { cn } from "@/lib/utils";
 import type { ApiResponse, Company, Plan, PlanBundle, Subscription, SubscriptionCreateInput, SubscriptionPayment } from "@/types";
 
@@ -193,9 +195,27 @@ export function AssignPlanModal({
 
   const isCatalogLoading = plansQuery.isLoading || bundlesQuery.isLoading;
 
-  return (
+  const offerOptions = useMemo<SearchableSelectOption[]>(() => {
+    const planOpts: SearchableSelectOption[] = plans.map((plan) => ({
+      value: `plan:${plan.id}`,
+      label: plan.name,
+      sublabel: plan.monthly_price ? `${formatCop(Number(plan.monthly_price))}/mes` : "Cotización",
+      group: "Planes",
+      keywords: plan.code || "",
+    }));
+    const bundleOpts: SearchableSelectOption[] = bundles.map((bundle) => ({
+      value: `bundle:${bundle.id}`,
+      label: bundle.name,
+      sublabel: bundle.monthly_price ? `${formatCop(Number(bundle.monthly_price))}/mes` : "Cotización",
+      group: "Combos",
+      keywords: bundle.slug || "",
+    }));
+    return [...planOpts, ...bundleOpts];
+  }, [plans, bundles]);
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/45 p-4 backdrop-blur-sm"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -251,38 +271,18 @@ export function AssignPlanModal({
             <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
               Plan contratado
             </label>
-            <select
-              required
+            <SearchableSelect
+              options={offerOptions}
               value={offerKey}
-              onChange={(e) => {
-                setOfferKey(e.target.value);
+              onChange={(val) => {
+                setOfferKey(val);
                 setRateTouched(false);
               }}
-              className={inputClass}
-              disabled={isCatalogLoading}
-            >
-              <option value="">{isCatalogLoading ? "Cargando planes..." : "Selecciona un plan o combo"}</option>
-              {plans.length > 0 && (
-                <optgroup label="Planes">
-                  {plans.map((plan) => (
-                    <option key={plan.id} value={`plan:${plan.id}`}>
-                      {plan.name}
-                      {plan.monthly_price ? ` · ${formatCop(Number(plan.monthly_price))}/mes` : " · Cotización"}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {bundles.length > 0 && (
-                <optgroup label="Combos">
-                  {bundles.map((bundle) => (
-                    <option key={bundle.id} value={`bundle:${bundle.id}`}>
-                      {bundle.name}
-                      {bundle.monthly_price ? ` · ${formatCop(Number(bundle.monthly_price))}/mes` : " · Cotización"}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              loading={isCatalogLoading}
+              placeholder="Selecciona un plan o combo"
+              searchPlaceholder="Buscar plan o combo..."
+              emptyText="No se encontraron planes con ese criterio"
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -471,6 +471,7 @@ export function AssignPlanModal({
           </div>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }
