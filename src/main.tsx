@@ -27,6 +27,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           options={{
             fill: "#102F4B",
             roundness: 16,
+            duration: 6000,
             styles: {
               title: "text-white font-semibold",
               description: "text-white/80",

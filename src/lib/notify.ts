@@ -48,10 +48,14 @@ function toOptions(kind: NotifyKind, input: NotifyInput, description?: string): 
 }
 
 export const toast = {
-  success: (input: NotifyInput, description?: string) => sileo.success(toOptions("success", input, description)),
-  error: (input: NotifyInput, description?: string) => sileo.error(toOptions("error", input, description)),
-  warning: (input: NotifyInput, description?: string) => sileo.warning(toOptions("warning", input, description)),
-  info: (input: NotifyInput, description?: string) => sileo.info(toOptions("info", input, description)),
+  success: (input: NotifyInput, description?: string) =>
+    sileo.success({ duration: 6000, ...toOptions("success", input, description) }),
+  error: (input: NotifyInput, description?: string) =>
+    sileo.error({ duration: 7500, ...toOptions("error", input, description) }),
+  warning: (input: NotifyInput, description?: string) =>
+    sileo.warning({ duration: 6500, ...toOptions("warning", input, description) }),
+  info: (input: NotifyInput, description?: string) =>
+    sileo.info({ duration: 6000, ...toOptions("info", input, description) }),
   loading: (input: NotifyInput, description?: string) =>
     sileo.show({ ...toOptions("loading", input, description), type: "loading", duration: null }),
   dismiss: (id?: string) => {
