@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   Users,
   Wallet,
   X,
@@ -635,6 +636,17 @@ function SubscriptionsTab({
     onError: (e) => toast.error(apiError(e)),
   });
 
+  const deletePaymentMutation = useMutation({
+    mutationFn: async (paymentId: number) => {
+      await apiClient.delete(`/subscription-payments/${paymentId}/`);
+    },
+    onSuccess: async () => {
+      await onRefresh(activeId);
+      toast.success("Pago pendiente eliminado.");
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+
   return (
     <div className="space-y-4">
       {/* Filters */}
@@ -1035,13 +1047,25 @@ function SubscriptionsTab({
                           <div className="flex items-center gap-2">
                             <StatusPill status={p.status} map={paymentStatusStyles} labels={paymentStatusLabels} />
                             {p.status === "pending" && canFinance && (
-                              <button
-                                type="button"
-                                onClick={() => setReviewId(reviewId === p.id ? null : p.id)}
-                                className="rounded-lg border border-[#D9ECFA] bg-white px-2.5 py-1 text-xs font-bold text-[#246FC1] hover:bg-[#E8F0FE]"
-                              >
-                                {reviewId === p.id ? "Cerrar" : "Verificar"}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setReviewId(reviewId === p.id ? null : p.id)}
+                                  className="rounded-lg border border-[#D9ECFA] bg-white px-2.5 py-1 text-xs font-bold text-[#246FC1] hover:bg-[#E8F0FE]"
+                                >
+                                  {reviewId === p.id ? "Cerrar" : "Verificar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletePaymentMutation.isPending}
+                                  onClick={() => deletePaymentMutation.mutate(p.id)}
+                                  title="Eliminar pago pendiente"
+                                  aria-label={`Eliminar pago pendiente ${p.id}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#F5C6CB] bg-white text-[#C94455] transition-colors hover:bg-[#FDE8E8] disabled:opacity-50"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </>
                             )}
                           </div>
                         </div>
@@ -1318,6 +1342,18 @@ function PaymentsTab({
     onError: (e) => toast.error(apiError(e)),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (payment: SubscriptionPayment) => {
+      await apiClient.delete(`/subscription-payments/${payment.id}/`);
+      return payment.subscription;
+    },
+    onSuccess: async (subId) => {
+      await onRefresh(subId);
+      toast.success("Pago pendiente eliminado.");
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
@@ -1415,16 +1451,28 @@ function PaymentsTab({
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     {p.status === "pending" && canFinance && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReviewPayment(p);
-                          setDecision("confirm");
-                        }}
-                        className="rounded-lg bg-[#E8F0FE] px-3 py-1.5 text-xs font-bold text-[#246FC1] hover:bg-[#D9ECFA]"
-                      >
-                        Verificar
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewPayment(p);
+                            setDecision("confirm");
+                          }}
+                          className="rounded-lg bg-[#E8F0FE] px-3 py-1.5 text-xs font-bold text-[#246FC1] hover:bg-[#D9ECFA]"
+                        >
+                          Verificar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => deleteMutation.mutate(p)}
+                          title="Eliminar pago pendiente"
+                          aria-label={`Eliminar pago pendiente ${p.id}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F5C6CB] bg-white text-[#C94455] transition-colors hover:bg-[#FDE8E8] disabled:opacity-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
