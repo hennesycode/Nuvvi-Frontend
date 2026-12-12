@@ -110,6 +110,42 @@ const cycleLabels: Record<string, string> = {
   yearly: "Anual",
 };
 
+const historyActionLabels: Record<string, string> = {
+  created: "Suscripción creada",
+  updated: "Suscripción actualizada",
+  transition: "Cambio de estado",
+  renewal_planned: "Renovación planificada",
+  auto_renewal_scheduled: "Renovación automática programada",
+  renewal_effective: "Renovación aplicada",
+  renewal_paid_in_advance: "Renovación pagada por adelantado",
+  payment_created: "Cobro registrado",
+  payment_confirmed: "Pago confirmado",
+  payment_manually_confirm: "Pago verificado",
+  payment_manually_reject: "Pago rechazado",
+  payment_deleted: "Pago pendiente eliminado",
+  payment_failed: "Pago fallido",
+  payment_refunded: "Pago reembolsado",
+  payment_coverage_activated: "Período activado por pago",
+  plan_changed: "Plan y tarifa actualizados",
+  plan_change_scheduled: "Cambio de plan programado (próximo período)",
+  addon_added: "Adicional agregado",
+  addon_deactivated: "Adicional desactivado",
+  matias_quota_synced: "Cuota MATIAS sincronizada",
+  matias_quota_sync_error: "Error al sincronizar cuota MATIAS",
+  matias_quota_deleted: "Cuota MATIAS eliminada",
+  grace_expired: "Período de gracia vencido",
+  past_due: "Suscripción vencida (en mora)",
+  refund_coverage_lost: "Cobertura perdida por reembolso",
+};
+
+const paymentMethodLabels: Record<string, string> = {
+  manual: "Manual",
+  bank_transfer: "Transferencia",
+  cash: "Efectivo",
+  card: "Tarjeta",
+  auto_renewal: "Renovación automática",
+};
+
 const inputClass =
   "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none transition-all focus:ring-2 focus:ring-[#4F9FF0]/25";
 
@@ -551,15 +587,26 @@ function SubscriptionsTab({
   const changePlanMutation = useMutation({
     mutationFn: async () => {
       const [kind, id] = offer.split(":");
-      const body: Record<string, unknown> = { [kind]: Number(id), billing_cycle: cycle };
+      const effectiveMode =
+        sub && (sub.status === "active" || sub.status === "past_due") ? "next_period" : "immediate";
+      const body: Record<string, unknown> = {
+        [kind]: Number(id),
+        billing_cycle: cycle,
+        effective_mode: effectiveMode,
+      };
       if (agreedPrice.trim()) body.agreed_price = agreedPrice.trim();
       return (await apiClient.post(`/subscriptions/${activeId}/change-plan/`, body)).data;
     },
     onSuccess: async () => {
+      const wasActive = sub && (sub.status === "active" || sub.status === "past_due");
       setOffer("");
       setAgreedPrice("");
       await onRefresh(activeId);
-      toast.success("Plan y tarifa actualizados.");
+      toast.success(
+        wasActive
+          ? "Cambio programado para el próximo período sin afectar el período ni pagos actuales."
+          : "Plan y tarifa actualizados."
+      );
     },
     onError: (e) => toast.error(apiError(e)),
   });
@@ -996,10 +1043,11 @@ function SubscriptionsTab({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="text-sm font-bold text-[#102F4B]">
-                              {formatCop(p.amount, p.currency)} · {p.payment_method || "Manual"}
+                              {formatCop(p.amount, p.currency)} · {paymentMethodLabels[p.payment_method] || p.payment_method || "Manual"}
                             </p>
                             <p className="text-xs text-[#6C8398]">
                               {p.payment_kind === "renewal" ? "Renovación" : p.payment_kind === "partial" ? "Abono" : "Inicial"}
+                              {p.plan_name_snapshot ? ` · ${p.plan_name_snapshot}` : ""}
                               {p.provider_reference ? ` · Ref: ${p.provider_reference}` : ""} · {formatDate(p.created_at)}
                             </p>
                           </div>
@@ -1092,15 +1140,11 @@ function SubscriptionsTab({
                       createPaymentMutation.mutate();
                     }}
                   >
-                    <input
+                    <CurrencyInput
                       required
-                      type="number"
-                      min="1"
-                      step="0.01"
                       value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
-                      placeholder="Monto COP"
-                      className={inputClass}
+                      onChange={setPayAmount}
+                      placeholder="Monto"
                     />
                     <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={inputClass}>
                       <option value="manual">Manual</option>
@@ -1133,6 +1177,12 @@ function SubscriptionsTab({
                       <CreditCard size={16} className="text-[#246FC1]" />
                       Cambio de plan y tarifa
                     </h3>
+                    {sub.pending_plan_change && (
+                      <div className="mb-3 rounded-xl border border-[#D9ECFA] bg-[#E8F0FE]/70 px-3 py-2 text-xs font-semibold text-[#244A6B]">
+                        Próximo período: <strong>{sub.pending_plan_change.plan_name}</strong>
+                        {sub.pending_plan_change.price ? ` · ${formatCop(sub.pending_plan_change.price)}` : ""}
+                      </div>
+                    )}
                     <form
                       className="space-y-2.5"
                       onSubmit={(e) => {
@@ -1156,14 +1206,10 @@ function SubscriptionsTab({
                             </option>
                           ))}
                         </select>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                        <CurrencyInput
                           value={agreedPrice}
-                          onChange={(e) => setAgreedPrice(e.target.value)}
+                          onChange={setAgreedPrice}
                           placeholder="Tarifa pactada"
-                          className={inputClass}
                         />
                       </div>
                       <Button
@@ -1171,7 +1217,9 @@ function SubscriptionsTab({
                         disabled={!offer || changePlanMutation.isPending}
                         className="w-full rounded-xl bg-[#246FC1] text-white"
                       >
-                        Aplicar cambio
+                        {sub.status === "active" || sub.status === "past_due"
+                          ? "Programar para próximo período"
+                          : "Aplicar cambio"}
                       </Button>
                     </form>
                   </section>
@@ -1187,10 +1235,10 @@ function SubscriptionsTab({
                       sub.history.map((h) => (
                         <div key={h.id} className="flex items-start justify-between gap-2 rounded-lg bg-[#F8FCFF] px-3 py-2 text-xs">
                           <div>
-                            <p className="font-bold text-[#102F4B]">{h.action}</p>
+                            <p className="font-bold text-[#102F4B]">{historyActionLabels[h.action] || h.action}</p>
                             {h.from_status && h.to_status && h.from_status !== h.to_status && (
                               <p className="text-[#6C8398]">
-                                {h.from_status} → {h.to_status}
+                                {statusLabels[h.from_status] || h.from_status} → {statusLabels[h.to_status] || h.to_status}
                               </p>
                             )}
                           </div>
@@ -1546,15 +1594,11 @@ function PaymentsTab({
                 searchPlaceholder="Buscar cliente o suscripción..."
                 emptyText="No se encontraron suscripciones"
               />
-              <input
+              <CurrencyInput
                 required
-                type="number"
-                min="1"
-                step="0.01"
                 value={newAmount}
-                onChange={(e) => setNewAmount(e.target.value)}
-                placeholder="Monto COP"
-                className={inputClass}
+                onChange={setNewAmount}
+                placeholder="Monto"
               />
               <select value={newMethod} onChange={(e) => setNewMethod(e.target.value)} className={inputClass}>
                 <option value="bank_transfer">Transferencia bancaria</option>

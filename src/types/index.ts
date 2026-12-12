@@ -155,6 +155,13 @@ export interface Subscription {
   whatsapp_reminders_enabled?: boolean;
   whatsapp_reminder_days?: number;
   matias_quota?: MatiasQuotaInfo;
+  pending_plan_change?: {
+    plan: number | null;
+    bundle: number | null;
+    billing_cycle: string;
+    price: string | null;
+    plan_name: string;
+  } | null;
   currency: string;
   pricing_breakdown: SubscriptionPricingBreakdown;
   addons: SubscriptionAddon[];
@@ -225,6 +232,7 @@ export interface SubscriptionPayment {
   period_start: string | null;
   period_end: string | null;
   payment_kind: "initial" | "renewal" | "partial";
+  plan_name_snapshot?: string;
   amount: string;
   currency: string;
   payment_method: string;
