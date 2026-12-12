@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, PlugZap, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,7 @@ import type { MatiasCatalogData, MatiasConnection } from "@/types";
 
 const defaultUrls = {
   sandbox: "https://sandbox-api.matias-api.com/api/ubl2.1",
-  production: "https://api.matias-api.com/api/ubl2.1",
+  production: "",
 };
 
 const defaultTokenEndpoints = {
@@ -52,7 +52,19 @@ const emptyForm: FormState = {
 
 function formatDate(value?: string | null) {
   if (!value) return "Sin datos registrados";
-  return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return new Intl.DateTimeFormat(
+    "es-CO",
+    dateOnly ? { dateStyle: "medium", timeZone: "UTC" } : { dateStyle: "medium", timeStyle: "short" },
+  ).format(new Date(dateOnly ? `${value}T00:00:00Z` : value));
+}
+
+function formatCalendarDate(value?: string | null) {
+  if (!value) return "Sin datos registrados";
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+  return date
+    ? new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`))
+    : formatDate(value);
 }
 
 const statusLabels: Record<string, string> = {
@@ -93,8 +105,8 @@ function humanizeStatus(value?: string | null) {
 }
 
 function statusStyle(status: string) {
-  if (["CONNECTED", "READY_TO_REGISTER_COMPANIES", "synced"].includes(status)) return "bg-[#D8F5EB] text-[#178C68]";
-  if (["DISABLED", "NOT_CONFIGURED", "TESTING", "INACTIVE", "PAT_REQUIRED", "PAT_ENDPOINT_NOT_FOUND", "PAT_VALIDATION_ERROR", "PAT_VALID", "MULTICOMPANY_VERIFIED", "CATALOGS_PENDING", "CATALOGS_PARTIAL", "DISCONNECTED", "pending", "partial", "CATALOGS_NOT_SYNCHRONIZED"].includes(status)) return "bg-[#FFF3E0] text-[#B97812]";
+  if (["CONNECTED", "READY_TO_REGISTER_COMPANIES", "PAT_VALID", "MULTICOMPANY_VERIFIED", "synced"].includes(status)) return "bg-[#D8F5EB] text-[#178C68]";
+  if (["DISABLED", "NOT_CONFIGURED", "TESTING", "INACTIVE", "PAT_REQUIRED", "PAT_ENDPOINT_NOT_FOUND", "PAT_VALIDATION_ERROR", "CATALOGS_PENDING", "CATALOGS_PARTIAL", "DISCONNECTED", "pending", "partial", "CATALOGS_NOT_SYNCHRONIZED"].includes(status)) return "bg-[#FFF3E0] text-[#B97812]";
   return "bg-[#FDE8E8] text-[#C94455]";
 }
 
@@ -245,6 +257,17 @@ export function ProviderConnectionPage() {
   const testResults = connection?.last_test_results ?? [];
   const membershipStatus = connection?.membership_status ? humanizeStatus(connection.membership_status) : (connection?.membership_plan || connection?.membership_expires_at ? "Información parcial recibida" : "MATIAS no informó el estado");
   const hasValidPat = !!connection && connection.token_preview !== "Sin configurar" && (!connection.token_expires_at || new Date(connection.token_expires_at).getTime() > Date.now());
+  const membershipSummary = connection?.membership_summary ?? {};
+  const membershipUnlimited = membershipSummary.is_unlimited === true;
+  const membershipLimit = typeof membershipSummary.limit === "number" ? membershipSummary.limit : null;
+  const dailyLimit = membershipSummary.daily_limit;
+  const dailyRemaining = dailyLimit && typeof dailyLimit === "object" && "remaining" in dailyLimit && typeof dailyLimit.remaining === "number"
+    ? dailyLimit.remaining
+    : null;
+  const assignedQuotas = membershipSummary.assigned_quotas;
+  const assignedQuotasCount = assignedQuotas && typeof assignedQuotas === "object" && "total" in assignedQuotas && typeof assignedQuotas.total === "number"
+    ? assignedQuotas.total
+    : null;
 
   const rotatePat = () => {
     if (!hasValidPat) {
@@ -293,6 +316,9 @@ export function ProviderConnectionPage() {
         </div>
       </div>
 
+      {connectionQuery.isLoading && <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 text-sm text-[#39566F]"><Loader2 size={18} className="animate-spin text-[#246FC1]" />Consultando el estado de conexión del ambiente seleccionado.</div>}
+      {connectionQuery.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-4 text-sm text-[#A63E4B]"><div><p className="font-bold">No se pudo consultar la conexión MATIAS.</p><p className="mt-1">{getApiErrorMessage(connectionQuery.error, "Revisa tu acceso y vuelve a intentarlo.")}</p></div><Button variant="outline" onClick={() => void connectionQuery.refetch()} className="min-h-11 rounded-xl border-[#F2C2C7] bg-white text-[#A63E4B]">Reintentar consulta</Button></div>}
+
       <section className="overflow-hidden rounded-3xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.08)]">
         <div className="bg-gradient-to-br from-[#0C1E33] to-[#246FC1] p-5 text-white sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -328,7 +354,7 @@ export function ProviderConnectionPage() {
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Integración activa"><button type="button" onClick={() => setForm((c) => ({ ...c, enabled: !c.enabled }))} className={cn("flex h-11 w-full items-center justify-between rounded-xl border px-3 text-sm font-bold", form.enabled ? "border-[#178C68] bg-[#D8F5EB] text-[#178C68]" : "border-[#D9ECFA] bg-[#F8FCFF] text-[#6C8398]")}><span>{form.enabled ? "Activa" : "Desactivada"}</span><span className={cn("h-6 w-11 rounded-full p-1 transition", form.enabled ? "bg-[#178C68]" : "bg-[#B8CBDC]")}><span className={cn("block h-4 w-4 rounded-full bg-white transition", form.enabled && "translate-x-5")} /></span></button></Field>
               <Field label="Ambiente"><div className="grid grid-cols-2 gap-2"><button onClick={() => changeEnvironment("sandbox")} className={cn("rounded-xl border p-3 text-left text-sm font-semibold text-[#102F4B]", form.environment === "sandbox" ? "border-[#4F9FF0] bg-[#E8F0FE] text-[#246FC1]" : "border-[#D9ECFA] bg-white hover:bg-[#F8FCFF]")}>Sandbox<p className="mt-1 text-xs font-normal text-[#6C8398]">No envía documentos reales.</p></button><button onClick={() => changeEnvironment("production")} className={cn("rounded-xl border p-3 text-left text-sm font-semibold text-[#102F4B]", form.environment === "production" ? "border-[#C94455] bg-[#FDE8E8] text-[#C94455]" : "border-[#D9ECFA] bg-white hover:bg-[#F8FCFF]")}>Producción<p className="mt-1 text-xs font-normal text-[#6C8398]">Tiene efectos reales.</p></button></div></Field>
-              <Field label={form.environment === "sandbox" ? "URL oficial de Sandbox" : "URL oficial de Producción"}><input value={form.base_url} readOnly={form.environment === "sandbox"} onChange={(e) => setForm((c) => ({ ...c, base_url: e.target.value }))} placeholder={form.environment === "production" ? "https://api.matias-api.com/api/ubl2.1" : undefined} className={cn(inputClass, form.environment === "sandbox" && "bg-[#F8FCFF]")} /><p className="text-xs text-[#6C8398]">{form.environment === "sandbox" ? "Fija según la documentación oficial; las credenciales son independientes de Producción." : "La documentación oficial muestra https://api.matias-api.com/api/ubl2.1 como ejemplo. Usa una URL distinta solo si MATIAS la asignó a tu cuenta."}</p></Field>
+               <Field label={form.environment === "sandbox" ? "URL oficial de Sandbox" : "URL de Producción asignada por MATIAS"}><input value={form.base_url} readOnly={form.environment === "sandbox"} onChange={(e) => setForm((c) => ({ ...c, base_url: e.target.value }))} placeholder={form.environment === "production" ? "Ingresa la URL exacta de tu contrato MATIAS" : undefined} className={cn(inputClass, form.environment === "sandbox" && "bg-[#F8FCFF]")} /><p className="text-xs text-[#6C8398]">{form.environment === "sandbox" ? "Fija según la documentación oficial; las credenciales son independientes de Producción." : "MATIAS entrega esta URL por contrato. No se propone un valor predeterminado; sin la URL asignada no es posible guardar ni probar Producción."}</p></Field>
               <div className="flex items-end">{form.environment === "sandbox" && <button onClick={() => setForm((c) => ({ ...c, base_url: defaultUrls[c.environment] }))} className="h-11 rounded-xl border border-[#D9ECFA] px-4 text-sm font-semibold text-[#39566F] hover:bg-[#F8FCFF]"><RotateCcw size={15} className="mr-2 inline" />Restablecer URL oficial</button>}</div>
               <Field label="Tiempo máximo de espera (segundos)"><input type="number" min={5} max={120} value={form.timeout_seconds} onChange={(e) => setForm((c) => ({ ...c, timeout_seconds: Number(e.target.value) }))} className={inputClass} /><p className="text-xs text-[#6C8398]">Tiempo límite de cada petición a MATIAS. Ejemplo: 20 segundos.</p></Field>
             </div>
@@ -346,7 +372,7 @@ export function ProviderConnectionPage() {
             <Button onClick={() => testMutation.mutate()} disabled={busy} className="mt-4 h-11 rounded-xl"><ShieldCheck size={16} className="mr-2" />Probar cuenta y permisos</Button>
           </Section>
 
-          <Section title="Plan y consumo"><div className="grid gap-4 md:grid-cols-2"><Info label="Plan MATIAS" value={connection?.membership_plan || "No detectado"} /><Info label="Estado membresía" value={membershipStatus} /><Info label="Vigencia" value={formatDate(connection?.membership_expires_at)} /><Info label="Documentos disponibles" value={String(connection?.membership_documents_available ?? "-")} /><Info label="Documentos consumidos" value={String(connection?.membership_documents_consumed ?? "-")} /><Info label="Límite empresas/cuotas" value={String(connection?.membership_company_limit ?? "-")} /></div></Section>
+          <Section title="Plan y consumo"><div className="grid gap-4 md:grid-cols-2"><Info label="Plan MATIAS" value={connection?.membership_plan || "No detectado"} /><Info label="Consulta de membresía" value={membershipStatus} /><Info label="Vigencia hasta" value={formatCalendarDate(connection?.membership_expires_at)} /><Info label="Límite de documentos" value={membershipUnlimited ? "Ilimitado" : String(membershipLimit ?? "-")} /><Info label="Documentos disponibles" value={membershipUnlimited ? "Ilimitado" : String(connection?.membership_documents_available ?? "-")} /><Info label="Documentos consumidos" value={String(connection?.membership_documents_consumed ?? "-")} />{dailyRemaining !== null && <Info label="Disponibles hoy (plan FREE)" value={String(dailyRemaining)} />}<Info label="Cuotas asignadas a clientes" value={String(assignedQuotasCount ?? "-")} /></div><p className="mt-3 text-xs leading-relaxed text-[#6C8398]">Plan, vigencia y consumo provienen del resumen de membresía MATIAS. La disponibilidad se calcula como límite menos consumo; el endpoint no devuelve un campo separado de saldo disponible.</p></Section>
         </div>
 
         <aside className="space-y-6">

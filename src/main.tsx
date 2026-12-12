@@ -2,7 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "sonner";
+import { Toaster } from "sileo";
+import "sileo/styles.css";
 import App from "./App";
 import "./styles/globals.css";
 
@@ -22,12 +23,13 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <App />
         <Toaster
           position="top-center"
-          style={{ zIndex: 100000 }}
-          toastOptions={{
-            style: {
-              background: "rgba(12, 30, 51, 0.95)",
-              border: "1px solid rgba(87, 155, 233, 0.15)",
-              color: "#fff",
+          offset={{ top: 16 }}
+          options={{
+            fill: "#102F4B",
+            roundness: 16,
+            styles: {
+              title: "text-white font-semibold",
+              description: "text-white/80",
             },
           }}
         />

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Plus } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import type { ApiResponse, Plan, PlanBundle } from "@/types";
 import { Button } from "@/components/ui/button";

@@ -51,8 +51,8 @@ export function AppRoutes() {
         }
       >
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-        <Route path="/admin/clientes" element={<Navigate to="/admin/empresas" replace />} />
-        <Route path="/admin/empresas" element={<ClientsPage />} />
+        <Route path="/admin/clientes" element={<ClientsPage />} />
+        <Route path="/admin/empresas" element={<Navigate to="/admin/clientes" replace />} />
         <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         <Route path="/admin/planes" element={<AdminPlansPage />} />
         <Route path="/admin/perfil" element={<AdminProfilePage />} />

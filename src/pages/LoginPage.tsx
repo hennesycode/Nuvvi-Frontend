@@ -23,7 +23,7 @@ function useStarfield() {
   );
 }
 import { Mail, Lock, LogIn, AlertCircle, User, UserPlus, FileText } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { env } from "@/config/env";

@@ -82,3 +82,7 @@
     @apply bg-gradient-to-r from-nuvvi via-teal to-nuvvi bg-clip-text text-transparent;
   }
 }
+
+[data-sileo-viewport] {
+  z-index: 100000 !important;
+}

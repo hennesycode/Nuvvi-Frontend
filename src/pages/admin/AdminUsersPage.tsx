@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Edit3, Mail, MapPin, Phone, Plus, Search, ShieldCheck, Trash2, UserCog, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/common/SearchableSelect";

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 const statCards = [
-  { icon: Building2, label: "Empresas activas", value: "—", color: "text-[#4F9FF0]", bg: "bg-[#E8F0FE]" },
+  { icon: Building2, label: "Clientes activos", value: "—", color: "text-[#4F9FF0]", bg: "bg-[#E8F0FE]" },
   { icon: Users, label: "Usuarios", value: "—", color: "text-[#178C68]", bg: "bg-[#D8F5EB]" },
   { icon: FileText, label: "Documentos", value: "—", color: "text-[#B97812]", bg: "bg-[#FFF3E0]" },
   { icon: TrendingUp, label: "Transacciones", value: "—", color: "text-[#246FC1]", bg: "bg-[#EDF8FF]" },

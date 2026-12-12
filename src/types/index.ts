@@ -122,13 +122,104 @@ export interface PlanCategory {
 export interface Subscription {
   id: number;
   tenant: number;
+  tenant_detail: { id: number; name: string };
   plan: number;
-  status: "active" | "trialing" | "past_due" | "suspended" | "canceled";
-  billing_cycle: "monthly" | "yearly";
+  bundle: number | null;
+  plan_snapshot: Record<string, any>;
+  status: "pending" | "active" | "past_due" | "inactive" | "archived" | "trialing" | "suspended" | "canceled" | "expired";
+  billing_cycle: "monthly" | "quarterly" | "semiannual" | "yearly";
+  billing_anchor_day: number | null;
   current_period_start: string;
   current_period_end: string;
+  planned_period_start: string | null;
+  planned_period_end: string | null;
+  price_snapshot: string;
+  currency: string;
+  pricing_breakdown: SubscriptionPricingBreakdown;
+  addons: SubscriptionAddon[];
+  payments: SubscriptionPayment[];
+  permissions: Record<string, boolean>;
+  effective_limits: Record<string, any>;
+  usage: SubscriptionUsage[];
+  history: SubscriptionHistory[];
   created_at: string;
   updated_at: string;
+}
+
+export interface SubscriptionPricingBreakdown {
+  base_price: string;
+  frequency: "monthly" | "quarterly" | "semiannual" | "yearly";
+  price_source: string | null;
+  price_formula: string | null;
+  catalog_discount_percent: number | null;
+  addons: { code: string; name: string; quantity: number; unit_price: string; billing_cycle: string; total: string; currency: string }[];
+  amount_due: string;
+  currency: string;
+}
+
+export interface SubscriptionCreateInput {
+  tenant: number;
+  plan?: number;
+  bundle?: number;
+  billing_cycle: "monthly" | "quarterly" | "semiannual" | "yearly";
+  planned_start: string;
+  agreed_price?: string;
+}
+
+export interface SubscriptionAddon {
+  id: number;
+  subscription: number;
+  code: string;
+  name_snapshot: string;
+  quantity: number;
+  unit_price_snapshot: string;
+  total_price: string;
+  permissions: Record<string, boolean>;
+  limits: Record<string, any>;
+  status: "active" | "suspended" | "expired" | "canceled";
+  valid_from: string | null;
+  valid_until: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SubscriptionPayment {
+  id: number;
+  subscription: number;
+  period_start: string | null;
+  period_end: string | null;
+  payment_kind: "initial" | "renewal" | "partial";
+  amount: string;
+  currency: string;
+  payment_method: string;
+  provider: string;
+  provider_reference: string;
+  status: "pending" | "confirmed" | "failed" | "refunded";
+  externally_verified_at: string | null;
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionUsage {
+  module: string;
+  quota: number;
+  committed_documents: number;
+  consumed_documents: number;
+  period_starts_at: string;
+  period_ends_at: string;
+  company_id: string | null;
+  company_nit_snapshot: string;
+  company__legal_name: string | null;
+  company__nit: string | null;
+}
+
+export interface SubscriptionHistory {
+  id: number;
+  action: string;
+  from_status: string;
+  to_status: string;
+  details: Record<string, any>;
+  created_at: string;
 }
 
 export interface ApiResponse<T> {
@@ -261,6 +352,7 @@ export interface CompanySyncAttempt {
 export interface Company {
   id: string;
   legal_name: string;
+  trade_name?: string;
   nit: string;
   email: string;
   owner_first_name: string;

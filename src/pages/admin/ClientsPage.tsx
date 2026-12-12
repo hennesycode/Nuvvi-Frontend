@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Building2, CheckCircle2, CircleHelp, Eye, FileCheck2, Loader2, Pencil, Power, PowerOff, RefreshCw, Search, Settings, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
+import { CreateClientWizardModal, emptyClientForm, type ClientFormState, type Environment, type TenantOption as Tenant, type CatalogItem } from "./CreateClientWizardModal";
 
-type Environment = "sandbox" | "production";
-type Tenant = { id: number; name: string; nit?: string; status: string };
-type CatalogItem = Record<string, any>;
+
 
 type ConfirmConfig = {
   title: string;
@@ -45,7 +44,7 @@ type CompanyForm = {
 };
 
 const inputClass = "h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none transition-all focus:ring-2 focus:ring-[#4F9FF0]/20";
-const emptyForm = (environment: Environment): CompanyForm => ({ request_id: crypto.randomUUID(), company_name: "", nit: "", identity_document_id: "", country_id: "", department_id: "", city_id: "", verification_digit: "", organization_type_id: "", accounting_regime_id: "", fiscal_regime_id: "", address: "", mobile: "+57", phone: "+57", first_name: "", last_name: "", email: "", password: "", password_confirmation: "", environment, tenant_id: "" });
+const emptyForm = emptyClientForm;
 
 function formatDate(value?: string | null) {
   if (!value) return "Sin registro";
@@ -264,8 +263,7 @@ export function ClientsPage() {
   const [statsCompany, setStatsCompany] = useState<Company | null>(null);
   const [settingsCompany, setSettingsCompany] = useState<Company | null>(null);
   const [dianCompany, setDianCompany] = useState<{ company: Company; resource: DianResource } | null>(null);
-  const [formStep, setFormStep] = useState(1);
-  const [form, setForm] = useState<CompanyForm>(emptyForm(environment));
+  const [form, setForm] = useState<ClientFormState>(emptyClientForm(environment));
   const [checkedIdentity, setCheckedIdentity] = useState({ nit: "", email: "" });
   const [openSelect, setOpenSelect] = useState<string | null>(null);
   const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
@@ -304,63 +302,19 @@ export function ClientsPage() {
   });
 
   const catalogs = catalogsQuery.data || { countries: [], departments: [], cities: [], identity_documents: [], organization_types: [], accounting_regimes: [], fiscal_regimes: [] };
-  const colombia = useMemo(() => catalogs.countries.find((country) => optionName(country).toLowerCase() === "colombia" || String(country.abbreviation_A2 || "").toUpperCase() === "CO"), [catalogs.countries]);
-  const selectedCountry = catalogs.countries.find((item) => optionId(item) === form.country_id);
   const selectedIdentityDocument = catalogs.identity_documents.find((item) => optionId(item) === form.identity_document_id);
-  const selectedDepartment = catalogs.departments.find((item) => optionId(item) === form.department_id);
-  const selectedCity = catalogs.cities.find((item) => optionId(item) === form.city_id);
   const selectedOrganizationType = catalogs.organization_types.find((item) => optionId(item) === form.organization_type_id);
   const selectedAccountingRegime = catalogs.accounting_regimes.find((item) => optionId(item) === form.accounting_regime_id);
   const selectedFiscalRegime = catalogs.fiscal_regimes.find((item) => optionId(item) === form.fiscal_regime_id);
-  const selectedTenant = tenantsQuery.data?.find((tenant) => String(tenant.id) === form.tenant_id);
-  const documentAbbreviation = String(selectedIdentityDocument?.abbreviation || "").toUpperCase();
-  const documentCode = String(selectedIdentityDocument?.code || "");
-  const requiresVerificationDigit = ["NIT", "CC"].includes(documentAbbreviation) || ["31", "13"].includes(documentCode);
-  const filteredCities = catalogs.cities.filter((city) => !form.department_id || cityDepartmentId(city) === form.department_id);
-  const mobileDigits = form.mobile.replace(/^\+57/, "").replace(/\D/g, "").slice(0, 10);
-  const phoneDigits = form.phone.replace(/^\+57/, "").replace(/\D/g, "").slice(0, 10);
   const existingNit = checkedIdentity.nit === form.nit && !!identityCheckQuery.data?.nit_exists;
   const existingEmail = checkedIdentity.email === normalizeEmail(form.email) && !!identityCheckQuery.data?.email_exists;
-  const fieldChecks = {
-    companyName: form.company_name.trim().length >= 3,
-    identityDocument: !!selectedIdentityDocument,
-    nit: /^\d{5,15}$/.test(form.nit) && !existingNit,
-    verificationDigit: !form.verification_digit || /^\d$/.test(form.verification_digit),
-    organizationType: !!selectedOrganizationType,
-    accountingRegime: !!selectedAccountingRegime,
-    fiscalRegime: !!selectedFiscalRegime,
-    country: !!form.country_id && optionName(selectedCountry).toLowerCase() === "colombia",
-    department: !!selectedDepartment,
-    city: !!selectedCity && (!form.department_id || cityDepartmentId(selectedCity) === form.department_id),
-    address: form.address.trim().length >= 5,
-    mobile: /^\+57\d{10}$/.test(form.mobile),
-    phone: /^\+57\d{10}$/.test(form.phone),
-    owner: form.first_name.trim().length >= 2 && form.last_name.trim().length >= 2,
-    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) && !existingEmail,
-    password: !!form.password && form.password === form.password_confirmation,
-    provider: !!syncStatusQuery.data?.ready,
-  };
-  const canCreateStep1 = fieldChecks.companyName && fieldChecks.identityDocument && fieldChecks.nit && fieldChecks.verificationDigit && fieldChecks.organizationType && fieldChecks.accountingRegime && fieldChecks.fiscalRegime && fieldChecks.country && fieldChecks.department && fieldChecks.city && fieldChecks.address && fieldChecks.mobile && fieldChecks.phone;
-  const canCreateStep2 = fieldChecks.owner && fieldChecks.email && fieldChecks.password;
   const busy = companiesQuery.isLoading || catalogsQuery.isLoading;
-
-  useEffect(() => {
-    setForm((current) => ({
-      ...current,
-      country_id: current.country_id || (colombia ? optionId(colombia) : ""),
-    }));
-  }, [colombia, form.country_id]);
-
-  useEffect(() => {
-    const calculated = requiresVerificationDigit ? calculateNitDv(form.nit) : "";
-    if (form.verification_digit !== calculated) setForm((current) => ({ ...current, verification_digit: calculated }));
-  }, [form.nit, form.verification_digit, requiresVerificationDigit]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setCheckedIdentity({
       nit: /^\d{5,15}$/.test(form.nit) ? form.nit : "",
       email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) ? normalizeEmail(form.email) : "",
-    }), 350);
+    }), 300);
     return () => window.clearTimeout(timer);
   }, [form.nit, form.email, environment]);
 
@@ -379,46 +333,48 @@ export function ClientsPage() {
 
   const createMutation = useMutation({
     mutationFn: async () => (await apiClient.post<Company>("/admin/companies/", createPayload)).data,
-    onMutate: () => toast.loading("Creando empresa y conectando con el proveedor…"),
+    onMutate: () => toast.loading("Creando cliente y conectando con MATIAS…"),
     onSuccess: (company, _variables, toastId) => {
       if (toastId) toast.dismiss(toastId);
-      toast.success("Empresa creada exitosamente.");
       const providerStatus = company.provider_link?.provider_status;
-      if (providerStatus === "REGISTERED") toast.success("Sincronización con el proveedor completada.");
-      else toast.warning("Empresa creada; el proveedor aún no confirmó sus identificadores. Puedes volver a sincronizarla.");
+      if (providerStatus === "REGISTERED") {
+        toast.success("Cliente creado y sincronizado", "El cliente quedó registrado en NUVVI y MATIAS.");
+      } else {
+        toast.warning("Cliente creado con sincronización pendiente", "El proveedor aún no confirmó sus identificadores. Puedes usar Sincronizar.");
+      }
       queryClient.invalidateQueries({ queryKey: ["companies"] });
       queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
-      setCreating(false); setSelected(company); setForm(emptyForm(environment)); setFormStep(1);
+      setCreating(false); setSelected(company); setForm(emptyForm(environment));
     },
-    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-identity-check"] }); toast.error(getApiErrorMessage(error, "No se pudo crear la empresa.")); },
+    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-identity-check"] }); toast.error(getApiErrorMessage(error, "No se pudo crear el cliente.")); },
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (payload: Partial<CompanyForm> & { id: string }) => (await apiClient.patch<Company>(`/admin/companies/${payload.id}/`, { ...payload, environment })).data,
-    onMutate: () => toast.loading("Guardando cambios de la empresa…"),
-    onSuccess: (company, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.success("Empresa actualizada correctamente."); queryClient.invalidateQueries({ queryKey: ["companies"] }); setEditing(null); setSelected(company); },
+    mutationFn: async (payload: Partial<ClientFormState> & { id: string }) => (await apiClient.patch<Company>(`/admin/companies/${payload.id}/`, { ...payload, environment })).data,
+    onMutate: () => toast.loading("Guardando cambios del cliente…"),
+    onSuccess: (company, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.success("Cliente actualizado correctamente."); queryClient.invalidateQueries({ queryKey: ["companies"] }); setEditing(null); setSelected(company); },
     onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.error(getApiErrorMessage(error, "No se pudieron guardar los cambios.")); },
   });
 
   const actionMutation = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: "sync" | "enable-provider" | "disable-provider" | "archive" }) => (await apiClient.post<Company>(`/admin/companies/${id}/${action}/`, { environment })).data,
-    onSuccess: (company, variables) => { toast.success(variables.action === "archive" ? "Empresa eliminada de NUVVI y deshabilitada en el proveedor." : "Acción completada en el proveedor."); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-provider-status"] }); setSelected(variables.action === "archive" ? null : company); },
+    onSuccess: (company, variables) => { toast.success(variables.action === "archive" ? "Cliente eliminado de NUVVI y deshabilitado en el proveedor." : "Acción completada en el proveedor."); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-provider-status"] }); setSelected(variables.action === "archive" ? null : company); },
     onError: (error: any) => toast.error(getApiErrorMessage(error, "No se pudo ejecutar la acción.")),
   });
 
   const reconcileMutation = useMutation({
     mutationFn: async () => (await apiClient.post("/admin/companies/reconcile/", { environment })).data,
-    onSuccess: (data: any) => { toast.success(`Sincronización completada: ${data.imported} nuevas, ${data.updated} actualizadas${data.skipped ? ` y ${data.skipped} omitidas por datos incompletos` : ""}. ${data.remote_count} empresas encontradas en el proveedor.`); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-provider-status"] }); },
+    onSuccess: (data: any) => { toast.success(`Sincronización completada: ${data.imported} nuevos, ${data.updated} actualizados${data.skipped ? ` y ${data.skipped} omitidos por datos incompletos` : ""}. ${data.remote_count} clientes encontrados.`); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-provider-status"] }); },
     onError: (error: any) => toast.error(getApiErrorMessage(error, "No se pudo sincronizar con el proveedor.")),
   });
   const isBusy = createMutation.isPending || updateMutation.isPending || actionMutation.isPending || reconcileMutation.isPending;
 
   const confirmCompanyAction = (company: Company, action: "sync" | "enable-provider" | "disable-provider" | "archive") => {
     const config: Record<typeof action, ConfirmConfig> = {
-      sync: { title: "Sincronizar empresa", message: `Se consultará el proveedor y se actualizarán los identificadores y el estado de ${company.legal_name}.`, confirmLabel: "Sincronizar", tone: "info", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
-      "enable-provider": { title: "Habilitar en el proveedor", message: `La empresa ${company.legal_name} volverá a quedar habilitada en el proveedor.`, confirmLabel: "Habilitar", tone: "info", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
+      sync: { title: "Sincronizar cliente", message: `Se consultará el proveedor y se actualizarán los identificadores y el estado de ${company.legal_name}.`, confirmLabel: "Sincronizar", tone: "info", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
+      "enable-provider": { title: "Habilitar en el proveedor", message: `El cliente ${company.legal_name} volverá a quedar habilitado en el proveedor.`, confirmLabel: "Habilitar", tone: "info", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
       "disable-provider": { title: "Deshabilitar en el proveedor", message: `Se deshabilitará ${company.legal_name} en el proveedor. El registro de NUVVI se conservará.`, confirmLabel: "Deshabilitar", tone: "danger", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
-      archive: { title: "Eliminar empresa", message: `Se deshabilitará ${company.legal_name} en el proveedor y se archivará en NUVVI. El proveedor documenta esta operación como deshabilitación, no como borrado físico. Se conservará el historial de auditoría y se bloqueará el acceso del usuario asociado.`, confirmLabel: "Eliminar empresa", tone: "danger", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
+      archive: { title: "Eliminar cliente", message: `Se deshabilitará ${company.legal_name} en el proveedor y se archivará en NUVVI. El proveedor documenta esta operación como deshabilitación, no como borrado físico. Se conservará el historial de auditoría y se bloqueará el acceso del usuario asociado.`, confirmLabel: "Eliminar cliente", tone: "danger", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
     };
     setConfirmConfig(config[action]);
   };
@@ -426,104 +382,41 @@ export function ClientsPage() {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.25, 0.1, 0.25, 1] }} className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div><h1 className="text-2xl font-extrabold text-[#102F4B] font-manrope">Empresas facturadoras</h1><p className="mt-1 text-sm text-[#6C8398]">Empresas cliente administradas en NUVVI y vinculadas con el proveedor. Cada empresa requerirá su propia configuración DIAN antes de emitir documentos.</p></div>
+        <div><h1 className="text-2xl font-extrabold text-[#102F4B] font-manrope">Clientes</h1><p className="mt-1 text-sm text-[#6C8398]">Clientes administrados en NUVVI y vinculados con el proveedor. Cada cliente requerirá su propia configuración DIAN antes de emitir documentos.</p></div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => { setForm(emptyForm(environment)); setFormStep(1); setCreating(true); }} className="h-11 rounded-xl bg-[#4F9FF0] hover:bg-[#246FC1]"><Building2 size={16} className="mr-2" />Crear empresa</Button>
-          <Button variant="outline" onClick={() => reconcileMutation.mutate()} disabled={isBusy} className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"><RefreshCw size={16} className="mr-2" />Sincronizar proveedor</Button>
+          <Button onClick={() => { setForm(emptyForm(environment)); setCreating(true); }} className="h-11 rounded-xl bg-[#4F9FF0] hover:bg-[#246FC1]"><Building2 size={16} className="mr-2" />Crear cliente</Button>
+          <Button variant="outline" onClick={() => reconcileMutation.mutate()} disabled={isBusy} className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"><RefreshCw size={16} className={cn("mr-2", reconcileMutation.isPending && "animate-spin")} />Sincronizar</Button>
         </div>
       </div>
 
       <section className="grid gap-4 rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_18px_rgba(79,159,240,0.08)] lg:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por razón social, NIT o correo" className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm outline-none" /></div>
-        <select value={localStatus} onChange={(event) => setLocalStatus(event.target.value)} className={inputClass}><option value="">Estado local</option><option value="ACTIVE">Activa</option><option value="SUSPENDED">Suspendida</option><option value="ARCHIVED">Archivada</option></select>
-        <select value={providerStatus} onChange={(event) => setProviderStatus(event.target.value)} className={inputClass}><option value="">Estado del proveedor</option><option value="REGISTERED">Registrada</option><option value="PENDING_CREATION">Creación pendiente</option><option value="SYNC_ERROR">Error</option><option value="REMOTE_DISABLED">Deshabilitada</option></select>
+        <select value={localStatus} onChange={(event) => setLocalStatus(event.target.value)} className={inputClass}><option value="">Estado local</option><option value="ACTIVE">Activo</option><option value="SUSPENDED">Suspendido</option><option value="ARCHIVED">Archivado</option></select>
+        <select value={providerStatus} onChange={(event) => setProviderStatus(event.target.value)} className={inputClass}><option value="">Estado del proveedor</option><option value="REGISTERED">Registrado</option><option value="PENDING_CREATION">Creación pendiente</option><option value="SYNC_ERROR">Error</option><option value="REMOTE_DISABLED">Deshabilitado</option></select>
         <select value={environment} onChange={(event) => setEnvironment(event.target.value as Environment)} className={inputClass}><option value="sandbox">Sandbox</option><option value="production">Producción</option></select>
       </section>
 
-      {companiesQuery.isLoading && <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 text-sm text-[#39566F]"><Loader2 size={18} className="animate-spin text-[#246FC1]" />Cargando empresas del ambiente seleccionado.</div>}
-      {companiesQuery.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-4 text-sm text-[#A63E4B]"><div><p className="font-bold">No se pudieron consultar las empresas.</p><p className="mt-1">{getApiErrorMessage(companiesQuery.error, "Revisa tu acceso y vuelve a intentarlo.")}</p></div><Button variant="outline" onClick={() => void companiesQuery.refetch()} className="min-h-11 rounded-xl border-[#F2C2C7] bg-white text-[#A63E4B">Reintentar consulta</Button></div>}
+      {companiesQuery.isLoading && <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 text-sm text-[#39566F]"><Loader2 size={18} className="animate-spin text-[#246FC1]" />Cargando clientes del ambiente seleccionado.</div>}
+      {companiesQuery.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-4 text-sm text-[#A63E4B]"><div><p className="font-bold">No se pudieron consultar los clientes.</p><p className="mt-1">{getApiErrorMessage(companiesQuery.error, "Revisa tu acceso y vuelve a intentarlo.")}</p></div><Button variant="outline" onClick={() => void companiesQuery.refetch()} className="min-h-11 rounded-xl border-[#F2C2C7] bg-white text-[#A63E4B]">Reintentar consulta</Button></div>}
 
       <CompaniesTable companies={companiesQuery.data || []} busy={busy} onView={setSelected} onEdit={setEditing} onStats={setStatsCompany} onSync={(company) => confirmCompanyAction(company, "sync")} onEnable={(company) => confirmCompanyAction(company, "enable-provider")} onDisable={(company) => confirmCompanyAction(company, "disable-provider")} onArchive={(company) => confirmCompanyAction(company, "archive")} />
 
-      {creating && (
-        <Modal title="Crear empresa" onClose={() => setCreating(false)} wide>
-          <div className="mb-5 grid gap-2 sm:grid-cols-3">
-            {[1, 2, 3].map((step) => <div key={step} className={cn("rounded-2xl border p-3 text-sm font-bold", formStep === step ? "border-[#4F9FF0] bg-[#E8F0FE] text-[#246FC1]" : "border-[#D9ECFA] bg-[#F8FCFF] text-[#6C8398]")}>Paso {step}: {step === 1 ? "Empresa" : step === 2 ? "Responsable" : "Verificación"}</div>)}
-          </div>
-
-          {formStep === 1 && (
-            <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="md:col-span-2">
-                  <Field label="Cuenta comercial" hint="Agrupa esta empresa/NIT dentro de una cuenta existente. Si no seleccionas una, se creará una cuenta nueva para esta empresa.">
-                    <select value={form.tenant_id} onChange={(event) => setForm((current) => ({ ...current, tenant_id: event.target.value }))} className={inputClass}>
-                      <option value="">Crear una cuenta nueva</option>
-                      {(tenantsQuery.data || []).filter((tenant) => tenant.status === "active").map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name}{tenant.nit ? ` · NIT ${tenant.nit}` : ""}</option>)}
-                    </select>
-                    {tenantsQuery.isLoading && <p className="mt-1 text-[11px] font-medium text-[#6C8398]">Cargando cuentas existentes…</p>}
-                    {tenantsQuery.isError && <p className="mt-1 text-[11px] font-semibold text-[#C94455]">No se pudieron cargar las cuentas existentes. Puedes continuar y crear una cuenta nueva.</p>}
-                  </Field>
-                </div>
-                <Field label="Razón social" required error={form.company_name && !fieldChecks.companyName ? "Escribe al menos 3 caracteres." : undefined}>
-                  <input value={form.company_name} onChange={(e) => setForm((c) => ({ ...c, company_name: e.target.value }))} className={inputClass} placeholder="EMPRESA DEMO SAS" />
-                </Field>
-                <SearchableObjectSelect id="identity" label="Tipo de identificación" required value={form.identity_document_id} options={catalogs.identity_documents} placeholder="Seleccionar tipo" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((c) => ({ ...c, identity_document_id: value }))} />
-                <Field label="Identificación" required hint="Número fiscal o documento; se envía al proveedor como identificación." error={form.nit && !fieldChecks.nit ? existingNit ? "Ya existe una empresa con esta identificación." : "Escribe solo números, entre 5 y 15 dígitos." : undefined}>
-                  <input inputMode="numeric" value={form.nit} onChange={(e) => setForm((c) => ({ ...c, nit: onlyNumbers(e.target.value, 15) }))} className={inputClass} placeholder="Ej: 901999991" />
-                </Field>
-                <Field label="Dígito de verificación" hint={requiresVerificationDigit ? "Calculado automáticamente para NIT o cédula. Solo se guarda localmente." : "No aplica para este tipo de identificación."}>
-                  <input readOnly value={form.verification_digit} className={cn(inputClass, "bg-[#F8FCFF] font-bold text-[#102F4B]")} placeholder={requiresVerificationDigit ? "Se calcula al escribir la identificación" : "No aplica"} />
-                </Field>
-                <Field label="País" required hint="Colombia queda fijo para facturación electrónica nacional.">
-                  <div className="flex h-11 items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm font-semibold text-[#102F4B]"><span className="flex items-center gap-2"><ColombiaFlag />Colombia</span><span className="text-xs text-[#6C8398]">Fijo</span></div>
-                </Field>
-                <SearchableObjectSelect id="department" label="Departamento" required value={form.department_id} options={catalogs.departments} placeholder="Seleccionar departamento" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((c) => ({ ...c, department_id: value, city_id: "" }))} />
-                <SearchableObjectSelect id="city" label="Ciudad" required value={form.city_id} options={filteredCities} placeholder={form.department_id ? "Seleccionar ciudad" : "Selecciona primero departamento"} disabled={!form.department_id} openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((c) => ({ ...c, city_id: value }))} />
-                <SearchableObjectSelect id="organization" label="Tipo de contribuyente" required value={form.organization_type_id} options={catalogs.organization_types} placeholder="Seleccionar tipo" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((c) => ({ ...c, organization_type_id: value }))} />
-                <SearchableObjectSelect id="accounting" label="Régimen contable" required value={form.accounting_regime_id} options={catalogs.accounting_regimes} placeholder="Seleccionar régimen" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((c) => ({ ...c, accounting_regime_id: value }))} />
-                <SearchableObjectSelect id="fiscal" label="Tipo de responsabilidad" required value={form.fiscal_regime_id} options={catalogs.fiscal_regimes} placeholder="Seleccionar responsabilidad" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((c) => ({ ...c, fiscal_regime_id: value }))} />
-                <Field label="Dirección" required hint="Dirección principal de la empresa." error={form.address && !fieldChecks.address ? "Agrega una dirección más completa." : undefined}>
-                  <input value={form.address} onChange={(e) => setForm((c) => ({ ...c, address: e.target.value }))} className={inputClass} placeholder="Calle 123 #45-67" />
-                </Field>
-                <Field label="Celular" required hint="Número colombiano de 10 dígitos.">
-                  <div className="flex h-11 overflow-hidden rounded-xl border border-[#D9ECFA] bg-white focus-within:ring-2 focus-within:ring-[#4F9FF0]/20"><span className="flex items-center gap-2 border-r border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm font-bold text-[#102F4B]"><ColombiaFlag />+57</span><input inputMode="numeric" value={mobileDigits} onChange={(e) => setForm((c) => ({ ...c, mobile: `+57${onlyNumbers(e.target.value, 10)}` }))} className="min-w-0 flex-1 px-3 text-sm text-[#102F4B] outline-none" placeholder="3001234567" /></div>
-                </Field>
-                <Field label="Teléfono fijo o alternativo" required hint="Usa el indicativo +57 y 10 dígitos.">
-                  <div className="flex h-11 overflow-hidden rounded-xl border border-[#D9ECFA] bg-white focus-within:ring-2 focus-within:ring-[#4F9FF0]/20"><span className="flex items-center gap-2 border-r border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm font-bold text-[#102F4B]"><ColombiaFlag />+57</span><input inputMode="numeric" value={phoneDigits} onChange={(e) => setForm((c) => ({ ...c, phone: `+57${onlyNumbers(e.target.value, 10)}` }))} className="min-w-0 flex-1 px-3 text-sm text-[#102F4B] outline-none" placeholder="6011234567" /></div>
-                </Field>
-              </div>
-              <LiveChecks checks={fieldChecks} />
-            </div>
-          )}
-
-          {formStep === 2 && (
-            <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-              <div className="grid content-start gap-4 self-start md:grid-cols-2">
-                <Field label="Nombres del responsable" required hint="Nombres del usuario propietario o administrador inicial." error={form.first_name && form.first_name.trim().length < 2 ? "Escribe al menos 2 caracteres." : undefined}><input value={form.first_name} onChange={(e) => setForm((c) => ({ ...c, first_name: e.target.value }))} className={inputClass} placeholder="Ej: Laura" /></Field>
-                <Field label="Apellidos del responsable" required hint="Apellidos del usuario propietario." error={form.last_name && form.last_name.trim().length < 2 ? "Escribe al menos 2 caracteres." : undefined}><input value={form.last_name} onChange={(e) => setForm((c) => ({ ...c, last_name: e.target.value }))} className={inputClass} placeholder="Ej: Ramírez" /></Field>
-                <div className="md:col-span-2">
-                  <Field label="Correo de acceso" required hint="Correo con el que la empresa podrá iniciar sesión en NUVVI y el proveedor." error={form.email && !fieldChecks.email ? existingEmail ? "Ya existe una empresa con este correo." : "Correo inválido." : undefined}><input type="email" value={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} className={inputClass} placeholder="administracion@empresademo.com" /></Field>
-                </div>
-                <Field label="Contraseña temporal" required hint="Se usa para crear el usuario inicial en NUVVI y el acceso de empresa en el proveedor."><input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm((c) => ({ ...c, password: e.target.value }))} className={inputClass} placeholder="Ingresa una contraseña segura" /></Field>
-                <Field label="Confirmar contraseña" required hint="Debe coincidir exactamente con la contraseña temporal." error={form.password_confirmation && form.password !== form.password_confirmation ? "Las contraseñas no coinciden." : undefined}><input type="password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => setForm((c) => ({ ...c, password_confirmation: e.target.value }))} className={inputClass} placeholder="Repite la contraseña" /></Field>
-              </div>
-              <LiveChecks checks={fieldChecks} />
-            </div>
-          )}
-
-          {formStep === 3 && (
-            <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-              <div className="grid gap-3 md:grid-cols-2"><Info label="Empresa" value={form.company_name} /><Info label="Cuenta comercial" value={selectedTenant?.name || "Cuenta nueva"} /><Info label="Tipo identificación" value={optionLabel(selectedIdentityDocument)} /><Info label="Identificación" value={form.nit} /><Info label="DV calculado" value={form.verification_digit || "No aplica"} /><Info label="Tipo contribuyente" value={optionLabel(selectedOrganizationType)} /><Info label="Régimen contable" value={optionLabel(selectedAccountingRegime)} /><Info label="Responsabilidad" value={optionLabel(selectedFiscalRegime)} /><Info label="País" value={<span className="flex items-center gap-2"><ColombiaFlag />Colombia</span>} /><Info label="Departamento" value={optionLabel(selectedDepartment)} /><Info label="Ciudad" value={optionLabel(selectedCity)} /><Info label="Dirección" value={form.address} /><Info label="Celular" value={form.mobile} /><Info label="Teléfono" value={form.phone} /><Info label="Responsable" value={`${form.first_name} ${form.last_name}`} /><Info label="Correo" value={form.email} /><Info label="Ambiente" value={environment === "sandbox" ? "Sandbox" : "Producción"} /></div>
-              <LiveChecks checks={fieldChecks} />
-            </div>
-          )}
-
-          <div className="mt-6 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => formStep === 1 ? setCreating(false) : setFormStep((step) => step - 1)} className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F]">{formStep === 1 ? "Cancelar" : "Atrás"}</Button>
-            {formStep < 3 ? <Button onClick={() => setFormStep((step) => step + 1)} disabled={formStep === 1 ? !canCreateStep1 : !canCreateStep2} className="rounded-xl">Continuar</Button> : <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || !canCreateStep1 || !canCreateStep2 || !fieldChecks.provider} className="rounded-xl"><CheckCircle2 size={16} className="mr-2" />Crear empresa</Button>}
-          </div>
-        </Modal>
-      )}
+      <CreateClientWizardModal
+        open={creating}
+        environment={environment}
+        form={form}
+        setForm={setForm}
+        catalogs={catalogs}
+        tenants={tenantsQuery.data || []}
+        tenantsLoading={tenantsQuery.isLoading}
+        existingNit={existingNit}
+        existingEmail={existingEmail}
+        identityChecking={identityCheckQuery.isFetching}
+        providerReady={!!syncStatusQuery.data?.ready}
+        submitting={createMutation.isPending}
+        onClose={() => setCreating(false)}
+        onSubmit={() => createMutation.mutate()}
+      />
 
       {selected && <DetailModal company={selected} environment={environment} onClose={() => setSelected(null)} onEdit={() => { setEditing(selected); setSelected(null); }} onStats={() => setStatsCompany(selected)} onSettings={() => setSettingsCompany(selected)} onDian={(resource) => setDianCompany({ company: selected, resource })} />}
       {editing && <EditModal company={editing} catalogs={catalogs} onClose={() => setEditing(null)} onSave={(payload) => updateMutation.mutate({ ...payload, id: editing.id })} busy={updateMutation.isPending} />}
@@ -536,10 +429,6 @@ export function ClientsPage() {
   );
 }
 
-function LiveChecks({ checks }: { checks: Record<string, boolean> }) {
-  return <aside className="space-y-2 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-3"><p className="text-sm font-extrabold text-[#102F4B] font-manrope">Verificación automática</p><VerificationItem ok={checks.companyName} label="Razón social" detail="Mínimo 3 caracteres." /><VerificationItem ok={checks.identityDocument} label="Tipo identificación" detail="Seleccionado desde /identity-documents." /><VerificationItem ok={checks.nit} label="Identificación" detail="Numérica, única y enviada como dni." /><VerificationItem ok={checks.verificationDigit} label="Dígito verificación" detail="Opcional, solo local." /><VerificationItem ok={checks.organizationType} label="Tipo contribuyente" detail="Seleccionado desde /organization-type." /><VerificationItem ok={checks.accountingRegime} label="Régimen contable" detail="Seleccionado desde /accounting-regime." /><VerificationItem ok={checks.fiscalRegime} label="Responsabilidad" detail="Seleccionada desde /fiscal-regime." /><VerificationItem ok={checks.country} label="País" detail="Colombia seleccionado desde catálogo proveedor." /><VerificationItem ok={checks.department} label="Departamento" detail="Seleccionado desde catálogo proveedor." /><VerificationItem ok={checks.city} label="Ciudad" detail="Corresponde al departamento seleccionado." /><VerificationItem ok={checks.mobile} label="Celular" detail="Prefijo +57 y 10 dígitos." /><VerificationItem ok={checks.phone} label="Teléfono" detail="Prefijo +57 y 10 dígitos." /><VerificationItem ok={checks.email} label="Correo" detail="Formato válido y único en NUVVI." /><VerificationItem ok={checks.password} label="Contraseña" detail="Temporal y confirmada." /><VerificationItem ok={checks.provider} label="proveedor" detail="Conexión lista para registrar empresas." /></aside>;
-}
-
 function IconAction({ title, icon, onClick, danger = false }: { title: string; icon: React.ReactNode; onClick: () => void; danger?: boolean }) {
   return <button type="button" aria-label={title} onClick={onClick} className={cn("group/action relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2", danger ? "text-[#B42335] hover:bg-[#FDE8E8] focus-visible:bg-[#FDE8E8]" : "text-[#39566F] hover:bg-[#E8F0FE] hover:text-[#246FC1] focus-visible:bg-[#E8F0FE]")}>
     {icon}
@@ -548,7 +437,7 @@ function IconAction({ title, icon, onClick, danger = false }: { title: string; i
 }
 
 function CompaniesTable({ companies, busy, onView, onEdit, onStats, onSync, onEnable, onDisable, onArchive }: { companies: Company[]; busy: boolean; onView: (company: Company) => void; onEdit: (company: Company) => void; onStats: (company: Company) => void; onSync: (company: Company) => void; onEnable: (company: Company) => void; onDisable: (company: Company) => void; onArchive: (company: Company) => void }) {
-  return <section className="overflow-hidden rounded-3xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.08)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-5 py-4"><div className="flex items-center gap-3"><div className="rounded-2xl bg-[#E8F0FE] p-3 text-[#246FC1]"><FileCheck2 size={20} /></div><div><p className="font-bold text-[#102F4B]">Empresas en NUVVI: {companies.length}</p><p className="text-xs text-[#6C8398]">Empresas registradas en esta vista y ambiente.</p></div></div></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-[#F8FCFF] text-center text-xs uppercase tracking-wide text-[#6C8398]"><tr><th className="whitespace-nowrap px-5 py-3">Empresa</th><th className="whitespace-nowrap px-5 py-3">NIT</th><th className="px-5 py-3">Estado proveedor</th><th className="px-5 py-3">Facturación</th><th className="px-5 py-3">Última sincronización</th><th className="whitespace-nowrap px-5 py-3">Acciones</th></tr></thead><tbody className="divide-y divide-[#EEF6FC]">{companies.map((company) => <tr key={company.id} className="hover:bg-[#F8FCFF]"><td className="px-5 py-4 text-left"><p className="font-bold text-[#102F4B]">{company.legal_name}</p><p className="text-xs text-[#6C8398]">{company.email}</p></td><td className="px-5 py-4 text-center font-semibold text-[#39566F]">{company.nit}</td><td className="px-5 py-4 text-center"><StatusPill value={company.provider_link?.provider_status} label={company.provider_link?.provider_status_label} /></td><td className="px-5 py-4 text-center"><StatusPill value={company.onboarding_status} label={company.onboarding_status_label} /></td><td className="px-5 py-4 text-center text-[#6C8398]">{formatDate(company.provider_link?.last_sync_at)}</td><td className="px-5 py-4"><div className="flex justify-center gap-1"><IconAction title="Ver" onClick={() => onView(company)} icon={<Eye size={16} />} /><IconAction title="Editar" onClick={() => onEdit(company)} icon={<Pencil size={16} />} /><IconAction title="Sincronizar" onClick={() => onSync(company)} icon={<RefreshCw size={16} />} /><IconAction title="Estadísticas" onClick={() => onStats(company)} icon={<BarChart3 size={16} />} />{company.provider_link?.enabled_in_provider ? <IconAction title="Desactivar proveedor" danger onClick={() => onDisable(company)} icon={<PowerOff size={16} />} /> : <IconAction title="Habilitar" onClick={() => onEnable(company)} icon={<Power size={16} />} />}<IconAction title="Eliminar empresa" danger onClick={() => onArchive(company)} icon={<Trash2 size={16} />} /></div></td></tr>)}{!busy && !companies.length && <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[#6C8398]">No hay empresas registradas para los filtros actuales.</td></tr>}</tbody></table></div></section>;
+  return <section className="overflow-hidden rounded-3xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.08)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-5 py-4"><div className="flex items-center gap-3"><div className="rounded-2xl bg-[#E8F0FE] p-3 text-[#246FC1]"><FileCheck2 size={20} /></div><div><p className="font-bold text-[#102F4B]">Clientes en NUVVI: {companies.length}</p><p className="text-xs text-[#6C8398]">Clientes registrados en esta vista y ambiente.</p></div></div></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-[#F8FCFF] text-center text-xs uppercase tracking-wide text-[#6C8398]"><tr><th className="whitespace-nowrap px-5 py-3">Cliente</th><th className="whitespace-nowrap px-5 py-3">NIT</th><th className="px-5 py-3">Estado proveedor</th><th className="px-5 py-3">Facturación</th><th className="px-5 py-3">Última sincronización</th><th className="whitespace-nowrap px-5 py-3">Acciones</th></tr></thead><tbody className="divide-y divide-[#EEF6FC]">{companies.map((company) => <tr key={company.id} className="hover:bg-[#F8FCFF]"><td className="px-5 py-4 text-left"><p className="font-bold text-[#102F4B]">{company.legal_name}</p><p className="text-xs text-[#6C8398]">{company.email}</p></td><td className="px-5 py-4 text-center font-semibold text-[#39566F]">{company.nit}</td><td className="px-5 py-4 text-center"><StatusPill value={company.provider_link?.provider_status} label={company.provider_link?.provider_status_label} /></td><td className="px-5 py-4 text-center"><StatusPill value={company.onboarding_status} label={company.onboarding_status_label} /></td><td className="px-5 py-4 text-center text-[#6C8398]">{formatDate(company.provider_link?.last_sync_at)}</td><td className="px-5 py-4"><div className="flex justify-center gap-1"><IconAction title="Ver" onClick={() => onView(company)} icon={<Eye size={16} />} /><IconAction title="Editar" onClick={() => onEdit(company)} icon={<Pencil size={16} />} /><IconAction title="Sincronizar" onClick={() => onSync(company)} icon={<RefreshCw size={16} />} /><IconAction title="Estadísticas" onClick={() => onStats(company)} icon={<BarChart3 size={16} />} />{company.provider_link?.enabled_in_provider ? <IconAction title="Desactivar proveedor" danger onClick={() => onDisable(company)} icon={<PowerOff size={16} />} /> : <IconAction title="Habilitar" onClick={() => onEnable(company)} icon={<Power size={16} />} />}<IconAction title="Eliminar cliente" danger onClick={() => onArchive(company)} icon={<Trash2 size={16} />} /></div></td></tr>)}{!busy && !companies.length && <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[#6C8398]">No hay clientes registrados para los filtros actuales.</td></tr>}</tbody></table></div></section>;
 }
 
 function DetailModal({ company, environment, onClose, onEdit, onStats, onSettings, onDian }: { company: Company; environment: Environment; onClose: () => void; onEdit: () => void; onStats: () => void; onSettings: () => void; onDian: (resource: DianResource) => void }) {
