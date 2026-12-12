@@ -29,6 +29,7 @@ import {
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
@@ -1904,17 +1905,13 @@ function CreateSubscriptionModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <FieldLabel
-                label="Tarifa comercial (COP)"
-                hint="Valor pactado manualmente en pesos colombianos que sustituye el precio oficial de catálogo para esta suscripción. Déjalo vacío para usar el precio del plan."
+                label="Tarifa comercial"
+                hint="Valor pactado manualmente que sustituye el precio oficial de catálogo para esta suscripción. Déjalo vacío para usar el precio del plan."
               />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
+              <CurrencyInput
                 value={agreedPrice}
-                onChange={(e) => setAgreedPrice(e.target.value)}
+                onChange={setAgreedPrice}
                 placeholder="Precio catálogo por defecto"
-                className={inputClass}
               />
             </div>
 

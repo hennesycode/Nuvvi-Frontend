@@ -5,6 +5,7 @@ import { CheckCircle2, CreditCard, Loader2, MessageSquare, RefreshCw, X } from "
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
@@ -352,22 +353,18 @@ export function AssignPlanModal({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <FieldLabel
-                label="Tarifa comercial (COP)"
+                label="Tarifa comercial"
                 required
-                hint="Valor final pactado en pesos colombianos que se cobrará al cliente. Se calcula automáticamente desde el catálogo y puedes ajustarlo manualmente."
+                hint="Valor final pactado que se cobrará al cliente. Se calcula automáticamente desde el catálogo y puedes ajustarlo manualmente."
               />
-              <input
+              <CurrencyInput
                 required
-                type="number"
-                min="0"
-                step="0.01"
                 value={commercialRate}
-                onChange={(e) => {
+                onChange={(val) => {
                   setRateTouched(true);
-                  setCommercialRate(e.target.value);
+                  setCommercialRate(val);
                 }}
-                placeholder="0.00"
-                className={inputClass}
+                placeholder="0"
               />
             </div>
 
