@@ -5,6 +5,8 @@ import { CheckCircle2, CreditCard, Loader2, MessageSquare, RefreshCw, X } from "
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { FieldLabel } from "@/components/ui/FieldLabel";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import { cn } from "@/lib/utils";
 import type { ApiResponse, Company, Plan, PlanBundle, Subscription, SubscriptionCreateInput, SubscriptionPayment } from "@/types";
@@ -268,9 +270,11 @@ export function AssignPlanModal({
           }}
         >
           <div className="space-y-1.5">
-            <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-              Plan contratado
-            </label>
+            <FieldLabel
+              label="Plan contratado"
+              required
+              hint="Oferta comercial del catálogo cuyas condiciones, límites de usuarios y cupos de documentos quedan congelados en la suscripción."
+            />
             <SearchableSelect
               options={offerOptions}
               value={offerKey}
@@ -287,9 +291,11 @@ export function AssignPlanModal({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-                Periodicidad
-              </label>
+              <FieldLabel
+                label="Periodicidad"
+                required
+                hint="Frecuencia de cobro del contrato (mensual o anual). Define la duración del período y el valor base."
+              />
               <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1">
                 {([
                   ["monthly", "Mensual"],
@@ -316,9 +322,10 @@ export function AssignPlanModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-                Renovación
-              </label>
+              <FieldLabel
+                label="Renovación"
+                hint="Define si al vencer el período la suscripción se renueva automáticamente o requiere confirmación manual."
+              />
               <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1">
                 {[
                   { value: true, label: "Automática" },
@@ -343,10 +350,12 @@ export function AssignPlanModal({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-                Tarifa comercial (COP)
-              </span>
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Tarifa comercial (COP)"
+                required
+                hint="Valor final pactado en pesos colombianos que se cobrará al cliente. Se calcula automáticamente desde el catálogo y puedes ajustarlo manualmente."
+              />
               <input
                 required
                 type="number"
@@ -360,12 +369,13 @@ export function AssignPlanModal({
                 placeholder="0.00"
                 className={inputClass}
               />
-            </label>
+            </div>
 
-            <label className="block space-y-1.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-                Descuento opcional (%)
-              </span>
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Descuento opcional (%)"
+                hint="Porcentaje de descuento (0 a 100%) aplicado sobre el precio oficial de catálogo para recalcular la tarifa comercial."
+              />
               <input
                 type="number"
                 min="0"
@@ -379,39 +389,34 @@ export function AssignPlanModal({
                 placeholder="0"
                 className={inputClass}
               />
-            </label>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-                Fecha de inicio
-              </span>
-              <input
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Fecha de inicio"
                 required
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className={inputClass}
+                hint="Día en que inicia la vigencia comercial del plan y el período de facturación."
               />
-            </label>
+              <DatePicker value={startDate} onChange={setStartDate} />
+            </div>
 
-            <label className="block space-y-1.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-                Fecha de vencimiento
-              </span>
-              <input
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Fecha de vencimiento"
                 required
-                type="date"
+                hint="Fecha límite de vigencia del período contratado. Se calcula según la periodicidad o puedes ajustarla manualmente."
+              />
+              <DatePicker
                 value={endDate}
                 min={startDate}
-                onChange={(e) => {
+                onChange={(val) => {
                   setEndTouched(true);
-                  setEndDate(e.target.value);
+                  setEndDate(val);
                 }}
-                className={inputClass}
               />
-            </label>
+            </div>
           </div>
 
           <div className="flex items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-4 py-3">

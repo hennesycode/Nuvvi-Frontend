@@ -29,6 +29,8 @@ import {
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { FieldLabel } from "@/components/ui/FieldLabel";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -1835,10 +1837,12 @@ function CreateSubscriptionModal({
             createMutation.mutate();
           }}
         >
-          <div className="space-y-1">
-            <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-              Cliente registrado y activo
-            </label>
+          <div className="space-y-1.5">
+            <FieldLabel
+              label="Cliente registrado y activo"
+              required
+              hint="Solo se muestran empresas activas en NUVVI y habilitadas ante el proveedor electrónico. La suscripción se vincula a su cuenta comercial."
+            />
             <SearchableSelect
               options={clientOptions}
               value={tenantId}
@@ -1850,10 +1854,12 @@ function CreateSubscriptionModal({
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">
-              Plan o combo
-            </label>
+          <div className="space-y-1.5">
+            <FieldLabel
+              label="Plan o combo"
+              required
+              hint="Oferta comercial del catálogo cuyas condiciones, límites de usuarios y cupos de documentos quedan congelados en la suscripción."
+            />
             <SearchableSelect
               options={offerOptions}
               value={offerKey}
@@ -1864,56 +1870,98 @@ function CreateSubscriptionModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <select value={cycle} onChange={(e) => setCycle(e.target.value as BillingCycle)} className={inputClass}>
-              <option value="monthly">Mensual</option>
-              <option value="yearly">Anual</option>
-              <option value="quarterly">Trimestral</option>
-              <option value="semiannual">Semestral</option>
-            </select>
-            <input required type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Periodicidad"
+                required
+                hint="Frecuencia de cobro del contrato (mensual, trimestral, semestral o anual). Define la duración del período y su próxima fecha de vencimiento."
+              />
+              <SearchableSelect
+                options={[
+                  { value: "monthly", label: "Mensual", sublabel: "Renovación cada mes" },
+                  { value: "yearly", label: "Anual", sublabel: "Cobertura de 12 meses" },
+                  { value: "quarterly", label: "Trimestral", sublabel: "Cada 3 meses" },
+                  { value: "semiannual", label: "Semestral", sublabel: "Cada 6 meses" },
+                ]}
+                value={cycle}
+                onChange={(v) => v && setCycle(v as BillingCycle)}
+                placeholder="Selecciona periodicidad"
+                searchPlaceholder="Buscar periodicidad..."
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Fecha de inicio"
+                required
+                hint="Fecha en que inicia la vigencia comercial del contrato. El sistema calcula el vencimiento automáticamente según la periodicidad elegida."
+              />
+              <DatePicker value={startDate} onChange={setStartDate} />
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={agreedPrice}
-              onChange={(e) => setAgreedPrice(e.target.value)}
-              placeholder="Tarifa comercial (opcional)"
-              className={inputClass}
-            />
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.5"
-              value={discountPercent}
-              onChange={(e) => setDiscountPercent(e.target.value)}
-              placeholder="Descuento %"
-              className={inputClass}
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Tarifa comercial (COP)"
+                hint="Valor pactado manualmente en pesos colombianos que sustituye el precio oficial de catálogo para esta suscripción. Déjalo vacío para usar el precio del plan."
+              />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={agreedPrice}
+                onChange={(e) => setAgreedPrice(e.target.value)}
+                placeholder="Precio catálogo por defecto"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel
+                label="Descuento (%)"
+                hint="Porcentaje de descuento (0 a 100%) aplicado automáticamente sobre el precio de catálogo cuando no defines una tarifa comercial manual."
+              />
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={discountPercent}
+                onChange={(e) => setDiscountPercent(e.target.value)}
+                placeholder="0"
+                className={inputClass}
+              />
+            </div>
           </div>
 
-          <label className="flex items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 py-2.5 text-xs font-bold text-[#102F4B]">
-            <span>Renovación automática</span>
+          <div className="flex items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 py-2.5">
+            <FieldLabel
+              label="Renovación automática"
+              hint="Al activar esta opción, el sistema marca el contrato para renovación automática al finalizar el período vigente; si se desactiva, requerirá gestión manual."
+            />
             <input
               type="checkbox"
               checked={autoRenew}
               onChange={(e) => setAutoRenew(e.target.checked)}
-              className="h-4 w-4 rounded text-[#246FC1]"
+              className="h-4 w-4 rounded border-[#D9ECFA] text-[#246FC1] focus:ring-[#246FC1]"
             />
-          </label>
+          </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={onClose} className="rounded-xl">
+          <div className="flex justify-end gap-2 border-t border-[#EEF6FC] pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"
+            >
               Cancelar
             </Button>
             <Button
               type="submit"
               disabled={createMutation.isPending || !tenantId || !offerKey}
-              className="rounded-xl bg-[#246FC1] text-white"
+              className="rounded-xl bg-[#246FC1] text-white hover:bg-[#1D5FA8]"
             >
               {createMutation.isPending ? "Creando..." : "Crear suscripción"}
             </Button>
