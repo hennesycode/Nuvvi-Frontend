@@ -188,7 +188,7 @@ function StatusPill({ value }: { value: string }) {
 function ConfirmDialog({ config, onClose }: { config: ConfirmConfig; onClose: () => void }) {
   const danger = config.tone === "danger";
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102F4B]/35 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/35 p-4 backdrop-blur-sm">
       <div className="w-full max-w-lg rounded-3xl border border-[#D9ECFA] bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-[#102F4B] font-manrope">{config.title}</h2>
@@ -1055,7 +1055,7 @@ export function ProviderConnectionPage() {
       {confirmConfig && <ConfirmDialog config={confirmConfig} onClose={() => setConfirmConfig(null)} />}
 
       {selectedCatalog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102F4B]/35 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/35 p-4 backdrop-blur-sm">
           <section className="w-full max-w-3xl rounded-3xl border border-[#D9ECFA] bg-white p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between gap-4">
               <div>
