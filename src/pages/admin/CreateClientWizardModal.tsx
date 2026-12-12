@@ -193,6 +193,7 @@ type Props = {
   identityChecking: boolean;
   providerReady: boolean;
   submitting: boolean;
+  jumpToStep?: { step: number; nonce: number } | null;
   onClose: () => void;
   onSubmit: () => void;
 };
@@ -219,6 +220,7 @@ export function CreateClientWizardModal({
   identityChecking,
   providerReady,
   submitting,
+  jumpToStep,
   onClose,
   onSubmit,
 }: Props) {
@@ -238,6 +240,12 @@ export function CreateClientWizardModal({
       setTouched({});
     }
   }, [open]);
+
+  useEffect(() => {
+    if (open && jumpToStep?.step) {
+      setStep(jumpToStep.step);
+    }
+  }, [open, jumpToStep]);
 
   useEffect(() => {
     if (!cityOpen) return;

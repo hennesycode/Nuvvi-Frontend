@@ -11,6 +11,15 @@ import { CreateClientWizardModal, emptyClientForm, type ClientFormState, type En
 
 
 
+type RestorePromptData = {
+  existing_name?: string;
+  existing_email?: string;
+  existing_nit?: string;
+  in_matias?: boolean;
+  matias_disabled?: boolean;
+  in_nuvvi_archived?: boolean;
+};
+
 type ConfirmConfig = {
   title: string;
   message: string;
@@ -267,6 +276,8 @@ export function ClientsPage() {
   const [checkedIdentity, setCheckedIdentity] = useState({ nit: "", email: "" });
   const [openSelect, setOpenSelect] = useState<string | null>(null);
   const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
+  const [restorePrompt, setRestorePrompt] = useState<RestorePromptData | null>(null);
+  const [wizardJumpStep, setWizardJumpStep] = useState<{ step: number; nonce: number } | null>(null);
 
   const companiesQuery = useQuery({
     queryKey: ["companies", environment, search, providerStatus, localStatus],
@@ -332,22 +343,43 @@ export function ClientsPage() {
     fiscal_regime_name: optionName(selectedFiscalRegime),
   };
 
-  const createMutation = useMutation({
-    mutationFn: async () => (await apiClient.post<Company>("/admin/companies/", createPayload)).data,
-    onMutate: () => toast.loading("Creando cliente", "Registrando datos en NUVVI y conectando con MATIAS…"),
-    onSuccess: (company, _variables, toastId) => {
+  const createMutation = useMutation<Company, unknown, boolean, string>({
+    mutationFn: async (confirmRestore = false) =>
+      (await apiClient.post<Company>("/admin/companies/", { ...createPayload, confirm_restore: confirmRestore })).data,
+    onMutate: (confirmRestore) =>
+      toast.loading(
+        confirmRestore ? "Restaurando y actualizando" : "Creando cliente",
+        confirmRestore
+          ? "Reactivando cliente y actualizando sus datos en NUVVI y MATIAS…"
+          : "Verificando disponibilidad y conectando con MATIAS…"
+      ),
+    onSuccess: (company, confirmRestore, toastId) => {
       if (toastId) toast.dismiss(toastId);
       const providerStatus = company.provider_link?.provider_status;
       if (providerStatus === "REGISTERED") {
-        toast.success("Cliente creado", `${company.legal_name} quedó registrado y sincronizado con MATIAS.`);
+        toast.success(
+          confirmRestore ? "Cliente restaurado y actualizado" : "Cliente creado",
+          `${company.legal_name} quedó activo y sincronizado con MATIAS.`
+        );
       } else {
         toast.warning("Sincronización pendiente", "El cliente fue creado, pero MATIAS aún no confirmó sus identificadores. Usa Sincronizar.");
       }
       queryClient.invalidateQueries({ queryKey: ["companies"] });
       queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
+      setRestorePrompt(null);
       setCreating(false); setSelected(company); setForm(emptyForm(environment));
     },
-    onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); queryClient.invalidateQueries({ queryKey: ["companies"] }); queryClient.invalidateQueries({ queryKey: ["company-identity-check"] }); toast.error("Error al crear cliente", getApiErrorMessage(error, "No se pudo crear el cliente.")); },
+    onError: (error: any, _variables, toastId) => {
+      if (toastId) toast.dismiss(toastId);
+      const data = error?.response?.data;
+      if (error?.response?.status === 409 && data?.code === "RESTORE_CONFIRMATION_REQUIRED") {
+        setRestorePrompt(data as RestorePromptData);
+        return;
+      }
+      queryClient.invalidateQueries({ queryKey: ["companies"] });
+      queryClient.invalidateQueries({ queryKey: ["company-identity-check"] });
+      toast.error("Error al crear cliente", getApiErrorMessage(error, "No se pudo crear el cliente."));
+    },
   });
 
   const updateMutation = useMutation({
@@ -432,8 +464,9 @@ export function ClientsPage() {
         identityChecking={identityCheckQuery.isFetching}
         providerReady={!!syncStatusQuery.data?.ready}
         submitting={createMutation.isPending}
+        jumpToStep={wizardJumpStep}
         onClose={() => setCreating(false)}
-        onSubmit={() => createMutation.mutate()}
+        onSubmit={() => createMutation.mutate(false)}
       />
 
       {selected && <DetailModal company={selected} environment={environment} onClose={() => setSelected(null)} onEdit={() => { setEditing(selected); setSelected(null); }} onStats={() => setStatsCompany(selected)} onSettings={() => setSettingsCompany(selected)} onDian={(resource) => setDianCompany({ company: selected, resource })} />}
@@ -442,6 +475,52 @@ export function ClientsPage() {
       {settingsCompany && <SettingsModal company={settingsCompany} environment={environment} onClose={() => setSettingsCompany(null)} />}
       {dianCompany && <DianConfigurationModal company={dianCompany.company} initialResource={dianCompany.resource} environment={environment} onChanged={async () => { const { data } = await apiClient.get<Company>(`/admin/companies/${dianCompany.company.id}/`, { params: { environment } }); setSelected(data); }} onClose={() => setDianCompany(null)} />}
       {confirmConfig && <ConfirmDialog config={confirmConfig} onClose={() => setConfirmConfig(null)} />}
+      {restorePrompt && (
+        <Modal title="Cliente ya registrado" onClose={() => setRestorePrompt(null)}>
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[#D9ECFA] bg-[#FFF8EB] p-4 text-sm leading-relaxed text-[#7A4B00]">
+              <p className="font-bold text-[#102F4B]">
+                Ya existe una empresa llamada <span className="text-[#246FC1]">{restorePrompt.existing_name || "sin nombre"}</span> vinculada con el correo{" "}
+                <span className="font-bold">{restorePrompt.existing_email}</span>
+                {restorePrompt.existing_nit ? ` (NIT ${restorePrompt.existing_nit})` : ""}.
+              </p>
+              <p className="mt-2 text-xs text-[#6C8398]">
+                {restorePrompt.matias_disabled
+                  ? "Este cliente se encuentra eliminado/deshabilitado en MATIAS."
+                  : restorePrompt.in_matias
+                  ? "Este cliente ya existe en MATIAS."
+                  : "Este cliente se encuentra archivado en NUVVI."}{" "}
+                ¿Deseas restaurarlo y actualizar su información con los nuevos datos ingresados?
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setRestorePrompt(null);
+                  setWizardJumpStep({ step: 4, nonce: Date.now() });
+                  toast.info("Actualiza el correo", "Modifica el correo o identificación para registrar un cliente diferente.");
+                }}
+                className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"
+              >
+                No, cambiar correo
+              </Button>
+              <Button
+                type="button"
+                disabled={createMutation.isPending}
+                onClick={() => {
+                  setRestorePrompt(null);
+                  createMutation.mutate(true);
+                }}
+                className="rounded-xl bg-[#178C68] text-white hover:bg-[#127254]"
+              >
+                Sí, restaurar y actualizar
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {isBusy && <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-2xl bg-[#102F4B] px-4 py-3 text-sm font-semibold text-white shadow-2xl"><Loader2 size={16} className="animate-spin" />Procesando acción...</div>}
     </motion.div>
   );
