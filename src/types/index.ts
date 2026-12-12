@@ -119,6 +119,22 @@ export interface PlanCategory {
   created_at: string;
 }
 
+export interface MatiasQuotaInfo {
+  sync_status: "not_synced" | "synced" | "error" | "deleted";
+  quota_id: number | null;
+  base_quota: number;
+  rollover_documents: number;
+  rollover_expires_at: string | null;
+  assigned_documents: number;
+  consumed_documents: number;
+  available_documents: number;
+  consumption_percent: number;
+  start_date: string | null;
+  end_date: string | null;
+  last_synced_at: string | null;
+  sync_error: string;
+}
+
 export interface Subscription {
   id: number;
   tenant: number;
@@ -138,6 +154,7 @@ export interface Subscription {
   auto_renew?: boolean;
   whatsapp_reminders_enabled?: boolean;
   whatsapp_reminder_days?: number;
+  matias_quota?: MatiasQuotaInfo;
   currency: string;
   pricing_breakdown: SubscriptionPricingBreakdown;
   addons: SubscriptionAddon[];

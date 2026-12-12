@@ -577,6 +577,24 @@ function SubscriptionsTab({
     onError: (e) => toast.error(apiError(e)),
   });
 
+  const syncMatiasMutation = useMutation({
+    mutationFn: async () => (await apiClient.post(`/subscriptions/${activeId}/matias-quota/`)).data,
+    onSuccess: async () => {
+      await onRefresh(activeId);
+      toast.success("Cuota sincronizada con MATIAS.");
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+
+  const refreshMatiasMutation = useMutation({
+    mutationFn: async () => (await apiClient.get(`/subscriptions/${activeId}/matias-quota/`)).data,
+    onSuccess: async () => {
+      await onRefresh(activeId);
+      toast.success("Consumo actualizado desde MATIAS.");
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+
   const createPaymentMutation = useMutation({
     mutationFn: async () =>
       (
@@ -869,61 +887,127 @@ function SubscriptionsTab({
                 )}
               </section>
 
-              {/* Document consumption & user limits */}
-              <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
-                  <ShieldCheck size={16} className="text-[#246FC1]" />
-                  Consumo de documentos y límites de usuarios
-                </h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#6C8398]">
-                      <Users size={13} /> Límites contratados
-                    </p>
-                    <div className="space-y-1 text-xs text-[#39566F]">
-                      <div className="flex justify-between">
-                        <span>Usuarios máximos</span>
-                        <strong className="text-[#102F4B]">{sub.effective_limits?.invoicing?.max_users ?? "—"}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Usuarios contadores</span>
-                        <strong className="text-[#102F4B]">{sub.effective_limits?.invoicing?.accountant_users ?? "—"}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Emisores / Sucursales</span>
-                        <strong className="text-[#102F4B]">
-                          {sub.effective_limits?.invoicing?.max_issuers ?? "—"} / {sub.effective_limits?.invoicing?.max_branches ?? "—"}
-                        </strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#6C8398]">
-                      <FileText size={13} /> Documentos electrónicos
-                    </p>
-                    {sub.usage?.length ? (
-                      <div className="space-y-2">
-                        {sub.usage.map((u, i) => {
-                          const pct = u.quota > 0 ? Math.min(100, Math.round((u.consumed_documents / u.quota) * 100)) : 0;
-                          return (
-                            <div key={`${u.module}-${i}`} className="space-y-1">
-                              <div className="flex justify-between text-xs">
-                                <span className="font-semibold text-[#102F4B]">{u.module}</span>
-                                <span className="font-bold text-[#246FC1]">
-                                  {u.consumed_documents} / {u.quota}
-                                </span>
-                              </div>
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#D9ECFA]">
-                                <div className="h-full rounded-full bg-[#246FC1]" style={{ width: `${pct}%` }} />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-[#6C8398]">Sin consumo registrado en este período.</p>
+              {/* Document quota & MATIAS sync */}
+              <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
+                    <FileText size={16} className="text-[#246FC1]" />
+                    Cuota de documentos
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                        sub.matias_quota?.sync_status === "synced"
+                          ? "bg-[#D8F5EB] text-[#178C68]"
+                          : sub.matias_quota?.sync_status === "error"
+                          ? "bg-[#FDE8E8] text-[#C94455]"
+                          : "bg-[#FFF3E0] text-[#B97812]"
+                      )}
+                    >
+                      {sub.matias_quota?.sync_status === "synced"
+                        ? "Sincronizada MATIAS"
+                        : sub.matias_quota?.sync_status === "error"
+                        ? "Error MATIAS"
+                        : "Sin sincronizar"}
+                    </span>
+                    {canManage && (
+                      <button
+                        type="button"
+                        disabled={syncMatiasMutation.isPending}
+                        onClick={() => syncMatiasMutation.mutate()}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#E8F0FE] px-2.5 text-xs font-bold text-[#246FC1] hover:bg-[#D9ECFA] disabled:opacity-50"
+                      >
+                        <RefreshCw size={12} className={cn(syncMatiasMutation.isPending && "animate-spin")} />
+                        Sincronizar cuota
+                      </button>
                     )}
+                    <button
+                      type="button"
+                      disabled={refreshMatiasMutation.isPending}
+                      onClick={() => refreshMatiasMutation.mutate()}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#D9ECFA] bg-white px-2.5 text-xs font-bold text-[#39566F] hover:bg-[#F8FCFF] disabled:opacity-50"
+                    >
+                      Actualizar consumo
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-5">
+                  <div className="rounded-xl bg-[#F8FCFF] p-3">
+                    <span className="text-[#6C8398]">Plan contratado</span>
+                    <p className="mt-1 truncate font-bold text-[#102F4B]">{sub.plan_snapshot?.name || "—"}</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FCFF] p-3">
+                    <span className="text-[#6C8398]">Asignados</span>
+                    <p className="mt-1 text-sm font-extrabold text-[#102F4B]">
+                      {sub.matias_quota?.assigned_documents ?? sub.matias_quota?.base_quota ?? 0}
+                    </p>
+                    {(sub.matias_quota?.rollover_documents ?? 0) > 0 && (
+                      <p className="text-[10px] font-semibold text-[#178C68]">
+                        +{sub.matias_quota?.rollover_documents} acumulados
+                      </p>
+                    )}
+                  </div>
+                  <div className="rounded-xl bg-[#F8FCFF] p-3">
+                    <span className="text-[#6C8398]">Consumidos</span>
+                    <p className="mt-1 text-sm font-extrabold text-[#102F4B]">
+                      {sub.matias_quota?.consumed_documents ?? 0}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FCFF] p-3">
+                    <span className="text-[#6C8398]">Disponibles</span>
+                    <p className="mt-1 text-sm font-extrabold text-[#178C68]">
+                      {sub.matias_quota?.available_documents ?? 0}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FCFF] p-3">
+                    <span className="text-[#6C8398]">Consumo</span>
+                    <p className="mt-1 text-sm font-extrabold text-[#246FC1]">
+                      {sub.matias_quota?.consumption_percent ?? 0}%
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF6FC]">
+                    <div
+                      className="h-full rounded-full bg-[#246FC1] transition-all"
+                      style={{ width: `${Math.min(100, sub.matias_quota?.consumption_percent ?? 0)}%` }}
+                    />
+                  </div>
+                  {sub.matias_quota?.start_date && sub.matias_quota?.end_date && (
+                    <p className="text-[11px] text-[#6C8398]">
+                      Vigencia en MATIAS: {sub.matias_quota.start_date} al {sub.matias_quota.end_date}
+                    </p>
+                  )}
+                  {sub.matias_quota?.sync_error && (
+                    <p className="rounded-lg bg-[#FFF6F6] px-3 py-2 text-xs font-semibold text-[#C94455]">
+                      {sub.matias_quota.sync_error}
+                    </p>
+                  )}
+                </div>
+
+                {/* User limits */}
+                <div className="rounded-xl bg-[#F8FCFF] p-3">
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#6C8398]">
+                    <Users size={13} /> Límites de usuarios del plan
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 text-xs text-[#39566F]">
+                    <div>
+                      <span className="text-[#6C8398]">Usuarios máx.</span>
+                      <p className="font-bold text-[#102F4B]">{sub.effective_limits?.invoicing?.max_users ?? "—"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[#6C8398]">Contadores</span>
+                      <p className="font-bold text-[#102F4B]">{sub.effective_limits?.invoicing?.accountant_users ?? "—"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[#6C8398]">Emisores / Sucursales</span>
+                      <p className="font-bold text-[#102F4B]">
+                        {sub.effective_limits?.invoicing?.max_issuers ?? "—"} / {sub.effective_limits?.invoicing?.max_branches ?? "—"}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -1640,68 +1724,124 @@ function UsageTab({
   isLoading: boolean;
   onOpenSubscription: (id: number) => void;
 }) {
+  const [poolEnv, setPoolEnv] = useState<"sandbox" | "production">("sandbox");
+  const poolQuery = useQuery({
+    queryKey: ["matias-pool-summary", poolEnv],
+    queryFn: async () =>
+      (
+        await apiClient.get<{
+          connected: boolean;
+          environment: string;
+          plan_name?: string;
+          limit?: number;
+          consumed?: number;
+          available?: number | null;
+          assigned_total?: number;
+          valid_until?: string;
+          reason?: string;
+        }>("/subscriptions/matias-pool-summary/", { params: { environment: poolEnv } })
+      ).data,
+  });
+
+  const pool = poolQuery.data;
+
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[780px] text-left text-sm">
-          <thead className="bg-[#F8FCFF] text-xs uppercase tracking-wide text-[#6C8398]">
-            <tr>
-              <th className="px-5 py-3">Cliente</th>
-              <th className="px-5 py-3">Plan</th>
-              <th className="px-5 py-3">Límites de usuarios</th>
-              <th className="px-5 py-3">Consumo de documentos</th>
-              <th className="px-5 py-3">Estado</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#EEF6FC]">
-            {subscriptions.map((s) => {
-              const limits = s.effective_limits?.invoicing || {};
-              const totalConsumed = (s.usage || []).reduce((acc, u) => acc + u.consumed_documents, 0);
-              const totalQuota = (s.usage || []).reduce((acc, u) => acc + u.quota, 0) || limits.max_documents_per_month || 0;
-              const pct = totalQuota > 0 ? Math.min(100, Math.round((totalConsumed / totalQuota) * 100)) : 0;
-              return (
-                <tr key={s.id} className="hover:bg-[#F8FCFF]">
-                  <td className="px-5 py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => onOpenSubscription(s.id)}
-                      className="font-bold text-[#102F4B] hover:underline"
-                    >
-                      {s.tenant_detail?.name}
-                    </button>
-                  </td>
-                  <td className="px-5 py-3.5 text-xs font-semibold text-[#39566F]">{s.plan_snapshot?.name}</td>
-                  <td className="px-5 py-3.5 text-xs text-[#39566F]">
-                    {limits.max_users ?? "—"} usuarios · {limits.accountant_users ?? 0} contadores
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div className="w-48 space-y-1">
-                      <div className="flex justify-between text-xs font-semibold">
-                        <span className="text-[#102F4B]">{totalConsumed} / {totalQuota || "∞"}</span>
-                        <span className="text-[#246FC1]">{pct}%</span>
+    <div className="space-y-4">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#246FC1]">
+            <ShieldCheck size={19} />
+          </div>
+          <div>
+            <p className="text-sm font-extrabold text-[#102F4B]">
+              Bolsa general MATIAS {pool?.plan_name ? `· ${pool.plan_name}` : ""}
+            </p>
+            <p className="text-xs text-[#6C8398]">
+              {pool?.connected
+                ? `Disponibles: ${pool.available ?? "Ilimitado"} · Consumidos: ${pool.consumed ?? 0} de ${pool.limit ?? 0}${pool.valid_until ? ` · Vence ${pool.valid_until}` : ""}`
+                : pool?.reason || "Consultando capacidad en MATIAS..."}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1">
+          {(["sandbox", "production"] as const).map((env) => (
+            <button
+              key={env}
+              type="button"
+              onClick={() => setPoolEnv(env)}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
+                poolEnv === env ? "bg-[#246FC1] text-white" : "text-[#39566F] hover:text-[#102F4B]"
+              )}
+            >
+              {env === "sandbox" ? "Sandbox" : "Producción"}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[780px] text-left text-sm">
+            <thead className="bg-[#F8FCFF] text-xs uppercase tracking-wide text-[#6C8398]">
+              <tr>
+                <th className="px-5 py-3">Cliente</th>
+                <th className="px-5 py-3">Plan</th>
+                <th className="px-5 py-3">Límites de usuarios</th>
+                <th className="px-5 py-3">Cuota MATIAS</th>
+                <th className="px-5 py-3">Estado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EEF6FC]">
+              {subscriptions.map((s) => {
+                const limits = s.effective_limits?.invoicing || {};
+                const totalConsumed = s.matias_quota?.consumed_documents ?? 0;
+                const totalQuota = s.matias_quota?.assigned_documents || s.matias_quota?.base_quota || 0;
+                const pct = totalQuota > 0 ? Math.min(100, Math.round((totalConsumed / totalQuota) * 100)) : 0;
+                return (
+                  <tr key={s.id} className="hover:bg-[#F8FCFF]">
+                    <td className="px-5 py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenSubscription(s.id)}
+                        className="font-bold text-[#102F4B] hover:underline"
+                      >
+                        {s.tenant_detail?.name}
+                      </button>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs font-semibold text-[#39566F]">{s.plan_snapshot?.name}</td>
+                    <td className="px-5 py-3.5 text-xs text-[#39566F]">
+                      {limits.max_users ?? "—"} usuarios · {limits.accountant_users ?? 0} contadores
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="w-48 space-y-1">
+                        <div className="flex justify-between text-xs font-semibold">
+                          <span className="text-[#102F4B]">{totalConsumed} / {totalQuota || "—"}</span>
+                          <span className="text-[#246FC1]">{pct}%</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#D9ECFA]">
+                          <div className="h-full rounded-full bg-[#246FC1]" style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#D9ECFA]">
-                        <div className="h-full rounded-full bg-[#246FC1]" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <StatusPill status={s.status} map={statusStyles} labels={statusLabels} />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusPill status={s.status} map={statusStyles} labels={statusLabels} />
+                    </td>
+                  </tr>
+                );
+              })}
+              {!isLoading && subscriptions.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-[#6C8398]">
+                    Sin datos de consumo.
                   </td>
                 </tr>
-              );
-            })}
-            {!isLoading && subscriptions.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-5 py-12 text-center text-sm text-[#6C8398]">
-                  Sin datos de consumo.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }
 
