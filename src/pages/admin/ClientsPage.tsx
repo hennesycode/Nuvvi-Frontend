@@ -297,7 +297,7 @@ export function ClientsPage() {
   const syncStatusQuery = useQuery({ queryKey: ["company-provider-status", environment], queryFn: async () => (await apiClient.get<{ ready: boolean; operational_status: string; linked_companies_count: number }>("/admin/companies/provider-sync-status/", { params: { environment } })).data });
   const identityCheckQuery = useQuery({
     queryKey: ["company-identity-check", environment, form.request_id, checkedIdentity.nit, checkedIdentity.email],
-    queryFn: async () => (await apiClient.get<{ nit_exists: boolean; email_exists: boolean }>("/admin/companies/identity-check/", { params: { environment, request_id: form.request_id, nit: checkedIdentity.nit, email: checkedIdentity.email } })).data,
+    queryFn: async () => (await apiClient.get<{ nit_exists: boolean; email_exists: boolean; email_domain_valid?: boolean }>("/admin/companies/identity-check/", { params: { environment, request_id: form.request_id, nit: checkedIdentity.nit, email: checkedIdentity.email } })).data,
     enabled: !!checkedIdentity.nit || !!checkedIdentity.email,
   });
 
@@ -308,6 +308,7 @@ export function ClientsPage() {
   const selectedFiscalRegime = catalogs.fiscal_regimes.find((item) => optionId(item) === form.fiscal_regime_id);
   const existingNit = checkedIdentity.nit === form.nit && !!identityCheckQuery.data?.nit_exists;
   const existingEmail = checkedIdentity.email === normalizeEmail(form.email) && !!identityCheckQuery.data?.email_exists;
+  const invalidEmailDomain = checkedIdentity.email === normalizeEmail(form.email) && identityCheckQuery.data?.email_domain_valid === false;
   const busy = companiesQuery.isLoading || catalogsQuery.isLoading;
 
   useEffect(() => {
@@ -427,6 +428,7 @@ export function ClientsPage() {
         tenantsLoading={tenantsQuery.isLoading}
         existingNit={existingNit}
         existingEmail={existingEmail}
+        invalidEmailDomain={invalidEmailDomain}
         identityChecking={identityCheckQuery.isFetching}
         providerReady={!!syncStatusQuery.data?.ready}
         submitting={createMutation.isPending}

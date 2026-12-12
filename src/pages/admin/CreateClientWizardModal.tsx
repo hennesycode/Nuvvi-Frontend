@@ -189,6 +189,7 @@ type Props = {
   tenantsLoading: boolean;
   existingNit: boolean;
   existingEmail: boolean;
+  invalidEmailDomain: boolean;
   identityChecking: boolean;
   providerReady: boolean;
   submitting: boolean;
@@ -214,6 +215,7 @@ export function CreateClientWizardModal({
   tenantsLoading,
   existingNit,
   existingEmail,
+  invalidEmailDomain,
   identityChecking,
   providerReady,
   submitting,
@@ -374,8 +376,10 @@ export function CreateClientWizardModal({
   useEffect(() => {
     if (open && existingEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       toast.error("Correo ya registrado", "Ya existe un cliente o usuario con este correo electrónico.");
+    } else if (open && invalidEmailDomain && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("Dominio de correo inválido", "El dominio no existe en DNS; MATIAS rechazará este correo.");
     }
-  }, [open, existingEmail, form.email]);
+  }, [open, existingEmail, invalidEmailDomain, form.email]);
 
   const selectedOrg = catalogs.organization_types.find((o) => optionId(o) === form.organization_type_id);
   const selectedAcc = catalogs.accounting_regimes.find((r) => optionId(r) === form.accounting_regime_id);
@@ -432,6 +436,7 @@ export function CreateClientWizardModal({
   const step4Valid =
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) &&
     !existingEmail &&
+    !invalidEmailDomain &&
     !identityChecking &&
     form.first_name.trim().length >= 2 &&
     form.last_name.trim().length >= 2 &&
@@ -456,7 +461,7 @@ export function CreateClientWizardModal({
     /^\+57\d{10}$/.test(form.mobile),
     !!selectedCity,
     form.address.trim().length >= 5,
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) && !existingEmail,
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) && !existingEmail && !invalidEmailDomain,
     form.first_name.trim().length >= 2 && form.last_name.trim().length >= 2,
     pwdChecks.min8 && form.password === form.password_confirmation,
     form.accepted_terms,
@@ -512,6 +517,8 @@ export function CreateClientWizardModal({
         toast.warning("Correo inválido", "Ingresa un correo electrónico válido.");
       } else if (existingEmail) {
         toast.error("Correo duplicado", "Ya existe un cliente o usuario con este correo.");
+      } else if (invalidEmailDomain) {
+        toast.error("Dominio inválido", "El dominio del correo no existe en DNS.");
       } else if (form.first_name.trim().length < 2 || form.last_name.trim().length < 2) {
         toast.warning("Titular requerido", "Ingresa nombres y apellidos del titular.");
       } else if (!pwdChecks.min8) {
@@ -1306,7 +1313,7 @@ export function CreateClientWizardModal({
                           placeholder="cliente@empresa.com"
                           className={cn(
                             "h-11 w-full rounded-xl border bg-white pl-9 pr-9 text-sm text-[#102F4B] outline-none transition-all focus:ring-2",
-                            existingEmail || (touched.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
+                            existingEmail || invalidEmailDomain || (touched.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
                               ? "border-[#C94455] focus:ring-[#C94455]/20"
                               : "border-[#D9ECFA] focus:ring-[#4F9FF0]/25"
                           )}
@@ -1314,13 +1321,21 @@ export function CreateClientWizardModal({
                         {identityChecking && form.email.includes("@") && (
                           <Loader2 size={15} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-[#246FC1]" />
                         )}
+                        {!identityChecking && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) && !existingEmail && !invalidEmailDomain && (
+                          <CheckCircle2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#178C68]" />
+                        )}
                       </div>
                       <p className="mt-1 text-[11px] text-[#6C8398]">
-                        Será su usuario para iniciar sesión. Lo guardaremos en minúsculas.
+                        Será su usuario para iniciar sesión. Validamos unicidad y DNS del dominio en tiempo real.
                       </p>
                       {existingEmail && (
                         <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#C94455]">
                           <AlertCircle size={13} /> Ya existe un cliente o usuario con este correo.
+                        </p>
+                      )}
+                      {invalidEmailDomain && !existingEmail && (
+                        <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#C94455]">
+                          <AlertCircle size={13} /> El dominio del correo no existe en DNS; MATIAS lo rechazará.
                         </p>
                       )}
                     </div>
