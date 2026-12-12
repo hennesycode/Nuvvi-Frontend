@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 import { CreateClientWizardModal, emptyClientForm, type ClientFormState, type Environment, type TenantOption as Tenant, type CatalogItem } from "./CreateClientWizardModal";
+import { ClientDetailModal, EditClientModal } from "./ClientDetailAndEditModals";
 
 
 
@@ -469,8 +470,19 @@ export function ClientsPage() {
         onSubmit={() => createMutation.mutate(false)}
       />
 
-      {selected && <DetailModal company={selected} environment={environment} onClose={() => setSelected(null)} onEdit={() => { setEditing(selected); setSelected(null); }} onStats={() => setStatsCompany(selected)} onSettings={() => setSettingsCompany(selected)} onDian={(resource) => setDianCompany({ company: selected, resource })} />}
-      {editing && <EditModal company={editing} catalogs={catalogs} onClose={() => setEditing(null)} onSave={(payload) => updateMutation.mutate({ ...payload, id: editing.id })} busy={updateMutation.isPending} />}
+      {selected && (
+        <ClientDetailModal
+          company={selected}
+          catalogs={catalogs}
+          environment={environment}
+          onClose={() => setSelected(null)}
+          onEdit={() => { setEditing(selected); setSelected(null); }}
+          onStats={() => setStatsCompany(selected)}
+          onSettings={() => setSettingsCompany(selected)}
+          dianSlot={<DianChecklist company={selected} environment={environment} onConfigure={(resource) => setDianCompany({ company: selected, resource })} />}
+        />
+      )}
+      {editing && <EditClientModal company={editing} catalogs={catalogs} onClose={() => setEditing(null)} onSave={(payload) => updateMutation.mutate({ ...payload, id: editing.id })} busy={updateMutation.isPending} />}
       {statsCompany && <RemoteJsonModal title={`Estadísticas proveedor · ${statsCompany.legal_name}`} endpoint={`/admin/companies/${statsCompany.id}/stats/`} environment={environment} onClose={() => setStatsCompany(null)} />}
       {settingsCompany && <SettingsModal company={settingsCompany} environment={environment} onClose={() => setSettingsCompany(null)} />}
       {dianCompany && <DianConfigurationModal company={dianCompany.company} initialResource={dianCompany.resource} environment={environment} onChanged={async () => { const { data } = await apiClient.get<Company>(`/admin/companies/${dianCompany.company.id}/`, { params: { environment } }); setSelected(data); }} onClose={() => setDianCompany(null)} />}
@@ -535,13 +547,6 @@ function IconAction({ title, icon, onClick, danger = false }: { title: string; i
 
 function CompaniesTable({ companies, busy, onView, onEdit, onStats, onSync, onEnable, onDisable, onArchive }: { companies: Company[]; busy: boolean; onView: (company: Company) => void; onEdit: (company: Company) => void; onStats: (company: Company) => void; onSync: (company: Company) => void; onEnable: (company: Company) => void; onDisable: (company: Company) => void; onArchive: (company: Company) => void }) {
   return <section className="overflow-hidden rounded-3xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.08)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-5 py-4"><div className="flex items-center gap-3"><div className="rounded-2xl bg-[#E8F0FE] p-3 text-[#246FC1]"><FileCheck2 size={20} /></div><div><p className="font-bold text-[#102F4B]">Clientes en NUVVI: {companies.length}</p><p className="text-xs text-[#6C8398]">Clientes registrados en esta vista y ambiente.</p></div></div></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-[#F8FCFF] text-center text-xs uppercase tracking-wide text-[#6C8398]"><tr><th className="whitespace-nowrap px-5 py-3">Cliente</th><th className="whitespace-nowrap px-5 py-3">NIT</th><th className="px-5 py-3">Estado proveedor</th><th className="px-5 py-3">Facturación</th><th className="px-5 py-3">Última sincronización</th><th className="whitespace-nowrap px-5 py-3">Acciones</th></tr></thead><tbody className="divide-y divide-[#EEF6FC]">{companies.map((company) => <tr key={company.id} className="hover:bg-[#F8FCFF]"><td className="px-5 py-4 text-left"><p className="font-bold text-[#102F4B]">{company.legal_name}</p><p className="text-xs text-[#6C8398]">{company.email}</p></td><td className="px-5 py-4 text-center font-semibold text-[#39566F]">{company.nit}</td><td className="px-5 py-4 text-center"><StatusPill value={company.provider_link?.provider_status} label={company.provider_link?.provider_status_label} /></td><td className="px-5 py-4 text-center"><StatusPill value={company.onboarding_status} label={company.onboarding_status_label} /></td><td className="px-5 py-4 text-center text-[#6C8398]">{formatDate(company.provider_link?.last_sync_at)}</td><td className="px-5 py-4"><div className="flex justify-center gap-1"><IconAction title="Ver" onClick={() => onView(company)} icon={<Eye size={16} />} /><IconAction title="Editar" onClick={() => onEdit(company)} icon={<Pencil size={16} />} /><IconAction title="Sincronizar" onClick={() => onSync(company)} icon={<RefreshCw size={16} />} /><IconAction title="Estadísticas" onClick={() => onStats(company)} icon={<BarChart3 size={16} />} />{company.provider_link?.enabled_in_provider ? <IconAction title="Desactivar proveedor" danger onClick={() => onDisable(company)} icon={<PowerOff size={16} />} /> : <IconAction title="Habilitar" onClick={() => onEnable(company)} icon={<Power size={16} />} />}<IconAction title="Eliminar cliente" danger onClick={() => onArchive(company)} icon={<Trash2 size={16} />} /></div></td></tr>)}{!busy && !companies.length && <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[#6C8398]">No hay clientes registrados para los filtros actuales.</td></tr>}</tbody></table></div></section>;
-}
-
-function DetailModal({ company, environment, onClose, onEdit, onStats, onSettings, onDian }: { company: Company; environment: Environment; onClose: () => void; onEdit: () => void; onStats: () => void; onSettings: () => void; onDian: (resource: DianResource) => void }) {
-  const [tab, setTab] = useState("resumen");
-  const link = company.provider_link;
-  const recommendation = !link?.matias_client_uuid ? "Sin client_uuid confirmado. Usa Sincronizar para consultar el registro remoto." : !link.enabled_in_provider ? "Cliente vinculado pero deshabilitado en MATIAS. Habilítalo solo si ya está autorizado." : link.last_error_message ? "La última operación reportó un error. Revisa el detalle y la actividad antes de reintentar." : "No se recomienda una acción automática. Verifica software, resolución, rangos y certificado en DIAN.";
-  return <Modal title={company.legal_name} onClose={onClose} wide><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold text-[#39566F]">NIT {company.nit}</p><div className="mt-2 flex flex-wrap gap-2"><StatusPill value={link?.provider_status} label={`Proveedor: ${link?.provider_status_label || "Sin registro"}`} /><StatusPill value={company.onboarding_status} label={`Facturación: ${company.onboarding_status_label}`} />{environment === "sandbox" && <span className="rounded-full bg-[#E8F0FE] px-3 py-1 text-xs font-bold text-[#246FC1]">Sandbox · pruebas</span>}</div></div><div className="flex flex-wrap gap-2"><Button onClick={onEdit} className="min-h-11 rounded-xl"><Pencil size={16} className="mr-2" />Editar</Button><Button variant="outline" onClick={onStats} className="min-h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"><BarChart3 size={16} className="mr-2" />Estadísticas</Button><Button variant="outline" onClick={onSettings} className="min-h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"><Settings size={16} className="mr-2" />Configuración</Button></div></div><section aria-label="Estado de la conexión de empresa" className="mb-5 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Info label="client_uuid" value={link?.matias_client_uuid || "Aún no confirmado"} /><Info label="Estado MATIAS" value={link?.provider_status_label || link?.provider_status || "Sin vínculo"} /><Info label="Última sincronización" value={formatDate(link?.last_sync_at)} /><Info label="Último error" value={link?.last_error_message || "Sin error registrado"} /></div><p className="mt-3 rounded-xl bg-white p-3 text-sm text-[#39566F]"><b className="text-[#102F4B]">Acción recomendada:</b> {recommendation}</p><p className="mt-2 text-xs text-[#6C8398]">Los datos del vínculo se obtienen de la ficha existente de empresa; esta pantalla no consulta una lista global de MATIAS.</p></section><div role="tablist" aria-label="Detalle de empresa" className="mb-5 flex flex-wrap gap-2">{["resumen", "empresa", "proveedor", "dian", "actividad"].map((item) => <button type="button" role="tab" aria-selected={tab === item} key={item} onClick={() => setTab(item)} className={cn("min-h-11 rounded-xl px-3 text-sm font-bold capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]", tab === item ? "bg-[#E8F0FE] text-[#246FC1]" : "bg-[#F8FCFF] text-[#6C8398] hover:text-[#102F4B]")}>{item}</button>)}</div>{tab === "resumen" && <div className="grid gap-3 md:grid-cols-2"><Info label="Correo" value={company.email} /><Info label="Responsable" value={`${company.owner_first_name} ${company.owner_last_name}`} /><Info label="Dirección" value={company.address} /><Info label="Celular" value={company.mobile} /></div>}{tab === "empresa" && <div className="grid gap-3 md:grid-cols-2"><Info label="País" value={company.country_id} /><Info label="Departamento" value={company.department_id} /><Info label="Ciudad" value={company.city_id} /><Info label="Ejecutivo" value={company.assigned_executive} /><Info label="Notas" value={company.notes} /></div>}{tab === "proveedor" && <div className="grid gap-3 md:grid-cols-2"><Info label="ID de empresa en proveedor" value={link?.matias_company_id} /><Info label="Identificador de cliente" value={link?.matias_client_uuid} /><Info label="Empresa principal" value={link?.parent_company_uuid} /><Info label="Ambiente" value={link?.environment} /><Info label="Última sincronización" value={formatDate(link?.last_sync_at)} /><Info label="Último error" value={link?.last_error_message || "Ninguno"} /><div className="md:col-span-2"><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-[#F8FCFF] p-4 text-xs text-[#39566F]">{JSON.stringify(link?.last_remote_snapshot || {}, null, 2)}</pre></div></div>}{tab === "dian" && <DianChecklist company={company} environment={environment} onConfigure={onDian} />}{tab === "actividad" && <div className="space-y-2">{company.recent_attempts.length ? company.recent_attempts.map((attempt) => <div key={attempt.id} className="rounded-2xl border border-[#D9ECFA] p-3 text-sm"><div className="flex justify-between gap-3"><b className="text-[#102F4B]">{attempt.operation}</b><StatusPill value={attempt.successful ? "REGISTERED" : "SYNC_ERROR"} label={attempt.successful ? "Correcto" : "Error"} /></div><p className="mt-1 text-xs text-[#6C8398]">{attempt.http_method} {attempt.endpoint} · HTTP {attempt.http_status ?? "-"} · {formatDate(attempt.created_at)}</p>{attempt.error_message && <p className="mt-1 text-xs font-semibold text-[#C94455]">{attempt.error_message}</p>}</div>) : <p className="text-sm text-[#6C8398]">Sin intentos registrados para esta empresa.</p>}</div>}</Modal>;
 }
 
 type DianResource = "software" | "resolutions" | "numbering-range" | "certificate";
@@ -670,84 +675,6 @@ function findExpiryDates(value: unknown, key = ""): Date[] {
     }
     return findExpiryDates(item, field || key);
   });
-}
-
-function EditModal({ company, catalogs, onClose, onSave, busy }: { company: Company; catalogs: { countries: CatalogItem[]; departments: CatalogItem[]; cities: CatalogItem[]; identity_documents: CatalogItem[]; organization_types: CatalogItem[]; accounting_regimes: CatalogItem[]; fiscal_regimes: CatalogItem[] }; onClose: () => void; onSave: (payload: Record<string, string>) => void; busy: boolean }) {
-  const [form, setForm] = useState({
-    company_name: company.legal_name, nit: company.nit, email: company.email,
-    owner_first_name: company.owner_first_name, owner_last_name: company.owner_last_name,
-    identity_document_id: company.identity_document_id || "", verification_digit: company.verification_digit || "",
-    organization_type_id: company.organization_type_id || "", accounting_regime_id: company.accounting_regime_id || "",
-    fiscal_regime_id: company.fiscal_regime_id || "", country_id: company.country_id || "",
-    department_id: company.department_id || "", city_id: company.city_id || "", address: company.address || "",
-    mobile: company.mobile || "+57", phone: company.phone || "+57", notes: company.notes || "",
-    assigned_executive: company.assigned_executive || "",
-  });
-  const [step, setStep] = useState(1);
-  const [openSelect, setOpenSelect] = useState<string | null>(null);
-  const [confirmNitChange, setConfirmNitChange] = useState(false);
-  const nitChanged = form.nit !== company.nit;
-  const picked = (key: keyof typeof form) => catalogs.identity_documents.find((item) => optionId(item) === form[key]) || undefined;
-  const identity = picked("identity_document_id");
-  const organization = catalogs.organization_types.find((item) => optionId(item) === form.organization_type_id);
-  const accounting = catalogs.accounting_regimes.find((item) => optionId(item) === form.accounting_regime_id);
-  const fiscal = catalogs.fiscal_regimes.find((item) => optionId(item) === form.fiscal_regime_id);
-  const department = catalogs.departments.find((item) => optionId(item) === form.department_id);
-  const city = catalogs.cities.find((item) => optionId(item) === form.city_id);
-  const cities = catalogs.cities.filter((item) => !form.department_id || cityDepartmentId(item) === form.department_id);
-  const identityCode = optionCode(identity);
-  const identityName = optionName(identity);
-  const organizationCode = optionCode(organization);
-  const organizationName = optionName(organization);
-  const accountingCode = optionCode(accounting);
-  const accountingName = optionName(accounting);
-  const fiscalCode = optionCode(fiscal);
-  const fiscalName = optionName(fiscal);
-  useEffect(() => {
-    const documentAbbreviation = String(identity?.abbreviation || "").toUpperCase();
-    const documentCode = String(identity?.code || "");
-    const applies = ["NIT", "CC"].includes(documentAbbreviation) || ["31", "13"].includes(documentCode);
-    const calculatedDigit = applies ? calculateNitDv(form.nit) : "";
-    setForm((current) => current.verification_digit === calculatedDigit ? current : { ...current, verification_digit: calculatedDigit });
-  }, [form.nit, identity?.abbreviation, identity?.code]);
-  const validIdentity = !!identity && /^\d{5,15}$/.test(form.nit);
-  const validBusiness = form.company_name.trim().length >= 3 && validIdentity && !!organization && !!accounting && !!fiscal && !!form.country_id && !!department && !!city && form.address.trim().length >= 5;
-  const validContact = form.owner_first_name.trim().length >= 2 && form.owner_last_name.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) && /^\+57\d{10}$/.test(form.mobile) && /^\+57\d{10}$/.test(form.phone);
-  const save = () => onSave({
-    ...form, email: normalizeEmail(form.email), verification_digit: form.verification_digit,
-    identity_document_code: identityCode, identity_document_name: identityName,
-    organization_type_code: organizationCode, organization_type_name: organizationName,
-    accounting_regime_code: accountingCode, accounting_regime_name: accountingName,
-    fiscal_regime_code: fiscalCode, fiscal_regime_name: fiscalName,
-  });
-  return <Modal title={`Editar empresa · ${company.legal_name}`} onClose={onClose} wide>
-    <div className="mb-5 grid gap-2 sm:grid-cols-2">{["Datos de empresa y tributarios", "Responsable y contacto"].map((label, index) => <div key={label} className={cn("rounded-2xl border p-3 text-sm font-bold", step === index + 1 ? "border-[#4F9FF0] bg-[#E8F0FE] text-[#246FC1]" : "border-[#D9ECFA] bg-[#F8FCFF] text-[#6C8398]")}>Paso {index + 1}: {label}</div>)}</div>
-    <div className="mb-5 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] px-4 py-3 text-sm text-[#39566F]">Los datos de identificación, empresa y contacto se guardan en NUVVI. Razón social, NIT y correo también se sincronizan con el proveedor.</div>
-    {step === 1 ? <div className="grid gap-4 md:grid-cols-2">
-      <Field label="Razón social" required error={form.company_name.trim().length < 3 ? "Escribe al menos 3 caracteres." : undefined}><input value={form.company_name} onChange={(event) => setForm((current) => ({ ...current, company_name: event.target.value }))} className={inputClass} /></Field>
-      <SearchableObjectSelect id="edit-identity" label="Tipo de identificación" required value={form.identity_document_id} options={catalogs.identity_documents} placeholder="Seleccionar tipo" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, identity_document_id: value }))} />
-      <Field label="Identificación (NIT)" required hint="Solo números, entre 5 y 15 dígitos." error={form.nit && !/^\d{5,15}$/.test(form.nit) ? "Verifica el número de identificación." : undefined}><input inputMode="numeric" value={form.nit} onChange={(event) => setForm((current) => ({ ...current, nit: onlyNumbers(event.target.value, 15) }))} className={inputClass} /></Field>
-      <Field label="Dígito de verificación" hint="Se calcula automáticamente cuando aplica."><input readOnly value={form.verification_digit} className={cn(inputClass, "bg-[#F8FCFF] font-bold")} /></Field>
-      <SearchableObjectSelect id="edit-organization" label="Tipo de contribuyente" required value={form.organization_type_id} options={catalogs.organization_types} placeholder="Seleccionar tipo" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, organization_type_id: value }))} />
-      <SearchableObjectSelect id="edit-accounting" label="Régimen contable" required value={form.accounting_regime_id} options={catalogs.accounting_regimes} placeholder="Seleccionar régimen" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, accounting_regime_id: value }))} />
-      <SearchableObjectSelect id="edit-fiscal" label="Responsabilidad fiscal" required value={form.fiscal_regime_id} options={catalogs.fiscal_regimes} placeholder="Seleccionar responsabilidad" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, fiscal_regime_id: value }))} />
-      <SearchableObjectSelect id="edit-country" label="País" required value={form.country_id} options={catalogs.countries} placeholder="Seleccionar país" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, country_id: value }))} />
-      <SearchableObjectSelect id="edit-department" label="Departamento" required value={form.department_id} options={catalogs.departments} placeholder="Seleccionar departamento" openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, department_id: value, city_id: "" }))} />
-      <SearchableObjectSelect id="edit-city" label="Ciudad" required value={form.city_id} options={cities} placeholder="Seleccionar ciudad" disabled={!form.department_id} openSelect={openSelect} setOpenSelect={setOpenSelect} onChange={(value) => setForm((current) => ({ ...current, city_id: value }))} />
-      <Field label="Dirección" required error={form.address.trim().length < 5 ? "Escribe una dirección válida." : undefined}><input value={form.address} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} className={inputClass} /></Field>
-    </div> : <div className="grid gap-4 md:grid-cols-2">
-      <Field label="Nombres del responsable" required error={form.owner_first_name.trim().length < 2 ? "Escribe al menos 2 caracteres." : undefined}><input value={form.owner_first_name} onChange={(event) => setForm((current) => ({ ...current, owner_first_name: event.target.value }))} className={inputClass} /></Field>
-      <Field label="Apellidos del responsable" required error={form.owner_last_name.trim().length < 2 ? "Escribe al menos 2 caracteres." : undefined}><input value={form.owner_last_name} onChange={(event) => setForm((current) => ({ ...current, owner_last_name: event.target.value }))} className={inputClass} /></Field>
-      <Field label="Correo de contacto" required error={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) ? "Escribe un correo válido." : undefined}><input type="email" autoComplete="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} className={inputClass} /></Field>
-      <Field label="Celular" required hint="Indicativo +57 y 10 dígitos." error={!/^\+57\d{10}$/.test(form.mobile) ? "Ingresa un celular colombiano válido." : undefined}><input inputMode="tel" value={form.mobile} onChange={(event) => setForm((current) => ({ ...current, mobile: `+57${onlyNumbers(event.target.value.replace(/^\+57/, ""), 10)}` }))} className={inputClass} /></Field>
-      <Field label="Teléfono alternativo" required hint="Indicativo +57 y 10 dígitos." error={!/^\+57\d{10}$/.test(form.phone) ? "Ingresa un teléfono válido." : undefined}><input inputMode="tel" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: `+57${onlyNumbers(event.target.value.replace(/^\+57/, ""), 10)}` }))} className={inputClass} /></Field>
-      <Field label="Ejecutivo asignado"><input value={form.assigned_executive} onChange={(event) => setForm((current) => ({ ...current, assigned_executive: event.target.value }))} className={inputClass} /></Field>
-      <div className="md:col-span-2"><Field label="Notas internas"><textarea value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} className="min-h-24 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B] outline-none focus:ring-2 focus:ring-[#4F9FF0]/20" /></Field></div>
-    </div>}
-    {nitChanged && <p className="mt-4 rounded-xl bg-[#FFF3E0] px-3 py-2 text-sm font-semibold text-[#9A5B00]">El cambio de identificación se sincronizará con el proveedor y puede afectar la identidad fiscal.</p>}
-    <div className="mt-6 flex flex-wrap justify-between gap-2"><Button variant="outline" onClick={step === 1 ? onClose : () => setStep(1)} disabled={busy} className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F]">{step === 1 ? "Cancelar" : "Atrás"}</Button><div className="flex gap-2">{step === 1 ? <Button onClick={() => setStep(2)} disabled={!validBusiness || busy} className="rounded-xl">Continuar</Button> : <Button onClick={() => nitChanged ? setConfirmNitChange(true) : save()} disabled={!validBusiness || !validContact || busy} className="rounded-xl"><CheckCircle2 size={16} className="mr-2" />Guardar cambios</Button>}</div></div>
-    {confirmNitChange && <ConfirmDialog config={{ title: "Confirmar cambio de identificación", message: "La identificación fiscal se actualizará en NUVVI y se sincronizará con el proveedor. Confirma que el nuevo número es correcto.", confirmLabel: "Confirmar y guardar", tone: "danger", onConfirm: save }} onClose={() => setConfirmNitChange(false)} />}
-  </Modal>;
 }
 
 function RemoteJsonModal({ title, endpoint, environment, onClose }: { title: string; endpoint: string; environment: Environment; onClose: () => void }) {
