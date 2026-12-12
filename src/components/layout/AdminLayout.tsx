@@ -8,6 +8,7 @@ import {
   Users,
   UserCog,
   CreditCard,
+  RefreshCw,
   Menu,
   X,
   LogOut,
@@ -18,14 +19,93 @@ import {
 import { useLogout, useCurrentUser } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
-const sidebarItems = [
-  { to: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/admin/usuarios", icon: UserCog, label: "Usuarios", superadminOnly: true },
-  { to: "/admin/planes", icon: CreditCard, label: "Planes", superadminOnly: true },
-  { to: "/admin/clientes", icon: Users, label: "Clientes" },
-  { to: "/admin/conexion-proveedor", icon: PlugZap, label: "Conexión proveedor", superadminOnly: true },
-  { to: "/admin/actividad", icon: Activity, label: "Actividad" },
+type SidebarItem = {
+  to: string;
+  icon: typeof LayoutDashboard;
+  label: string;
+  superadminOnly?: boolean;
+};
+
+type SidebarSection = {
+  title: string;
+  items: SidebarItem[];
+};
+
+const sidebarSections: SidebarSection[] = [
+  {
+    title: "General",
+    items: [
+      { to: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+    ],
+  },
+  {
+    title: "Gestión comercial",
+    items: [
+      { to: "/admin/clientes", icon: Users, label: "Clientes" },
+      { to: "/admin/planes", icon: CreditCard, label: "Planes", superadminOnly: true },
+      { to: "/admin/suscripciones", icon: RefreshCw, label: "Suscripciones y Cobros" },
+    ],
+  },
+  {
+    title: "Control y sistema",
+    items: [
+      { to: "/admin/usuarios", icon: UserCog, label: "Usuarios", superadminOnly: true },
+      { to: "/admin/conexion-proveedor", icon: PlugZap, label: "Conexión proveedor", superadminOnly: true },
+      { to: "/admin/actividad", icon: Activity, label: "Actividad" },
+    ],
+  },
 ];
+
+function SidebarNavList({
+  sections,
+  collapsed,
+  pathname,
+  onNavigate,
+}: {
+  sections: SidebarSection[];
+  collapsed?: boolean;
+  pathname: string;
+  onNavigate: (to: string) => void;
+}) {
+  return (
+    <nav className="flex-1 overflow-y-auto p-3 space-y-4">
+      {sections.map((section, idx) => (
+        <div key={section.title} className="space-y-1">
+          {collapsed ? (
+            idx > 0 && <div className="mx-2 my-2 border-t border-[#D9ECFA]" />
+          ) : (
+            <div className="flex items-center gap-2 px-3 pt-1 pb-1">
+              <span className="text-[10px] font-bold uppercase tracking-[0.09em] text-[#6C8398]">
+                {section.title}
+              </span>
+              <span className="h-px flex-1 bg-[#EEF6FC]" />
+            </div>
+          )}
+          {section.items.map((item) => {
+            const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
+            return (
+              <button
+                key={item.to}
+                onClick={() => onNavigate(item.to)}
+                className={cn(
+                  "flex items-center gap-3 w-full rounded-xl text-sm font-medium transition-all duration-200",
+                  collapsed ? "justify-center px-0 py-3" : "px-3 py-2.5",
+                  isActive
+                    ? "bg-[#E8F0FE] text-[#246FC1]"
+                    : "text-[#39566F] hover:bg-[#F8FCFF] hover:text-[#102F4B]"
+                )}
+                title={collapsed ? item.label : undefined}
+              >
+                <item.icon size={20} className="shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}
 
 export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
@@ -37,7 +117,12 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isSuperadmin = user?.is_superuser || user?.admin_role === "superadmin";
-  const items = sidebarItems.filter((item) => !item.superadminOnly || isSuperadmin);
+  const sections = sidebarSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.superadminOnly || isSuperadmin),
+    }))
+    .filter((section) => section.items.length > 0);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -77,28 +162,12 @@ export function AdminLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
-          {items.map((item) => {
-            const isActive = location.pathname === item.to;
-            return (
-              <button
-                key={item.to}
-                onClick={() => navigate(item.to)}
-                className={cn(
-                  "flex items-center gap-3 w-full rounded-xl text-sm font-medium transition-all duration-200",
-                  collapsed ? "justify-center px-0 py-3" : "px-3 py-2.5",
-                  isActive
-                    ? "bg-[#E8F0FE] text-[#246FC1]"
-                    : "text-[#39566F] hover:bg-[#F8FCFF] hover:text-[#102F4B]"
-                )}
-                title={collapsed ? item.label : undefined}
-              >
-                <item.icon size={20} />
-                {!collapsed && <span>{item.label}</span>}
-              </button>
-            );
-          })}
-        </nav>
+        <SidebarNavList
+          sections={sections}
+          collapsed={collapsed}
+          pathname={location.pathname}
+          onNavigate={(to) => navigate(to)}
+        />
 
         <div className="p-3 border-t border-[#D9ECFA]">
           <button
@@ -142,26 +211,14 @@ export function AdminLayout() {
                   <X size={20} />
                 </button>
               </div>
-              <nav className="flex-1 p-3 space-y-1">
-                {items.map((item) => {
-                  const isActive = location.pathname === item.to;
-                  return (
-                    <button
-                      key={item.to}
-                      onClick={() => { navigate(item.to); setMobileOpen(false); }}
-                      className={cn(
-                        "flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium transition-all",
-                        isActive
-                          ? "bg-[#E8F0FE] text-[#246FC1]"
-                          : "text-[#39566F] hover:bg-[#F8FCFF]"
-                      )}
-                    >
-                      <item.icon size={20} />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
+              <SidebarNavList
+                sections={sections}
+                pathname={location.pathname}
+                onNavigate={(to) => {
+                  navigate(to);
+                  setMobileOpen(false);
+                }}
+              />
               <div className="p-3 border-t border-[#D9ECFA]">
                 <button onClick={handleLogout} className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-[#6C8398] hover:text-[#C94455] hover:bg-[#FDE8E8] transition-all">
                   <LogOut size={18} />

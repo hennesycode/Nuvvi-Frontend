@@ -15,6 +15,7 @@ import { AdminProfilePage } from "@/pages/admin/AdminProfilePage";
 import { AdminActivityPage } from "@/pages/admin/AdminActivityPage";
 import { ProviderConnectionPage } from "@/pages/admin/ProviderConnectionPage";
 import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
+import { AdminSubscriptionsPage } from "@/pages/admin/AdminSubscriptionsPage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LegalPlaceholderPage } from "@/pages/LegalPlaceholderPage";
@@ -55,6 +56,8 @@ export function AppRoutes() {
         <Route path="/admin/empresas" element={<Navigate to="/admin/clientes" replace />} />
         <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         <Route path="/admin/planes" element={<AdminPlansPage />} />
+        <Route path="/admin/suscripciones" element={<AdminSubscriptionsPage />} />
+        <Route path="/admin/cobros-pagos" element={<Navigate to="/admin/suscripciones?tab=cobros" replace />} />
         <Route path="/admin/perfil" element={<AdminProfilePage />} />
         <Route path="/admin/conexion-proveedor" element={<ProviderConnectionPage />} />
         <Route path="/admin/actividad" element={<AdminActivityPage />} />

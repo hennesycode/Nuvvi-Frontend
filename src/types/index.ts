@@ -122,7 +122,7 @@ export interface PlanCategory {
 export interface Subscription {
   id: number;
   tenant: number;
-  tenant_detail: { id: number; name: string };
+  tenant_detail: { id: number; name: string; nit?: string; email?: string; phone?: string };
   plan: number;
   bundle: number | null;
   plan_snapshot: Record<string, any>;
@@ -134,6 +134,10 @@ export interface Subscription {
   planned_period_start: string | null;
   planned_period_end: string | null;
   price_snapshot: string;
+  discount_percent?: string;
+  auto_renew?: boolean;
+  whatsapp_reminders_enabled?: boolean;
+  whatsapp_reminder_days?: number;
   currency: string;
   pricing_breakdown: SubscriptionPricingBreakdown;
   addons: SubscriptionAddon[];
@@ -163,7 +167,12 @@ export interface SubscriptionCreateInput {
   bundle?: number;
   billing_cycle: "monthly" | "quarterly" | "semiannual" | "yearly";
   planned_start: string;
+  planned_end?: string;
   agreed_price?: string;
+  discount_percent?: string;
+  auto_renew?: boolean;
+  whatsapp_reminders_enabled?: boolean;
+  whatsapp_reminder_days?: number;
 }
 
 export interface SubscriptionAddon {
@@ -186,6 +195,16 @@ export interface SubscriptionAddon {
 export interface SubscriptionPayment {
   id: number;
   subscription: number;
+  subscription_detail?: {
+    id: number;
+    status: Subscription["status"];
+    tenant_id: number;
+    tenant_name: string;
+    tenant_nit: string;
+    tenant_phone: string;
+    plan_name: string;
+    billing_cycle: Subscription["billing_cycle"];
+  };
   period_start: string | null;
   period_end: string | null;
   payment_kind: "initial" | "renewal" | "partial";
@@ -351,6 +370,7 @@ export interface CompanySyncAttempt {
 
 export interface Company {
   id: string;
+  tenant?: number | null;
   legal_name: string;
   trade_name?: string;
   nit: string;
