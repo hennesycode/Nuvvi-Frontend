@@ -15,7 +15,6 @@ import {
   FileText,
   Gauge,
   Loader2,
-  MessageSquare,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -549,19 +548,6 @@ function SubscriptionsTab({
     onError: (e) => toast.error(apiError(e)),
   });
 
-  const whatsappMutation = useMutation({
-    mutationFn: async () =>
-      (await apiClient.post<{ whatsapp_url: string; phone: string }>(`/subscriptions/${activeId}/whatsapp-reminder/`, {})).data,
-    onSuccess: async (data) => {
-      await onRefresh(activeId);
-      toast.success("Recordatorio registrado", data.phone ? `Listo para enviar a ${data.phone}` : "Registrado en historial");
-      if (data.whatsapp_url) {
-        window.open(data.whatsapp_url, "_blank", "noopener,noreferrer");
-      }
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
   const changePlanMutation = useMutation({
     mutationFn: async () => {
       const [kind, id] = offer.split(":");
@@ -825,33 +811,6 @@ function SubscriptionsTab({
                     >
                       <RefreshCw size={13} />
                       {sub.auto_renew ? "Renovación automática" : "Renovación manual"}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={toggleMutation.isPending}
-                      onClick={() =>
-                        toggleMutation.mutate({ whatsapp_reminders_enabled: !sub.whatsapp_reminders_enabled })
-                      }
-                      className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors",
-                        sub.whatsapp_reminders_enabled
-                          ? "border-[#178C68]/30 bg-[#D8F5EB] text-[#178C68]"
-                          : "border-[#D9ECFA] bg-white text-[#6C8398]"
-                      )}
-                    >
-                      <MessageSquare size={13} />
-                      WhatsApp {sub.whatsapp_reminders_enabled ? "activo" : "inactivo"}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={whatsappMutation.isPending}
-                      onClick={() => whatsappMutation.mutate()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#178C68] px-3 text-xs font-bold text-white hover:bg-[#127254] disabled:opacity-50"
-                    >
-                      <MessageSquare size={13} />
-                      Enviar recordatorio
                     </button>
 
                     {sub.status === "active" && (
@@ -1662,17 +1621,6 @@ function ExpirationsTab({
     onError: (e) => toast.error(apiError(e)),
   });
 
-  const waMutation = useMutation({
-    mutationFn: async (id: number) =>
-      (await apiClient.post<{ whatsapp_url: string }>(`/subscriptions/${id}/whatsapp-reminder/`, {})).data,
-    onSuccess: async (data, id) => {
-      await onRefresh(id);
-      toast.success("Recordatorio WhatsApp registrado.");
-      if (data.whatsapp_url) window.open(data.whatsapp_url, "_blank", "noopener,noreferrer");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
   return (
     <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
       <div className="overflow-x-auto">
@@ -1720,16 +1668,6 @@ function ExpirationsTab({
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     <div className="flex justify-end gap-1.5">
-                      {canManage && (
-                        <button
-                          type="button"
-                          onClick={() => waMutation.mutate(s.id)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#D8F5EB] px-2.5 py-1.5 text-xs font-bold text-[#178C68]"
-                        >
-                          <MessageSquare size={13} />
-                          WhatsApp
-                        </button>
-                      )}
                       {canManage && !s.planned_period_start && s.status !== "pending" && (
                         <button
                           type="button"
