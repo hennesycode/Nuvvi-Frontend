@@ -32,21 +32,29 @@ export function PortalSubscriptionPage() {
   const sub = portal?.subscription;
 
   if (isLoading) {
-    return <div className="rounded-2xl border border-[#D9ECFA] bg-white p-8 text-sm text-[#6C8398]">Cargando suscripción...</div>;
+    return (
+      <div className="mx-auto max-w-[1400px] space-y-5">
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-8 text-sm text-[#6C8398]">
+          Cargando suscripción...
+        </div>
+      </div>
+    );
   }
 
   if (!sub) {
     return (
-      <div className="mx-auto max-w-[1100px] rounded-2xl border border-[#D9ECFA] bg-white p-8 text-center">
-        <RefreshCw size={28} className="mx-auto text-[#8AA0B3]" />
-        <h1 className="mt-3 text-lg font-extrabold text-[#102F4B]">Sin suscripción asignada</h1>
-        <p className="mt-1 text-sm text-[#6C8398]">Esta empresa aún no tiene un plan activo registrado en NUVVI.</p>
+      <div className="mx-auto max-w-[1400px] space-y-5">
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-8 text-center">
+          <RefreshCw size={28} className="mx-auto text-[#8AA0B3]" />
+          <h1 className="mt-3 text-lg font-extrabold text-[#102F4B]">Sin suscripción asignada</h1>
+          <p className="mt-1 text-sm text-[#6C8398]">Esta empresa aún no tiene un plan activo registrado en NUVVI.</p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5">
+    <div className="mx-auto max-w-[1400px] space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">Mi suscripción</h1>
         <p className="mt-0.5 text-sm text-[#6C8398]">Plan contratado, cuota de documentos e historial de pagos</p>

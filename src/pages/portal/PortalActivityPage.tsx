@@ -51,7 +51,7 @@ export function PortalActivityPage() {
   const totalPages = Math.max(1, Math.ceil((activityQuery.data?.count ?? 0) / 20));
 
   return (
-    <div className="mx-auto max-w-[1360px] space-y-5">
+    <div className="mx-auto max-w-[1400px] space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">Actividad de mi empresa</h1>
         <p className="mt-0.5 text-sm text-[#6C8398]">
