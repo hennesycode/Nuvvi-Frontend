@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Activity,
   Bell,
   Building2,
   ChevronDown,
@@ -91,6 +92,7 @@ const portalSections = [
     items: [
       { to: "/app/suscripcion", icon: RefreshCw, label: "Mi suscripción" },
       { to: "/app/configuracion", icon: Settings, label: "Configuración" },
+      { to: "/app/actividad", icon: Activity, label: "Actividad" },
     ],
   },
 ];

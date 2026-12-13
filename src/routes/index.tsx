@@ -20,6 +20,7 @@ import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
 import { AdminSubscriptionsPage } from "@/pages/admin/AdminSubscriptionsPage";
 import { PortalDashboardPage } from "@/pages/portal/PortalDashboardPage";
 import { PortalSubscriptionPage } from "@/pages/portal/PortalSubscriptionPage";
+import { PortalActivityPage } from "@/pages/portal/PortalActivityPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -114,6 +115,7 @@ export function AppRoutes() {
           }
         />
         <Route path="suscripcion" element={<PortalSubscriptionPage />} />
+        <Route path="actividad" element={<PortalActivityPage />} />
         <Route path="perfil" element={<AdminProfilePage />} />
         <Route
           path="configuracion"
