@@ -349,12 +349,12 @@ export function PortalLayout() {
                     type="button"
                     onClick={() => {
                       setUserMenuOpen(false);
-                      navigate("/app/configuracion");
+                      navigate("/app/perfil");
                     }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#102F4B] hover:bg-[#F8FCFF]"
                   >
                     <UserCircle size={15} className="text-[#246FC1]" />
-                    Configuración y perfil
+                    Mi perfil
                   </button>
                   <button
                     type="button"
