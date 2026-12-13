@@ -51,7 +51,7 @@ export interface StepPricingProps extends StepCommonProps {
   onApplyToAll: () => void;
 }
 
-export interface StepInventoryProps extends StepCommonProps {}
+export type StepInventoryProps = StepCommonProps;
 
 export interface StepReviewProps extends StepCommonProps {
   warnings: string[];

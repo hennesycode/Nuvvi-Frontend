@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Building2, CheckCircle2, CircleHelp, CreditCard, Eye, FileCheck2, Loader2, Pencil, Power, PowerOff, RefreshCw, Search, Settings, Trash2, X } from "lucide-react";
@@ -28,30 +28,6 @@ type ConfirmConfig = {
   confirmLabel: string;
   tone?: "danger" | "info";
   onConfirm: () => void;
-};
-
-type CompanyForm = {
-  request_id: string;
-  company_name: string;
-  nit: string;
-  identity_document_id: string;
-  country_id: string;
-  department_id: string;
-  city_id: string;
-  verification_digit: string;
-  organization_type_id: string;
-  accounting_regime_id: string;
-  fiscal_regime_id: string;
-  address: string;
-  mobile: string;
-  phone: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  password: string;
-  password_confirmation: string;
-  environment: Environment;
-  tenant_id: string;
 };
 
 const inputClass = "h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none transition-all focus:ring-2 focus:ring-[#4F9FF0]/20";
@@ -97,31 +73,6 @@ function optionCode(item?: CatalogItem) {
   return String(item?.city_code ?? item?.code ?? item?.abbreviation ?? item?.abbreviation_A2 ?? item?.value ?? item?.id ?? "");
 }
 
-function optionLabel(item?: CatalogItem) {
-  const name = optionName(item);
-  const code = optionCode(item);
-  return name ? `${code ? `(${code}) - ` : ""}${name}` : optionId(item);
-}
-
-function cityDepartmentId(item?: CatalogItem) {
-  return String(item?.department?.id ?? item?.department_id ?? item?.departmentId ?? "");
-}
-
-function onlyNumbers(value: string, maxLength?: number) {
-  const cleaned = value.replace(/\D/g, "");
-  return maxLength ? cleaned.slice(0, maxLength) : cleaned;
-}
-
-function calculateNitDv(value: string) {
-  const number = onlyNumbers(value, 15);
-  if (!number || number.length > 15) return "";
-  const weights = [71, 67, 59, 53, 47, 43, 41, 37, 29, 23, 19, 17, 13, 7, 3];
-  const padded = number.padStart(15, "0");
-  const total = padded.split("").reduce((sum, digit, index) => sum + Number(digit) * weights[index], 0);
-  const remainder = total % 11;
-  return String(remainder === 0 || remainder === 1 ? remainder : 11 - remainder);
-}
-
 function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
 }
@@ -134,10 +85,6 @@ function statusStyle(value?: string) {
 
 function StatusPill({ value, label }: { value?: string; label?: string }) {
   return <span className={cn("inline-flex items-center rounded-full px-3 py-1 text-xs font-bold", statusStyle(value))}>{label || value || "Sin estado"}</span>;
-}
-
-function ColombiaFlag() {
-  return <span className="block h-4 w-6 overflow-hidden rounded-[3px] border border-[#D9ECFA] shadow-sm" aria-label="Bandera de Colombia"><span className="block h-1/2 bg-[#FCD116]" /><span className="block h-1/4 bg-[#003893]" /><span className="block h-1/4 bg-[#CE1126]" /></span>;
 }
 
 const fieldHelp: Record<string, string> = {
@@ -178,53 +125,6 @@ function Field({ label, hint, error, help, required = false, children }: { label
   );
 }
 
-function SearchableObjectSelect({ id, label, value, options, placeholder, disabled, required = false, error, openSelect, setOpenSelect, onChange }: { id: string; label: string; value: string; options: CatalogItem[]; placeholder: string; disabled?: boolean; required?: boolean; error?: string; openSelect: string | null; setOpenSelect: (value: string | null) => void; onChange: (value: string) => void }) {
-  const [query, setQuery] = useState("");
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const open = openSelect === id;
-  const selected = options.find((item) => optionId(item) === value);
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return options;
-    return options.filter((item) => optionLabel(item).toLowerCase().includes(normalized));
-  }, [options, query]);
-
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!wrapperRef.current?.contains(event.target as Node)) setOpenSelect(null);
-    };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
-  }, [open, setOpenSelect]);
-
-  return (
-    <Field label={label} required={required} error={error}>
-      <div ref={wrapperRef} className="relative">
-        <button type="button" aria-required={required} aria-invalid={!!error} disabled={disabled} onClick={() => { setQuery(""); setOpenSelect(open ? null : id); }} className={cn(inputClass, "flex items-center justify-between text-left disabled:bg-[#F8FCFF] disabled:text-[#8EA3B5]")}>
-          <span className={cn("truncate", !selected && "text-[#8EA3B5]")}>{selected ? optionLabel(selected) : placeholder}</span>
-          <Search size={15} className="text-[#6C8398]" />
-        </button>
-        {open && (
-          <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_18px_45px_rgba(16,47,75,0.16)]">
-            <div className="border-b border-[#EEF6FC] p-2">
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por código o nombre..." className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none placeholder:text-[#8EA3B5]" />
-            </div>
-            <div className="max-h-56 overflow-y-auto p-1">
-              {filtered.map((item) => (
-                <button key={optionId(item)} type="button" onClick={() => { onChange(optionId(item)); setOpenSelect(null); }} className={cn("w-full rounded-xl px-3 py-2.5 text-left text-sm transition-colors", optionId(item) === value ? "bg-[#E8F0FE] font-semibold text-[#246FC1]" : "text-[#39566F] hover:bg-[#F8FCFF]")}>
-                  {optionLabel(item)}
-                </button>
-              ))}
-              {!filtered.length && <p className="px-3 py-4 text-center text-xs text-[#6C8398]">Sin resultados.</p>}
-            </div>
-          </div>
-        )}
-      </div>
-    </Field>
-  );
-}
-
 function Modal({ title, children, onClose, wide = false }: { title: string; children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
     <AnimatePresence>
@@ -254,14 +154,6 @@ function ConfirmDialog({ config, onClose }: { config: ConfirmConfig; onClose: ()
   );
 }
 
-function Info({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div className="rounded-2xl bg-[#F8FCFF] p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">{label}</p><div className="mt-1 break-words text-sm font-semibold text-[#102F4B]">{value || "-"}</div></div>;
-}
-
-function VerificationItem({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
-  return <div className={cn("flex items-start gap-2 rounded-xl px-3 py-2 text-xs font-semibold", ok ? "bg-[#D8F5EB] text-[#178C68]" : "bg-[#FFF3E0] text-[#B97812]")}><CheckCircle2 size={15} className={cn("mt-0.5 shrink-0", !ok && "opacity-40")} /><div><p>{label}</p><p className="font-medium opacity-80">{detail}</p></div></div>;
-}
-
 export function ClientsPage() {
   const queryClient = useQueryClient();
   const [environment, setEnvironment] = useState<Environment>("sandbox");
@@ -277,7 +169,6 @@ export function ClientsPage() {
   const [assignPlanCompany, setAssignPlanCompany] = useState<Company | null>(null);
   const [form, setForm] = useState<ClientFormState>(emptyClientForm(environment));
   const [checkedIdentity, setCheckedIdentity] = useState({ nit: "", email: "" });
-  const [openSelect, setOpenSelect] = useState<string | null>(null);
   const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
   const [restorePrompt, setRestorePrompt] = useState<RestorePromptData | null>(null);
   const [wizardJumpStep, setWizardJumpStep] = useState<{ step: number; nonce: number } | null>(null);
@@ -643,9 +534,12 @@ function DianConfigurationModal({ company, initialResource, environment, onChang
     if (firstSoftware) setSoftwareId(String(firstSoftware.id));
   }, [items, resource, softwareId]);
   const selectedSoftware = softwareRecords.find((record) => String(record.id) === softwareId);
+  const selectedSoftwareId = selectedSoftware?.id;
+  const selectedSoftwareTestsetId = selectedSoftware?.testsetid;
   useEffect(() => {
-    if (selectedSoftware) setSoftwareTestSetId(String(selectedSoftware.testsetid || ""));
-  }, [selectedSoftware?.id, selectedSoftware?.testsetid]);
+    if (selectedSoftwareId === undefined) return;
+    setSoftwareTestSetId(String(selectedSoftwareTestsetId || ""));
+  }, [selectedSoftwareId, selectedSoftwareTestsetId]);
   return <Modal title={`Configuración DIAN · ${company.legal_name}`} onClose={onClose} wide>
     <div className="mb-4 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3 text-sm text-[#39566F]">Ambiente: <b>{environment === "sandbox" ? "Sandbox · sandbox-api.matias-api.com" : "Producción"}</b>. Operaciones aplicadas al cliente en MATIAS.</div>
     <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{([["software", "Software DIAN"], ["resolutions", "Resoluciones"], ["numbering-range", "Rangos DIAN"], ["certificate", "Certificado"]] as [DianResource, string][]).map(([key, label]) => <button key={key} onClick={() => setResource(key)} className={cn("min-h-11 rounded-xl px-3 text-sm font-bold", resource === key ? "bg-[#E8F0FE] text-[#246FC1]" : "bg-[#F8FCFF] text-[#39566F]")}>{label}</button>)}</div>
@@ -691,7 +585,10 @@ function SettingsModal({ company, environment, onClose }: { company: Company; en
   const [value, setValue] = useState("");
   const query = useQuery({ queryKey: ["company-settings", company.id, environment], queryFn: async () => (await apiClient.get(`/admin/companies/${company.id}/settings/`, { params: { environment } })).data });
   const responseData = query.data as { settings?: Array<{ id: number; value: string; setting?: { key_value?: string; description?: string } }>; dataRecords?: { settings?: Array<{ id: number; value: string; setting?: { key_value?: string; description?: string } }> } } | undefined;
-  const settings = responseData?.settings || responseData?.dataRecords?.settings || [];
+  const settings = useMemo(
+    () => responseData?.settings || responseData?.dataRecords?.settings || [],
+    [responseData]
+  );
   useEffect(() => {
     if (settings.length && !settings.some((setting) => String(setting.id) === settingId)) {
       setSettingId(String(settings[0].id));

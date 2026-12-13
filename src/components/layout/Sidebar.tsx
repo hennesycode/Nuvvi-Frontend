@@ -7,7 +7,6 @@ import {
   RefreshCw,
   Settings,
   X,
-  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { env } from "@/config/env";

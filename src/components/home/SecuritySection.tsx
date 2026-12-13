@@ -1,5 +1,5 @@
 import { Reveal } from "./Reveal";
-import { Shield, Lock, History, Database, UserCheck, Monitor } from "lucide-react";
+import { Lock, History, Database, UserCheck, Monitor } from "lucide-react";
 
 const items = [
   { icon: Lock, text: "Conexiones cifradas" },

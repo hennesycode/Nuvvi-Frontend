@@ -132,7 +132,7 @@ export function AdminUsersPage() {
     },
   });
 
-  const departments = locationsQuery.data?.departments ?? [];
+  const departments = useMemo(() => locationsQuery.data?.departments ?? [], [locationsQuery.data]);
   const cities = useMemo(() => departments.find((department) => department.name === form.department)?.cities ?? [], [departments, form.department]);
   const errors = validateForm(form);
   const isValid = Object.keys(errors).length === 0;

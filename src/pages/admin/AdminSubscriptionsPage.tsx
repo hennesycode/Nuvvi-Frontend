@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   Building2,
   CalendarClock,
-  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,

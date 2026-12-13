@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Settings, User, Bell, Shield, Palette } from "lucide-react";
+import { User, Bell, Shield, Palette } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 
 const sections = [

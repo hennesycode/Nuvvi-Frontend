@@ -112,11 +112,6 @@ function variantPriceValue(variant: ProductVariantRecord): string {
   return decimalText(variant.price_includes_tax ? variant.final_price : variant.base_price ?? variant.final_price);
 }
 
-function variantKey(variant: ProductVariantRecord, index: number): string {
-  const ids = variantValueIds(variant);
-  return ids.length ? combinationSignature(ids) : `variant-${variant.id ?? index}`;
-}
-
 function selectionsFromDetail(detail: ProductDetailRecord, related: ProductRelatedData | undefined): AttributeSelection[] {
   const knownAttributes = new Map((related?.attributes || []).map((attribute) => [attribute.id, attribute]));
   const valueToAttribute = new Map<number, number>();

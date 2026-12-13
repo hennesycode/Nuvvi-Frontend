@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import apiClient from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
-import { cn } from "@/lib/utils";
 import { loadInventoryPages } from "../inventoryPagination";
 import { inventoryApiError } from "../inventoryValidation";
 import { inventoryToast } from "../inventoryToast";
@@ -187,10 +186,13 @@ export function ProductWizard({
   const attributesDirty =
     isVariant && state.attributes.length > 0 && generatedSignature !== "" && generatedSignature !== currentSignature;
 
-  const validationOptions = { skuAvailability, barcodeAvailability, attributesDirty };
-  const validation = useMemo(() => validateProductForm(state, validationOptions), [state, skuAvailability, barcodeAvailability, attributesDirty]);
+  const validationOptions = useMemo(
+    () => ({ skuAvailability, barcodeAvailability, attributesDirty }),
+    [skuAvailability, barcodeAvailability, attributesDirty]
+  );
+  const validation = useMemo(() => validateProductForm(state, validationOptions), [state, validationOptions]);
   const warnings = useMemo(() => buildProductWarnings(state, related), [state, related]);
-  const blockers = useMemo(() => buildProductBlockers(state, validationOptions), [state, skuAvailability, barcodeAvailability, attributesDirty]);
+  const blockers = useMemo(() => buildProductBlockers(state, validationOptions), [state, validationOptions]);
   const showErrors = Boolean(attempted[step]);
 
   useEffect(() => {

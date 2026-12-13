@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Reveal, RevealItem } from "./Reveal";
+import { Reveal } from "./Reveal";
 import { X, Check } from "lucide-react";
 
 const problems = [

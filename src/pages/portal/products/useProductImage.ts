@@ -107,11 +107,12 @@ export function useSignedImage(
   urls?: Record<string, SignedImageVariant>
 ) {
   const initial = urls?.[variant];
+  const directUrlKey = urls?.[variant]?.url;
   const [direct, setDirect] = useState<SignedImageVariant | undefined>(initial);
 
   useEffect(() => {
     setDirect(urls?.[variant]);
-  }, [urls, variant, urls?.[variant]?.url]);
+  }, [urls, variant, directUrlKey]);
 
   const refresh = useCallback(async () => {
     if (!imageId) return null;

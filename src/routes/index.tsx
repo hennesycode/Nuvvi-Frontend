@@ -5,7 +5,6 @@ import { PortalLayout } from "@/components/layout/PortalLayout";
 import { isInternalAdmin, useCurrentUser } from "@/hooks/use-auth";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
-import { DashboardPage } from "@/pages/DashboardPage";
 import { TenantsPage } from "@/pages/TenantsPage";
 import { PlansPage } from "@/pages/PlansPage";
 import { SubscriptionsPage } from "@/pages/SubscriptionsPage";

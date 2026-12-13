@@ -30,7 +30,6 @@ export function StepPricing({
   showErrors,
   related,
   relatedLoading,
-  patch,
   selectedKey,
   onSelectVariant,
   patchVariant,

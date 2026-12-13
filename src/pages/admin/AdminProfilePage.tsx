@@ -146,7 +146,7 @@ export function AdminProfilePage() {
     },
   });
 
-  const departments = locationsQuery.data?.departments ?? [];
+  const departments = useMemo(() => locationsQuery.data?.departments ?? [], [locationsQuery.data]);
   const cities = useMemo(() => departments.find((department) => department.name === profile.department)?.cities ?? [], [departments, profile.department]);
   const profileErrors = validateProfile(profile);
   const passwordErrors = validatePassword(passwordForm);

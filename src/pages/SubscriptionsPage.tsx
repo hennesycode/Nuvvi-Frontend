@@ -146,8 +146,14 @@ export function SubscriptionsPage() {
   const subscription = detailQuery.data;
   const plansQuery = useQuery({ queryKey: ["subscription-offer-plans"], queryFn: async () => (await apiClient.get<ApiResponse<Plan> | Plan[]>("/plans/" )).data });
   const bundlesQuery = useQuery({ queryKey: ["subscription-offer-bundles"], queryFn: async () => (await apiClient.get<ApiResponse<PlanBundle> | PlanBundle[]>("/plan-bundles/")).data });
-  const plans = Array.isArray(plansQuery.data) ? plansQuery.data : plansQuery.data?.results ?? [];
-  const bundles = Array.isArray(bundlesQuery.data) ? bundlesQuery.data : bundlesQuery.data?.results ?? [];
+  const plans = useMemo(
+    () => (Array.isArray(plansQuery.data) ? plansQuery.data : plansQuery.data?.results ?? []),
+    [plansQuery.data]
+  );
+  const bundles = useMemo(
+    () => (Array.isArray(bundlesQuery.data) ? bundlesQuery.data : bundlesQuery.data?.results ?? []),
+    [bundlesQuery.data]
+  );
   const tenantsQuery = useQuery({
     queryKey: ["subscription-create-tenants"],
     enabled: canCreateSubscription,

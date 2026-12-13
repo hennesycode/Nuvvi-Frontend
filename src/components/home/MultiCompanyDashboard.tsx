@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { Reveal } from "./Reveal";
-import { Building2, Bell, ListChecks, Shield } from "lucide-react";
+import { Building2, Bell, ListChecks } from "lucide-react";
 
 export function MultiCompanyDashboard() {
   const navigate = useNavigate();

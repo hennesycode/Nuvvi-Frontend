@@ -56,7 +56,7 @@ export function DatePicker({
     if (selected) {
       setViewDate(new Date(selected.getFullYear(), selected.getMonth(), 1));
     }
-  }, [value]);
+  }, [selected]);
 
   useEffect(() => {
     if (!open) return;

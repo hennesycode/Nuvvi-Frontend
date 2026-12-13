@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
-import { cn } from "@/lib/utils";
 import { expectedCombinationCount, formatCOP } from "../productCalculations";
 import type { ProductAttributeRecord, VariantDraft } from "../productTypes";
 import type { StepVariantsProps } from "../stepTypes";
@@ -39,7 +38,7 @@ export function StepVariants({
   patchVariant,
   removeVariant,
 }: StepVariantsProps) {
-  const attributes = related?.attributes || [];
+  const attributes = useMemo(() => related?.attributes || [], [related]);
   const selectedAttributeIds = state.attributes.map((selection) => selection.attributeId);
   const addAttributeOptions = useMemo<SearchableSelectOption[]>(
     () =>
