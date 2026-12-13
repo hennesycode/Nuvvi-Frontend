@@ -66,9 +66,9 @@ export function LoginPage() {
     try {
       const result = await loginMutation.mutateAsync({ email: data.email, password: data.password });
       toast.success("Bienvenido a Nuvvi");
-      const target = result.user?.is_superuser || result.user?.is_staff
+      const target = result.user?.is_superuser || result.user?.is_staff || result.user?.admin_role
         ? "/admin/dashboard"
-        : "/dashboard";
+        : "/app/dashboard";
       navigate(target, { replace: true });
     } catch (err: any) {
       const statusCode = err?.response?.status;
