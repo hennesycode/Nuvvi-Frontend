@@ -21,6 +21,8 @@ export interface InvoiceRow {
   currency: string;
   total: string | null;
   issued_at: string | null;
+  version?: number;
+  client_uuid?: string;
   document_uuid: string | null;
   created_at: string;
   updated_at: string;

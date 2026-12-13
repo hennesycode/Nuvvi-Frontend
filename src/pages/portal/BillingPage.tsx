@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowUpRight, FileText, Plus, ReceiptText, Search, SearchX, TimerReset, XCircle } from "lucide-react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, ArrowUpRight, FileText, Pencil, Plus, ReceiptText, Search, SearchX, TimerReset, Trash2, XCircle } from "lucide-react";
 import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import type { InventoryPage } from "./inventoryMeta";
 import { inventoryApiError } from "./inventoryValidation";
+import { inventoryToast } from "./inventoryToast";
 import { useDebouncedValue } from "./useInventoryAvailability";
 import type { InvoiceRow, InvoiceSummary } from "./billing/billingTypes";
 
@@ -29,15 +30,24 @@ function formatMoney(value: string | number | null | undefined) {
   return money.format(Number.isFinite(number) ? number : 0);
 }
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
 }
 
-export function BillingPage() {
+function safeErrorMessage(error: any) {
+  const detail = inventoryApiError(error?.response?.data) || "No se pudo eliminar el borrador.";
+  if (typeof detail === "string" && (detail.includes("<!DOCTYPE") || detail.includes("<html"))) {
+    return "El servidor no pudo eliminar el borrador. Intenta de nuevo.";
+  }
+  return String(detail).slice(0, 300);
+}
+
+export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
   const { portal, isLoading: contextLoading } = useOutletContext<{ portal?: PortalContextData; isLoading: boolean }>();
   const company = portal?.active_company;
   const companyId = company?.id || "";
   const canManage = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(company?.role_label || "");
+  const isDrafts = mode === "drafts";
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput, 340);
   const [status, setStatus] = useState("");
@@ -45,7 +55,9 @@ export function BillingPage() {
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<InvoiceRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     setPage(1);
@@ -54,7 +66,8 @@ export function BillingPage() {
     setDateFrom("");
     setDateTo("");
     setDetail(null);
-  }, [companyId]);
+    setDeleteTarget(null);
+  }, [companyId, mode]);
 
   const summary = useQuery({
     queryKey: ["invoice-summary", companyId],
@@ -64,7 +77,7 @@ export function BillingPage() {
   });
 
   const list = useQuery({
-    queryKey: ["invoices", companyId, search, status, dateFrom, dateTo, page],
+    queryKey: ["invoices", companyId, mode, search, status, dateFrom, dateTo, page],
     enabled: Boolean(companyId),
     retry: false,
     placeholderData: keepPreviousData,
@@ -74,8 +87,9 @@ export function BillingPage() {
           company_id: companyId,
           page,
           page_size: PAGE_SIZE,
-          ...(search.trim() ? { search: search.trim() } : {}),
+          status_group: isDrafts ? "drafts" : "sales",
           ...(status ? { status } : {}),
+          ...(search.trim() ? { search: search.trim() } : {}),
           ...(dateFrom ? { date_from: dateFrom } : {}),
           ...(dateTo ? { date_to: dateTo } : {}),
         },
@@ -83,6 +97,20 @@ export function BillingPage() {
       if (!response.data || !Array.isArray(response.data.results)) throw new Error("Respuesta de facturación inválida.");
       return response.data;
     },
+  });
+
+  const remove = useMutation({
+    retry: false,
+    mutationFn: async (invoice: InvoiceRow) => {
+      await apiClient.delete(`/invoicing/invoices/${invoice.id}/`, { params: { company_id: companyId } });
+    },
+    onSuccess: async () => {
+      inventoryToast.success("Borrador eliminado");
+      setDeleteTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["invoices", companyId, mode] });
+      await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+    },
+    onError: (error: any) => inventoryToast.error("No se pudo eliminar", safeErrorMessage(error)),
   });
 
   const rows = list.data?.results || [];
@@ -100,8 +128,10 @@ export function BillingPage() {
         <div className="flex gap-3.5">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#E8F0FE] text-[#246FC1]"><ReceiptText size={23} /></span>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">Facturación electrónica</h1>
-            <p className="mt-1 text-sm text-[#526E85]">Prepara facturas de venta con clientes, productos e impuestos de NUVVI.</p>
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">{isDrafts ? "Borradores" : "Facturas de venta"}</h1>
+            <p className="mt-1 text-sm text-[#526E85]">
+              {isDrafts ? "Facturas guardadas sin emitir. Puedes retomarlas cuando quieras." : "Documentos de venta preparados y emitidos desde NUVVI."}
+            </p>
             {company && <p className="mt-2 text-xs font-semibold text-[#39566F]">{company.legal_name} · {company.role_label} · {company.environment}</p>}
           </div>
         </div>
@@ -125,25 +155,26 @@ export function BillingPage() {
         ))}
       </section>
 
-      <section aria-label="Filtros de facturación" className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="sm:col-span-2 xl:col-span-1">
+      <section aria-label="Filtros de facturación" className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div>
           <span className="mb-1 block text-xs font-semibold text-[#39566F]">Buscar</span>
           <div className="relative">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
-            <input className={`${field} pl-9`} value={searchInput} onChange={(event) => { setSearchInput(event.target.value); setPage(1); }} placeholder="Cliente, NIT o número" />
+            <input className={`${field} pl-9`} value={searchInput} onChange={(event) => { setSearchInput(event.target.value); setPage(1); }} placeholder="Cliente, NIT o número" aria-label="Buscar factura" />
           </div>
         </div>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Estado
-          <select className={field} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
-            <option value="">Todos</option>
-            <option value="draft">Borrador</option>
-            <option value="prepared">Preparada</option>
-            <option value="sending">Enviando</option>
-            <option value="pending">Pendiente DIAN</option>
-            <option value="validated">Validada</option>
-            <option value="rejected">Rechazada</option>
-          </select>
-        </label>
+        {!isDrafts && (
+          <label className="space-y-1 text-xs font-semibold text-[#39566F]">Estado
+            <select className={field} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+              <option value="">Todos</option>
+              <option value="prepared">Preparada</option>
+              <option value="sending">Enviando</option>
+              <option value="pending">Pendiente DIAN</option>
+              <option value="validated">Validada</option>
+              <option value="rejected">Rechazada</option>
+            </select>
+          </label>
+        )}
         <label className="space-y-1 text-xs font-semibold text-[#39566F]">Desde
           <input type="date" className={field} value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} />
         </label>
@@ -160,27 +191,40 @@ export function BillingPage() {
         ) : !rows.length ? (
           <div className="p-10 text-center">
             <SearchX className="mx-auto text-[#8AA0B3]" size={30} />
-            <h2 className="mt-3 text-lg font-bold text-[#102F4B]">Aún no hay facturas</h2>
-            <p className="mx-auto mt-1 max-w-md text-sm text-[#526E85]">Las facturas aparecerán aquí cuando se habilite la persistencia y emisión en las siguientes fases. Puedes preparar la operación desde Nueva factura.</p>
-            {canManage && <button type="button" className={`${primary} mt-4`} onClick={() => navigate("/app/facturacion/nueva")}>Preparar factura</button>}
+            <h2 className="mt-3 text-lg font-bold text-[#102F4B]">{isDrafts ? "Sin borradores" : "Aún no hay facturas de venta"}</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-[#526E85]">
+              {isDrafts ? "Los borradores que guardes aparecerán aquí para retomarlos." : "Las facturas emitidas aparecerán aquí. Puedes preparar una nueva cuando quieras."}
+            </p>
+            {canManage && <button type="button" className={`${primary} mt-4`} onClick={() => navigate("/app/facturacion/nueva")}>Crear factura</button>}
           </div>
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[900px] text-left text-sm">
-                <caption className="sr-only">Documentos de facturación de la empresa activa</caption>
+                <caption className="sr-only">{isDrafts ? "Borradores de facturación" : "Facturas de venta"}</caption>
                 <thead className="bg-[#F8FCFF] text-[10px] uppercase tracking-wide text-[#6C8398]">
-                  <tr><th className="px-4 py-3 font-bold">Número</th><th className="px-4 py-3 font-bold">Cliente</th><th className="px-4 py-3 font-bold">Fecha</th><th className="px-4 py-3 text-right font-bold">Total</th><th className="px-4 py-3 font-bold">Estado</th><th className="px-4 py-3 text-right font-bold">Acciones</th></tr>
+                  <tr><th className="px-4 py-3 font-bold">Documento</th><th className="px-4 py-3 font-bold">Cliente</th><th className="px-4 py-3 font-bold">Fecha</th><th className="px-4 py-3 text-right font-bold">Total</th><th className="px-4 py-3 font-bold">Estado</th><th className="px-4 py-3 text-right font-bold">Acciones</th></tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F8FF]">
                   {rows.map((row) => (
                     <tr key={row.id} className="hover:bg-[#FBFDFF]">
                       <th scope="row" className="px-4 py-3 text-left font-mono text-xs text-[#102F4B]">{row.display_number}</th>
                       <td className="px-4 py-3"><p className="font-semibold text-[#102F4B]">{row.customer_name}</p><p className="text-xs text-[#526E85]">{row.customer_dni}</p></td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#526E85]">{formatDate(row.issued_at || row.created_at)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#526E85]">{formatDate(row.issued_at || row.updated_at)}</td>
                       <td className="px-4 py-3 text-right font-bold tabular-nums text-[#102F4B]">{formatMoney(row.total)}</td>
                       <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_STYLE[row.status] || "bg-[#F4F9FD] text-[#526E85]"}`}>{row.status_label}</span></td>
-                      <td className="px-4 py-3 text-right"><button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button></td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          {isDrafts ? (
+                            <>
+                              <button type="button" className={secondary} onClick={() => navigate(`/app/facturacion/nueva?draft=${row.id}`)}><Pencil size={12} className="mr-1 inline" /> Editar</button>
+                              <button type="button" className="rounded-xl border border-[#E3A6AE] bg-white px-3 py-2 text-xs font-bold text-[#9B2C3F] hover:bg-[#FFF6F7]" onClick={() => setDeleteTarget(row)}><Trash2 size={12} className="mr-1 inline" /> Eliminar</button>
+                            </>
+                          ) : (
+                            <button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -191,14 +235,24 @@ export function BillingPage() {
                 <article key={row.id} className="space-y-2 p-4 text-sm">
                   <div className="flex items-start justify-between gap-2"><span className="font-mono text-xs font-bold text-[#102F4B]">{row.display_number}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${STATUS_STYLE[row.status] || "bg-[#F4F9FD] text-[#526E85]"}`}>{row.status_label}</span></div>
                   <p className="font-semibold text-[#102F4B]">{row.customer_name}</p>
-                  <p className="text-xs text-[#526E85]">{row.customer_dni} · {formatDate(row.issued_at || row.created_at)}</p>
-                  <div className="flex items-center justify-between"><span className="font-bold tabular-nums text-[#102F4B]">{formatMoney(row.total)}</span><button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button></div>
+                  <p className="text-xs text-[#526E85]">{row.customer_dni} · {formatDate(row.issued_at || row.updated_at)}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold tabular-nums text-[#102F4B]">{formatMoney(row.total)}</span>
+                    {isDrafts ? (
+                      <span className="flex gap-2">
+                        <button type="button" className={secondary} onClick={() => navigate(`/app/facturacion/nueva?draft=${row.id}`)}>Editar</button>
+                        <button type="button" className="rounded-xl border border-[#E3A6AE] bg-white px-3 py-2 text-xs font-bold text-[#9B2C3F]" onClick={() => setDeleteTarget(row)}>Eliminar</button>
+                      </span>
+                    ) : (
+                      <button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>
             {list.data && list.data.count > PAGE_SIZE && (
               <div className="flex items-center justify-between border-t border-[#EEF6FC] p-4 text-xs text-[#526E85]">
-                <span>Página {page} · {list.data.count} facturas</span>
+                <span>Página {page} · {list.data.count} {isDrafts ? "borradores" : "facturas"}</span>
                 <div className="flex gap-3"><button type="button" disabled={!list.data.previous || list.isFetching} onClick={() => setPage((current) => current - 1)} className="font-bold disabled:opacity-40">Anterior</button><button type="button" disabled={!list.data.next || list.isFetching} onClick={() => setPage((current) => current + 1)} className="font-bold disabled:opacity-40">Siguiente</button></div>
               </div>
             )}
@@ -207,7 +261,7 @@ export function BillingPage() {
       </section>
 
       <section className="rounded-2xl border border-[#D9ECFA] bg-[#FBFDFF] p-4 text-xs text-[#526E85]">
-        <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>En esta fase no se emiten documentos ni se descuentan existencias. La consulta DIAN de adquirientes está disponible únicamente en Producción con certificado activo; en Sandbox se completa manualmente.</span></p>
+        <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>Los borradores no se emiten, no consumen numeración DIAN ni descuentan existencias. La emisión electrónica llega en una fase posterior.</span></p>
       </section>
 
       <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={detail ? `Factura ${detail.display_number}` : "Detalle de factura"} size="lg">
@@ -218,12 +272,22 @@ export function BillingPage() {
               <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Identificación</span>{detail.customer_dni}</p>
               <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Estado</span>{detail.status_label}</p>
               <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Total</span>{formatMoney(detail.total)}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Fecha</span>{formatDate(detail.issued_at || detail.created_at)}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Fecha</span>{formatDate(detail.issued_at || detail.updated_at)}</p>
               <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">UUID</span>{detail.document_uuid || "—"}</p>
             </div>
-            <p className="flex items-center gap-2 text-xs text-[#8A5A12]"><AlertCircle size={14} /> La vista PDF/XML y el detalle fiscal se habilitan en la Fase 04.5.</p>
+            <p className="flex items-center gap-2 text-xs text-[#8A5A12]"><AlertCircle size={14} /> La vista PDF/XML y el detalle fiscal se habilitan en fases posteriores.</p>
           </div>
         )}
+      </Modal>
+
+      <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Eliminar borrador" size="sm">
+        <p className="text-sm text-[#39566F]">¿Eliminar el borrador de {deleteTarget?.customer_name}? Esta acción no se puede deshacer.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className={secondary} onClick={() => setDeleteTarget(null)}>Cancelar</button>
+          <button type="button" className={primary} disabled={remove.isPending} onClick={() => deleteTarget && remove.mutate(deleteTarget)}>
+            {remove.isPending ? "Eliminando…" : "Eliminar"}
+          </button>
+        </div>
       </Modal>
     </div>
   );

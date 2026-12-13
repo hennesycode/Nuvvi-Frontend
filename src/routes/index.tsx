@@ -92,6 +92,7 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/app/dashboard" replace />} />
         <Route path="dashboard" element={<PortalDashboardPage />} />
         <Route path="facturacion" element={<BillingPage />} />
+        <Route path="facturacion/borradores" element={<BillingPage mode="drafts" />} />
         <Route path="facturacion/nueva" element={<InvoiceCreatePage />} />
         <Route path="facturas" element={<Navigate to="/app/facturacion" replace />} />
         <Route path="clientes" element={<PortalClientsPage />} />

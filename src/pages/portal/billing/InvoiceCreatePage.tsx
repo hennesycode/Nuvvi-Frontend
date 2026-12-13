@@ -1,60 +1,262 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft, Package, Plus, ReceiptText, Search, Trash2, UserRound, UserRoundPlus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Eye,
+  Loader2,
+  Package,
+  Pencil,
+  Plus,
+  ReceiptText,
+  Save,
+  Search,
+  Trash2,
+  UserRound,
+  UserRoundPlus,
+  Wallet,
+} from "lucide-react";
 import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { cn } from "@/lib/utils";
 import type { InventoryPage } from "../inventoryMeta";
+import { inventoryApiError } from "../inventoryValidation";
+import { inventoryToast } from "../inventoryToast";
 import { loadInventoryPages } from "../inventoryPagination";
 import { activeStockLocations } from "../stockOptions";
-import { useLocationStock, stockKey } from "../useLocationStock";
-import { ClientModal } from "./ClientModal";
-import type { ContactRow, InvoiceLineDraft } from "./billingTypes";
-import type { ProductDetailRecord, ProductListRow, ProductLocationOption, ProductVariantRecord, ProductWarehouseOption } from "../products/productTypes";
+import { stockKey, useLocationStock } from "../useLocationStock";
+import { useDebouncedValue } from "../useInventoryAvailability";
+import { ProductThumb } from "../products/productsUi";
 import { ProductWizard } from "../products/ProductWizard";
+import type {
+  ProductDetailRecord,
+  ProductListRow,
+  ProductLocationOption,
+  ProductWarehouseOption,
+  SignedImageUrls,
+} from "../products/productTypes";
+import { ClientModal } from "./ClientModal";
+import type { CatalogRecord, ContactRow, InvoiceRow } from "./billingTypes";
+import { MoneyError, computeMoney, formatMoneyCOP, toNumber } from "./money";
+import type { MoneyLineInput, MoneyTax } from "./money";
 
 const field = "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]";
 const primary = "rounded-xl bg-[#246FC1] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
 const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-xs font-bold text-[#246FC1] disabled:opacity-40";
-const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+const MANAGE_ROLES = ["Titular", "Owner", "Admin", "Accountant", "Seller"];
+const PRICE_ROLES = ["Titular", "Owner", "Admin", "Accountant"];
 
-function formatMoney(value: number) {
-  return money.format(Number.isFinite(value) ? value : 0);
+type CustomerDraft = {
+  id?: string;
+  company_name: string;
+  dni: string;
+  email: string;
+  identity_document_id: string;
+  identity_document_code?: string;
+  type_organization_id?: number;
+  tax_regime_id?: string;
+  tax_level_id?: string;
+  country_id?: string;
+  department_id?: string;
+  city_id?: string;
+  address?: string;
+  postal_code?: string;
+  mobile?: string;
+  verification_digit?: string;
+  consumer_final?: boolean;
+  contact_id?: string;
+};
+
+type InvoiceLineDraft = {
+  key: string;
+  variant_id: number;
+  product_id: number;
+  product_name: string;
+  variant_sku: string;
+  variant_label: string;
+  unit_name: string;
+  quantity: string;
+  unit_price: string;
+  price_includes_tax: boolean;
+  taxes: MoneyTax[];
+  tax_behavior: string;
+  discount_type: "" | "percent" | "amount";
+  discount_value: string;
+  discount_reason: string;
+  image_id?: number | null;
+  image_urls?: SignedImageUrls;
+};
+
+type PaymentDraft = {
+  key: string;
+  payment_method_id: 1 | 2;
+  means_payment_id: number;
+  means_payment_name: string;
+  value_paid: string;
+  reference: string;
+  due_date: string;
+  duration_days: string;
+};
+
+type DraftPayload = {
+  client_uuid?: string;
+  version?: number;
+  customer_id?: string;
+  customer?: Record<string, unknown>;
+  warehouse_id?: number | null;
+  location_id?: number | null;
+  notes?: string;
+  payment_terms?: "cash" | "credit";
+  credit_due_date?: string | null;
+  credit_days?: number | null;
+  global_discount?: { type: string; value: string };
+  lines: Array<Record<string, unknown>>;
+  payments: Array<Record<string, unknown>>;
+};
+
+function newKey() {
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function newClientUuid() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = (Math.random() * 16) | 0;
+    const value = char === "x" ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
+function withoutKey<T extends { key: string }>(item: T) {
+  const copy: Record<string, unknown> = { ...item };
+  delete copy.key;
+  return copy;
+}
+
+function safeErrorMessage(error: any, fallback: string) {
+  const detail = inventoryApiError(error?.response?.data) || error?.message || fallback;
+  if (typeof detail === "string" && (detail.includes("<!DOCTYPE") || detail.includes("<html"))) {
+    return "El servidor no pudo guardar la factura. Intenta de nuevo.";
+  }
+  return String(detail).slice(0, 300);
+}
+
+function taxLabel(taxes: MoneyTax[], behavior: string) {
+  if (taxes.length) {
+    return taxes
+      .map((tax) => {
+        const name = String(tax.name || "Impuesto").trim();
+        if (toNumber(tax.fixed_amount) > 0) return `${name} $${formatMoneyCOP(tax.fixed_amount)}`;
+        return name.includes("%") ? name : `${name} ${toNumber(tax.rate)}%`;
+      })
+      .join(" + ");
+  }
+  if (behavior === "exempt") return "Exento";
+  if (behavior === "excluded") return "Excluido";
+  return "Sin impuesto";
+}
+
+function contactToCustomer(contact: ContactRow): CustomerDraft {
+  return {
+    id: contact.id,
+    contact_id: contact.id,
+    company_name: contact.company_name,
+    dni: contact.dni,
+    email: contact.email,
+    identity_document_id: String(contact.identity_document_id || "1"),
+    identity_document_code: contact.identity_document_code,
+    type_organization_id: contact.type_organization_id,
+    tax_regime_id: contact.tax_regime_id,
+    tax_level_id: contact.tax_level_id,
+    country_id: contact.country_id,
+    department_id: contact.department_id,
+    city_id: contact.city_id,
+    address: contact.address,
+    postal_code: contact.postal_code,
+    mobile: contact.mobile,
+    verification_digit: contact.verification_digit,
+  };
+}
+
+function consumerFinalCustomer(): CustomerDraft {
+  return {
+    company_name: "Consumidor final",
+    dni: "222222222222",
+    email: "",
+    identity_document_id: "1",
+    identity_document_code: "13",
+    type_organization_id: 2,
+    tax_regime_id: "2",
+    tax_level_id: "5",
+    country_id: "45",
+    postal_code: "000000",
+    consumer_final: true,
+  };
 }
 
 export function InvoiceCreatePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const draftId = searchParams.get("draft") || "";
   const { portal, isLoading } = useOutletContext<{ portal?: PortalContextData; isLoading: boolean }>();
   const company = portal?.active_company;
   const companyId = company?.id || "";
   const companyName = company?.legal_name || "";
   const companyNit = company?.nit || "";
-  const environment = company?.environment || "sandbox";
-  const canManage = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(company?.role_label || "");
+  const role = company?.role_label || "";
+  const canManage = MANAGE_ROLES.includes(role);
+  const canEditPrice = PRICE_ROLES.includes(role);
 
-  const [client, setClient] = useState<ContactRow | null>(null);
-  const [consumerFinal, setConsumerFinal] = useState(false);
+  const [customer, setCustomer] = useState<CustomerDraft | null>(null);
   const [clientQuery, setClientQuery] = useState("");
-  const [clientSearch, setClientSearch] = useState("");
+  const clientSearch = useDebouncedValue(clientQuery.trim(), 320);
   const [clientResultsOpen, setClientResultsOpen] = useState(false);
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [editingContact, setEditingContact] = useState<ContactRow | null>(null);
   const [warehouse, setWarehouse] = useState("");
   const [location, setLocation] = useState("");
+  const [notes, setNotes] = useState("");
+  const [globalType, setGlobalType] = useState<"" | "percent" | "amount">("");
+  const [globalValue, setGlobalValue] = useState("0");
+  const [lines, setLines] = useState<InvoiceLineDraft[]>([]);
+  const [payments, setPayments] = useState<PaymentDraft[]>([]);
   const [productSearch, setProductSearch] = useState("");
+  const productQuery = useDebouncedValue(productSearch.trim(), 300);
   const [addProduct, setAddProduct] = useState("");
   const [addVariant, setAddVariant] = useState("");
   const [addQuantity, setAddQuantity] = useState("1");
-  const [lines, setLines] = useState<InvoiceLineDraft[]>([]);
   const [productWizardOpen, setProductWizardOpen] = useState(false);
+  const [discountKey, setDiscountKey] = useState<string | null>(null);
+  const [paymentKey, setPaymentKey] = useState<string | "new" | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [draftVersion, setDraftVersion] = useState<number | null>(null);
+  const [clientUuid, setClientUuid] = useState(() => newClientUuid());
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+  const [lastSavedAt, setLastSavedAt] = useState<string>("");
+  const loadedDraft = useRef<string>("");
 
-  const dirty = Boolean(client || consumerFinal || lines.length || clientQuery || productSearch || warehouse || location);
+  const dirtySnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        customer,
+        warehouse,
+        location,
+        notes,
+        globalType,
+        globalValue,
+        lines: lines.map(withoutKey),
+        payments: payments.map(withoutKey),
+      }),
+    [customer, warehouse, location, notes, globalType, globalValue, lines, payments]
+  );
+  const dirty = Boolean(savedSnapshot) ? dirtySnapshot !== savedSnapshot : Boolean(customer || lines.length || payments.length || notes || warehouse || location);
 
   useEffect(() => {
     if (!isLoading && !companyId) navigate("/app/facturacion", { replace: true });
@@ -69,11 +271,6 @@ export function InvoiceCreatePage() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setClientSearch(clientQuery.trim()), 320);
-    return () => window.clearTimeout(timer);
-  }, [clientQuery]);
 
   const options = useQuery({
     queryKey: ["invoice-options", companyId],
@@ -94,6 +291,24 @@ export function InvoiceCreatePage() {
     },
   });
 
+  const catalogsQuery = useQuery({
+    queryKey: ["billing-catalogs", companyId],
+    enabled: Boolean(companyId),
+    retry: false,
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await apiClient.get<Record<string, CatalogRecord[]>>("/portal/catalogs/", { params: { company_id: companyId } })).data,
+  });
+  const paymentMeans = catalogsQuery.data?.payment_means?.length
+    ? catalogsQuery.data.payment_means.map((item) => ({
+        id: toNumber(item.id ?? item.code),
+        name: String(item.name || item.description || item.code || "Medio"),
+      }))
+    : [
+        { id: 10, name: "Efectivo" },
+        { id: 42, name: "Consignación bancaria" },
+        { id: 47, name: "Transferencia" },
+      ];
+
   const contacts = useQuery({
     queryKey: ["billing-contacts", companyId, clientSearch],
     enabled: Boolean(companyId) && clientSearch.length >= 2,
@@ -107,13 +322,14 @@ export function InvoiceCreatePage() {
   });
 
   const products = useQuery({
-    queryKey: ["invoice-products", companyId, productSearch],
-    enabled: Boolean(companyId) && productSearch.trim().length >= 2,
+    queryKey: ["invoice-products", companyId, productQuery],
+    enabled: Boolean(companyId) && productQuery.length >= 2,
     retry: false,
+    placeholderData: keepPreviousData,
     queryFn: async () =>
       (
         await apiClient.get<InventoryPage<ProductListRow>>("/inventory/products/", {
-          params: { company_id: companyId, search: productSearch.trim(), page_size: 10, is_active: true },
+          params: { company_id: companyId, search: productQuery, page_size: 8, is_active: true },
         })
       ).data,
   });
@@ -136,24 +352,330 @@ export function InvoiceCreatePage() {
   }, [detail.data?.id, singleVariantId]);
 
   const availability = useLocationStock(companyId, [location], Boolean(location));
-  const availableFor = (variant: string | number) => availability.data?.get(stockKey(variant, location)) ?? 0;
+  const availableFor = (variantId: number) => (availability.data ? availability.data.get(stockKey(variantId, location)) ?? 0 : null);
 
+  const warehouses = (options.data?.warehouses || []).filter((item) => item.is_active);
   const locations = activeStockLocations(options.data?.locations || [], options.data?.warehouses || []);
-  const warehouseOptions = (options.data?.warehouses || []).filter((item) => item.is_active).map((item) => ({
-    value: String(item.id),
-    label: item.name,
-    sublabel: item.code,
-  }));
-  const locationOptions = locations.filter((item) => !warehouse || String(item.warehouse) === warehouse).map((item) => ({
-    value: String(item.id),
-    label: item.path || item.name,
-    sublabel: item.warehouse_name || "",
-  }));
+  const locationOptions = locations.filter((item) => !warehouse || String(item.warehouse) === warehouse);
 
-  const selectedVariant: ProductVariantRecord | undefined = variants.find((variant) => String(variant.id) === addVariant);
-  const addAvailable = addVariant ? availableFor(addVariant) : 0;
-  const isControlled = Boolean(location);
-  const subtotal = lines.reduce((total, line) => total + Number(line.price || 0) * Number(line.quantity || 0) * (1 - Number(line.discount_percent || 0) / 100), 0);
+  const money = useMemo(() => {
+    try {
+      const result = computeMoney(
+        lines.map<MoneyLineInput>((line) => ({
+          quantity: line.quantity,
+          unit_price: line.unit_price,
+          price_includes_tax: line.price_includes_tax,
+          taxes: line.taxes,
+          discount_type: line.discount_type,
+          discount_value: line.discount_value,
+          tax_behavior: line.tax_behavior,
+        })),
+        { type: globalType, value: globalValue }
+      );
+      return { result, error: "" };
+    } catch (error) {
+      return { result: null, error: error instanceof MoneyError ? error.message : "No se pudo calcular la factura." };
+    }
+  }, [lines, globalType, globalValue]);
+
+  const stockErrors = useMemo(() => {
+    const result = new Map<string, string>();
+    if (!location) return result;
+    lines.forEach((line) => {
+      const available = availability.data ? availability.data.get(stockKey(line.variant_id, location)) ?? 0 : null;
+      if (available === null) return;
+      if (toNumber(line.quantity) > available + 1e-9) {
+        result.set(line.key, `Disponible: ${available.toLocaleString("es-CO", { maximumFractionDigits: 3 })}`);
+      }
+    });
+    return result;
+  }, [lines, location, availability.data]);
+
+  const paymentsTotal = payments.reduce((total, payment) => total + toNumber(payment.value_paid), 0);
+  const draftTotal = money.result?.total ?? 0;
+  const balanceDue = Math.max(Math.round(draftTotal * 100 - paymentsTotal * 100) / 100, 0);
+
+  const draftQuery = useQuery({
+    queryKey: ["invoice-draft", companyId, draftId],
+    enabled: Boolean(companyId && draftId),
+    retry: false,
+    queryFn: async () => (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${draftId}/`, { params: { company_id: companyId } })).data,
+  });
+
+  useEffect(() => {
+    if (!draftId || !draftQuery.data || loadedDraft.current === draftId) return;
+    const invoice = draftQuery.data as any;
+    loadedDraft.current = draftId;
+    const snapshot = invoice.customer_snapshot || {};
+    const loadedCustomer: CustomerDraft = {
+      id: invoice.customer || undefined,
+      contact_id: snapshot.contact_id || invoice.customer || undefined,
+      company_name: invoice.customer_name,
+      dni: invoice.customer_dni,
+      email: snapshot.email || "",
+      identity_document_id: String(snapshot.identity_document_id || "1"),
+      identity_document_code: snapshot.identity_document_code,
+      type_organization_id: snapshot.type_organization_id,
+      tax_regime_id: snapshot.tax_regime_id,
+      tax_level_id: snapshot.tax_level_id,
+      country_id: snapshot.country_id,
+      department_id: snapshot.department_id,
+      city_id: snapshot.city_id,
+      address: snapshot.address,
+      postal_code: snapshot.postal_code,
+      mobile: snapshot.mobile,
+      verification_digit: snapshot.verification_digit,
+    };
+    const loadedLines: InvoiceLineDraft[] = (invoice.lines || []).map((line: any) => ({
+      key: newKey(),
+      variant_id: line.variant,
+      product_id: line.product,
+      product_name: line.product_name,
+      variant_sku: line.variant_sku,
+      variant_label: line.variant_label,
+      unit_name: line.unit_name,
+      quantity: String(Number(line.quantity)),
+      unit_price: String(Number(line.unit_price)),
+      price_includes_tax: Boolean(line.price_includes_tax),
+      taxes: (line.taxes || []).map((tax: any) => ({
+        tax_id: tax.tax_id,
+        code: tax.code,
+        name: tax.name,
+        rate: Number(tax.rate),
+        kind: tax.kind,
+        fixed_amount: tax.kind === "fixed" ? Number(tax.amount) / Math.max(Number(line.quantity), 1) : 0,
+      })),
+      tax_behavior: line.tax_behavior,
+      discount_type: Number(line.discount_percent) > 0 ? "percent" : Number(line.discount_amount) > 0 ? "amount" : "",
+      discount_value: Number(line.discount_percent) > 0 ? String(Number(line.discount_percent)) : String(Number(line.discount_amount || 0)),
+      discount_reason: "",
+      image_id: null,
+    }));
+    const loadedPayments: PaymentDraft[] = (invoice.payments || []).map((payment: any) => ({
+      key: newKey(),
+      payment_method_id: payment.payment_method_id,
+      means_payment_id: payment.means_payment_id,
+      means_payment_name: payment.means_payment_name,
+      value_paid: String(Number(payment.value_paid)),
+      reference: payment.reference || "",
+      due_date: payment.due_date || "",
+      duration_days: payment.duration_days ? String(payment.duration_days) : "",
+    }));
+    const loadedWarehouse = String(invoice.warehouse || "");
+    const loadedLocation = String(invoice.location || "");
+    const loadedNotes = invoice.notes || "";
+    const loadedGlobalType = (invoice.global_discount_type || "") as "" | "percent" | "amount";
+    const loadedGlobalValue = String(invoice.global_discount_value || "0");
+    setCustomer(loadedCustomer);
+    setWarehouse(loadedWarehouse);
+    setLocation(loadedLocation);
+    setNotes(loadedNotes);
+    setGlobalType(loadedGlobalType);
+    setGlobalValue(loadedGlobalValue);
+    setDraftVersion(invoice.version);
+    if (invoice.client_uuid) setClientUuid(invoice.client_uuid);
+    setLines(loadedLines);
+    setPayments(loadedPayments);
+    setSavedSnapshot(
+      JSON.stringify({
+        customer: loadedCustomer,
+        warehouse: loadedWarehouse,
+        location: loadedLocation,
+        notes: loadedNotes,
+        globalType: loadedGlobalType,
+        globalValue: loadedGlobalValue,
+        lines: loadedLines.map(withoutKey),
+        payments: loadedPayments.map(withoutKey),
+      })
+    );
+    setLastSavedAt(invoice.updated_at);
+  }, [draftId, draftQuery.data]);
+
+  const save = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      if (!customer) throw new Error("Selecciona un cliente o usa Consumidor final.");
+      if (!location) throw new Error("Selecciona el almacén y la ubicación.");
+      if (!lines.length) throw new Error("Agrega al menos un producto.");
+      if (money.error) throw new Error(money.error);
+      if (stockErrors.size) throw new Error("Corrige las cantidades que superan el stock disponible.");
+      const credit = payments.find((payment) => payment.payment_method_id === 2);
+      if (credit && !credit.due_date) throw new Error("Indica la fecha de vencimiento del pago a crédito.");
+      const payload: DraftPayload = {
+        client_uuid: clientUuid,
+        customer_id: customer.id,
+        customer: {
+          company_name: customer.company_name,
+          dni: customer.dni,
+          email: customer.email,
+          identity_document_id: customer.identity_document_id,
+          identity_document_code: customer.identity_document_code,
+          type_organization_id: customer.type_organization_id,
+          tax_regime_id: customer.tax_regime_id,
+          tax_level_id: customer.tax_level_id,
+          country_id: customer.country_id,
+          department_id: customer.department_id,
+          city_id: customer.city_id,
+          address: customer.address,
+          postal_code: customer.postal_code,
+          mobile: customer.mobile,
+          verification_digit: customer.verification_digit,
+        },
+        warehouse_id: warehouse ? Number(warehouse) : null,
+        location_id: location ? Number(location) : null,
+        notes,
+        payment_terms: credit ? "credit" : "cash",
+        credit_due_date: credit?.due_date || null,
+        credit_days: credit?.duration_days ? Number(credit.duration_days) : null,
+        global_discount: { type: globalType, value: globalValue || "0" },
+        lines: lines.map((line) => ({
+          variant_id: line.variant_id,
+          quantity: line.quantity,
+          description: line.product_name,
+          discount_type: line.discount_type,
+          discount_value: line.discount_value || "0",
+          discount_reason: line.discount_reason,
+          ...(canEditPrice ? { unit_price: line.unit_price } : {}),
+        })),
+        payments: payments.map((payment) => ({
+          payment_method_id: payment.payment_method_id,
+          means_payment_id: payment.means_payment_id,
+          means_payment_name: payment.means_payment_name,
+          value_paid: payment.value_paid || "0",
+          reference: payment.reference,
+          due_date: payment.payment_method_id === 2 ? payment.due_date || null : null,
+          duration_days: payment.duration_days ? Number(payment.duration_days) : null,
+        })),
+      };
+      if (draftId) {
+        payload.version = draftVersion ?? undefined;
+        return (await apiClient.put<InvoiceRow>(`/invoicing/invoices/${draftId}/`, payload, { params: { company_id: companyId } })).data;
+      }
+      return (await apiClient.post<InvoiceRow>("/invoicing/invoices/", payload, { params: { company_id: companyId } })).data;
+    },
+    onSuccess: async (saved) => {
+      inventoryToast.success("Borrador guardado", `${saved.display_number || "Borrador"} · ${formatMoneyCOP(saved.total)}`);
+      setDraftVersion(saved.version ?? null);
+      setLastSavedAt(saved.updated_at);
+      setSavedSnapshot(dirtySnapshot);
+      await queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+      if (!draftId) navigate(`/app/facturacion/nueva?draft=${saved.id}`, { replace: true });
+    },
+    onError: (error: any) => {
+      const status = error?.response?.status;
+      const detail = safeErrorMessage(error, "No se pudo guardar el borrador.");
+      if (status === 409) {
+        setMessage("Otro usuario guardó esta factura. Recarga el borrador antes de continuar.");
+        queryClient.invalidateQueries({ queryKey: ["invoice-draft", companyId, draftId] });
+      } else {
+        setMessage(detail);
+      }
+      inventoryToast.error("No se pudo guardar el borrador", detail);
+    },
+  });
+
+  const deleteDraft = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      if (!draftId) return;
+      await apiClient.delete(`/invoicing/invoices/${draftId}/`, { params: { company_id: companyId } });
+    },
+    onSuccess: async () => {
+      inventoryToast.success("Borrador eliminado");
+      await queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+      navigate("/app/facturacion/borradores", { replace: true });
+    },
+    onError: (error: any) => inventoryToast.error("No se pudo eliminar", safeErrorMessage(error, "No se pudo eliminar el borrador.")),
+  });
+
+  const addLine = () => {
+    setMessage("");
+    if (!detail.data || !addVariant || !addQuantity) {
+      setMessage("Selecciona producto, variante y cantidad.");
+      return;
+    }
+    const variant = variants.find((item) => String(item.id) === addVariant);
+    if (!variant) return;
+    const quantity = toNumber(addQuantity);
+    if (quantity <= 0) {
+      setMessage("La cantidad debe ser positiva.");
+      return;
+    }
+    if (location) {
+      const available = availableFor(variant.id);
+      if (available !== null && quantity > available) {
+        setMessage(`Solo hay ${available.toLocaleString("es-CO", { maximumFractionDigits: 3 })} unidades disponibles.`);
+        return;
+      }
+    }
+    const price = String(toNumber(variant.final_price ?? variant.base_price ?? 0));
+    const taxes: MoneyTax[] = (detail.data.taxes || []).map((tax) => ({
+      tax_id: String(tax.tax_id),
+      code: tax.code || "",
+      name: tax.name,
+      rate: toNumber(tax.rate),
+      fixed_amount: toNumber(tax.fixed_amount),
+    }));
+    setLines((current) => {
+      const existing = current.find(
+        (line) => line.variant_id === variant.id && line.unit_price === price && line.discount_type === "" && line.price_includes_tax === Boolean(variant.price_includes_tax)
+      );
+      if (existing) {
+        const next = toNumber(existing.quantity) + quantity;
+        if (location) {
+          const available = availableFor(variant.id);
+          if (available !== null && next > available) {
+            setMessage("La cantidad acumulada supera las existencias disponibles.");
+            return current;
+          }
+        }
+        return current.map((line) => (line.key === existing.key ? { ...line, quantity: String(next) } : line));
+      }
+      return [
+        ...current,
+        {
+          key: newKey(),
+          variant_id: variant.id,
+          product_id: detail.data!.id,
+          product_name: detail.data!.name,
+          variant_sku: variant.sku || "",
+          variant_label: (variant.labels || []).join(" · ") || "",
+          unit_name: detail.data!.unit_name || "",
+          quantity: String(quantity),
+          unit_price: price,
+          price_includes_tax: Boolean(variant.price_includes_tax),
+          taxes,
+          tax_behavior: detail.data!.tax_behavior || "taxed",
+          discount_type: "",
+          discount_value: "0",
+          discount_reason: "",
+          image_id: detail.data!.primary_image_id,
+          image_urls: detail.data!.primary_image_urls,
+        },
+      ];
+    });
+    setProductSearch("");
+    setAddProduct("");
+    setAddVariant("");
+    setAddQuantity("1");
+  };
+
+  const removeLine = (key: string) => setLines((current) => current.filter((line) => line.key !== key));
+
+  const applyDiscount = (key: string, type: "" | "percent" | "amount", value: string, reason: string) => {
+    setLines((current) => current.map((line) => (line.key === key ? { ...line, discount_type: type, discount_value: value, discount_reason: reason } : line)));
+    setDiscountKey(null);
+  };
+
+  const applyPayment = (payment: PaymentDraft) => {
+    setPayments((current) => {
+      if (paymentKey === "new") return [...current, payment];
+      return current.map((item) => (item.key === paymentKey ? payment : item));
+    });
+    setPaymentKey(null);
+  };
 
   const leave = () => navigate("/app/facturacion");
   const requestClose = () => {
@@ -161,68 +683,15 @@ export function InvoiceCreatePage() {
     else leave();
   };
 
-  const addLine = () => {
-    setMessage("");
-    if (!client && !consumerFinal) {
-      setMessage("Selecciona un cliente o usa Consumidor final.");
-      return;
-    }
-    if (!location) {
-      setMessage("Selecciona el almacén y la ubicación de donde sale la mercancía.");
-      return;
-    }
-    if (!detail.data || !selectedVariant || !addQuantity) {
-      setMessage("Selecciona producto, variante y cantidad.");
-      return;
-    }
-    const quantity = Number(addQuantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setMessage("La cantidad debe ser positiva.");
-      return;
-    }
-    if (isControlled && quantity > addAvailable) {
-      setMessage(`Solo hay ${addAvailable.toLocaleString("es-CO", { maximumFractionDigits: 3 })} unidades disponibles en esta ubicación.`);
-      return;
-    }
-    const existing = lines.find((line) => line.variant === selectedVariant.id);
-    if (existing) {
-      const nextQuantity = Number(existing.quantity) + quantity;
-      if (isControlled && nextQuantity > addAvailable) {
-        setMessage("La cantidad acumulada supera las existencias disponibles.");
-        return;
-      }
-      setLines((current) => current.map((line) => line.variant === selectedVariant.id ? { ...line, quantity: String(nextQuantity) } : line));
-    } else {
-      const taxes = detail.data.taxes || [];
-      const taxLabel = taxes.length
-        ? taxes.map((tax) => `${tax.name || "Impuesto"} ${Number(tax.rate || 0).toLocaleString("es-CO")}%`).join(" + ")
-        : detail.data.tax_behavior === "exempt" ? "Exento" : detail.data.tax_behavior === "excluded" ? "Excluido" : "Sin impuesto";
-      setLines((current) => [
-        ...current,
-        {
-          key: Date.now(),
-          variant: selectedVariant.id,
-          product_name: detail.data?.name || "",
-          variant_sku: selectedVariant.sku || "",
-          quantity: String(quantity),
-          price: String(selectedVariant.final_price ?? selectedVariant.base_price ?? 0),
-          discount_percent: "0",
-          tax_label: taxLabel,
-          available: addAvailable,
-        },
-      ]);
-    }
-    setProductSearch("");
-    setAddProduct("");
-    setAddVariant("");
-    setAddQuantity("1");
-  };
+  const savingDisabled = save.isPending || !canManage || Boolean(money.error) || !lines.length || !customer || !location || stockErrors.size > 0;
+  const activeLine = lines.find((line) => line.key === discountKey) || null;
+  const activePayment = paymentKey === "new" ? null : payments.find((payment) => payment.key === paymentKey) || null;
 
   if (!isLoading && company && !canManage) {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-[#D9ECFA] bg-white p-6 text-center">
         <h1 className="text-lg font-extrabold text-[#102F4B]">Sin permiso para preparar facturas</h1>
-        <p className="mt-2 text-sm text-[#526E85]">Tu rol actual ({company.role_label}) no puede crear facturas en esta empresa. Solicita acceso a un administrador.</p>
+        <p className="mt-2 text-sm text-[#526E85]">Tu rol actual ({role}) no puede crear facturas en esta empresa.</p>
         <button type="button" className={`${primary} mt-4`} onClick={() => navigate("/app/facturacion")}>Volver a facturación</button>
       </div>
     );
@@ -236,27 +705,37 @@ export function InvoiceCreatePage() {
             <ArrowLeft size={18} />
           </button>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">Nueva factura electrónica</h1>
-            <p className="mt-1 text-sm text-[#526E85]">Prepara la venta con clientes, productos e impuestos reales. No se emite ni se descuenta stock en esta fase.</p>
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">{draftId ? "Editar borrador" : "Nueva factura electrónica"}</h1>
+            <p className="mt-1 text-sm text-[#526E85]">Calcula, guarda y recupera la factura sin emitirla ni descontar existencias.</p>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#39566F]">
               <span>{companyName}</span>
               <span aria-hidden="true">·</span>
               <span>{companyNit || "Sin NIT"}</span>
               <span aria-hidden="true">·</span>
-              <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] uppercase", environment === "production" ? "bg-[#D8F5EB] text-[#178C68]" : "bg-[#FFF4E0] text-[#8A5A12]")}>{environment}</span>
+              <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] uppercase", company?.environment === "production" ? "bg-[#D8F5EB] text-[#178C68]" : "bg-[#FFF4E0] text-[#8A5A12]")}>{company?.environment || "sandbox"}</span>
+              {draftVersion !== null && <span className="rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[10px] font-bold text-[#246FC1]">v{draftVersion}</span>}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 rounded-2xl border border-[#D9ECFA] bg-white px-4 py-3">
-          <ReceiptText size={18} className="text-[#246FC1]" />
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-[#6C8398]">Documento</p>
-            <p className="text-xs font-bold text-[#102F4B]">Factura electrónica de venta</p>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={secondary} disabled={!lines.length && !customer} onClick={() => setPreviewOpen(true)}><Eye size={14} className="mr-1 inline" /> Vista previa</button>
+          <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
+            {save.isPending ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <Save size={14} className="mr-1 inline" />}
+            {save.isPending ? "Guardando…" : draftId ? "Guardar cambios" : "Guardar borrador"}
+          </button>
         </div>
       </header>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      {draftId && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#D9ECFA] bg-[#FBFDFF] px-4 py-2 text-xs text-[#526E85]">
+          <span>Borrador</span>
+          <span>·</span>
+          <span>{dirty ? "Cambios pendientes" : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}` : "Sin cambios"}</span>
+          <button type="button" className="ml-auto font-bold text-[#9B2C3F] hover:underline" onClick={() => setDeleteOpen(true)}>Eliminar borrador</button>
+        </div>
+      )}
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
           <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -264,25 +743,22 @@ export function InvoiceCreatePage() {
                 <h2 className="text-sm font-extrabold text-[#102F4B]">Cliente</h2>
                 <p className="text-xs text-[#526E85]">Busca un cliente existente o créalo sin salir de la factura.</p>
               </div>
-              <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-bold", consumerFinal ? "bg-[#FFF4E0] text-[#8A5A12]" : "bg-[#F4F9FD] text-[#526E85]")}>
-                {consumerFinal ? "Consumidor final" : "Adquiriente"}
+              <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-bold", customer?.consumer_final ? "bg-[#FFF4E0] text-[#8A5A12]" : "bg-[#F4F9FD] text-[#526E85]")}>
+                {customer?.consumer_final ? "Consumidor final" : "Adquiriente"}
               </span>
             </div>
-            {client ? (
+            {customer ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F8FCFF] p-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#102F4B]">{client.company_name}</p>
-                  <p className="text-xs text-[#526E85]">{client.dni} · {client.email || "Sin correo"}</p>
+                  <p className="truncate text-sm font-bold text-[#102F4B]">{customer.company_name}</p>
+                  <p className="text-xs text-[#526E85]">{customer.dni} · {customer.email || "Sin correo"}</p>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" className={secondary} onClick={() => { setEditingContact(client); setClientModalOpen(true); }}>Editar</button>
-                  <button type="button" className={secondary} onClick={() => setClient(null)}>Quitar</button>
+                  {!customer.consumer_final && customer.id && (
+                    <button type="button" className={secondary} onClick={() => { setEditingContact({ ...(customer as any), id: customer.id } as ContactRow); setClientModalOpen(true); }}>Editar</button>
+                  )}
+                  <button type="button" className={secondary} onClick={() => setCustomer(null)}>Quitar</button>
                 </div>
-              </div>
-            ) : consumerFinal ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFF8E8] p-3 text-sm text-[#8A5A12]">
-                <span>Venta a consumidor final (sin datos del adquiriente).</span>
-                <button type="button" className={secondary} onClick={() => setConsumerFinal(false)}>Cambiar</button>
               </div>
             ) : (
               <div className="space-y-2">
@@ -297,10 +773,10 @@ export function InvoiceCreatePage() {
                     aria-label="Buscar cliente"
                   />
                 </div>
-                {clientResultsOpen && clientQuery.trim().length >= 2 && (
+                {clientResultsOpen && clientSearch.length >= 2 && (
                   <div className="max-h-48 overflow-y-auto rounded-xl border border-[#D9ECFA] bg-white">
-                    {contacts.isLoading ? <p className="p-3 text-xs text-[#6C8398]">Buscando…</p> : contacts.isError ? <p className="p-3 text-xs text-[#9B2C3F]">No se pudo buscar clientes.</p> : !contacts.data?.results.length ? <p className="p-3 text-xs text-[#6C8398]">Sin coincidencias. Puedes crearlo.</p> : contacts.data.results.map((item) => (
-                      <button key={item.id} type="button" className="block w-full border-b border-[#F1F8FF] p-3 text-left last:border-0 hover:bg-[#F8FCFF]" onClick={() => { setClient(item); setClientQuery(""); setClientResultsOpen(false); }}>
+                    {contacts.isLoading ? <p className="p-3 text-xs text-[#6C8398]">Buscando…</p> : !contacts.data?.results.length ? <p className="p-3 text-xs text-[#6C8398]">Sin coincidencias. Puedes crearlo.</p> : contacts.data.results.map((item) => (
+                      <button key={item.id} type="button" className="block w-full border-b border-[#F1F8FF] p-3 text-left last:border-0 hover:bg-[#F8FCFF]" onClick={() => { setCustomer(contactToCustomer(item)); setClientQuery(""); setClientResultsOpen(false); }}>
                         <span className="block text-sm font-bold text-[#102F4B]">{item.company_name}</span>
                         <span className="block text-xs text-[#526E85]">{item.dni} · {item.email || "Sin correo"}</span>
                       </button>
@@ -309,7 +785,7 @@ export function InvoiceCreatePage() {
                 )}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className={secondary} onClick={() => { setEditingContact(null); setClientModalOpen(true); }}><UserRoundPlus size={14} className="mr-1 inline" /> Crear cliente</button>
-                  <button type="button" className={secondary} onClick={() => { setConsumerFinal(true); setClientQuery(""); }}><UserRound size={14} className="mr-1 inline" /> Consumidor final</button>
+                  <button type="button" className={secondary} onClick={() => { setCustomer(consumerFinalCustomer()); setClientQuery(""); }}><UserRound size={14} className="mr-1 inline" /> Consumidor final</button>
                 </div>
               </div>
             )}
@@ -318,24 +794,21 @@ export function InvoiceCreatePage() {
           <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="sm:col-span-2 xl:col-span-1">
               <h2 className="text-sm font-extrabold text-[#102F4B]">Información general</h2>
-              <p className="mt-1 text-xs text-[#526E85]">Resolución y numeración se configuran en la Fase 04.3.</p>
+              <p className="mt-1 text-xs text-[#526E85]">La numeración fiscal se asigna al emitir.</p>
             </div>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Resolución
-              <select className={field} disabled><option>Sin resolución configurada</option></select>
-            </label>
             <label className="space-y-1 text-xs font-semibold text-[#39566F]">Fecha
               <input className={field} value={new Date().toLocaleDateString("es-CO")} readOnly />
             </label>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Almacén
+            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Almacén *
               <select className={field} value={warehouse} onChange={(event) => { setWarehouse(event.target.value); setLocation(""); }}>
                 <option value="">Selecciona</option>
-                {warehouseOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                {warehouses.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
               </select>
             </label>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Ubicación
+            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Ubicación *
               <select className={field} value={location} onChange={(event) => setLocation(event.target.value)} disabled={!warehouse}>
                 <option value="">Selecciona</option>
-                {locationOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                {locationOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.path || item.name}</option>)}
               </select>
             </label>
           </section>
@@ -344,7 +817,7 @@ export function InvoiceCreatePage() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-[#102F4B]">Productos</h2>
-                <p className="text-xs text-[#526E85]">Precio y disponibilidad real. Impuestos y descuentos se liquidan en la Fase 04.2.</p>
+                <p className="text-xs text-[#526E85]">Precios y existencias reales. El IVA se calcula sobre la base después del descuento.</p>
               </div>
               <button type="button" className={secondary} onClick={() => setProductWizardOpen(true)}><Plus size={14} className="mr-1 inline" /> Crear producto</button>
             </div>
@@ -355,11 +828,11 @@ export function InvoiceCreatePage() {
                   className={`${field} pl-9`}
                   value={productSearch}
                   onChange={(event) => setProductSearch(event.target.value)}
-                  placeholder="Buscar producto, SKU o escanear código"
+                  placeholder="Buscar por nombre, SKU o código de barras"
                   aria-label="Buscar producto"
                 />
               </div>
-              {productSearch.trim().length >= 2 && (
+              {productQuery.length >= 2 && (
                 <div className="max-h-48 overflow-y-auto rounded-xl border border-[#D9ECFA] bg-white">
                   {products.isLoading ? <p className="p-3 text-xs text-[#6C8398]">Buscando…</p> : !products.data?.results.length ? <p className="p-3 text-xs text-[#6C8398]">Sin productos.</p> : products.data.results.map((product) => (
                     <button key={product.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-[#F1F8FF] p-3 text-left last:border-0 hover:bg-[#F8FCFF]" onClick={() => { setAddProduct(String(product.id)); setProductSearch(""); }}>
@@ -367,7 +840,7 @@ export function InvoiceCreatePage() {
                         <span className="block truncate text-sm font-bold text-[#102F4B]">{product.name}</span>
                         <span className="block text-xs text-[#526E85]">{product.sku || "Sin SKU"} · {Number(product.total_stock || 0).toLocaleString("es-CO")} disponibles</span>
                       </span>
-                      <span className="shrink-0 text-xs font-bold text-[#246FC1]">{formatMoney(Number(product.final_price ?? product.base_price ?? 0))}</span>
+                      <span className="shrink-0 text-xs font-bold text-[#246FC1]">{formatMoneyCOP(product.final_price ?? product.base_price)}</span>
                     </button>
                   ))}
                 </div>
@@ -376,7 +849,7 @@ export function InvoiceCreatePage() {
                 <div className="grid gap-3 rounded-xl bg-[#F8FCFF] p-3 sm:grid-cols-2 xl:grid-cols-4">
                   <div className="xl:col-span-2">
                     <p className="text-xs font-bold text-[#102F4B]">{detail.data.name}</p>
-                    <p className="text-[11px] text-[#526E85]">{detail.data.taxes?.length ? detail.data.taxes.map((tax) => `${tax.name} ${tax.rate}%`).join(" + ") : detail.data.tax_behavior === "exempt" ? "Exento" : detail.data.tax_behavior === "excluded" ? "Excluido" : "Sin impuesto"}</p>
+                    <p className="text-[11px] text-[#526E85]">{taxLabel((detail.data.taxes || []).map((tax) => ({ tax_id: tax.tax_id, name: tax.name, rate: tax.rate, fixed_amount: tax.fixed_amount })), detail.data.tax_behavior || "taxed")}</p>
                   </div>
                   <div>
                     <span className="mb-1 block text-xs font-semibold text-[#39566F]">Variante</span>
@@ -389,45 +862,161 @@ export function InvoiceCreatePage() {
                     <button type="button" className={primary} onClick={addLine} disabled={!addVariant || !addQuantity || !location}>
                       <Plus size={14} className="mr-1 inline" /> Agregar a la factura
                     </button>
-                    {addVariant && location && <span className="ml-3 text-xs text-[#526E85]">Disponible en origen: <b>{addAvailable.toLocaleString("es-CO", { maximumFractionDigits: 3 })}</b></span>}
+                    {addVariant && location && (
+                      <span className="ml-3 text-xs text-[#526E85]">Disponible: <b>{availableFor(Number(addVariant)) === null ? "…" : (availableFor(Number(addVariant)) ?? 0).toLocaleString("es-CO", { maximumFractionDigits: 3 })}</b></span>
+                    )}
                   </div>
                 </div>
               )}
             </div>
 
             {!lines.length ? (
-              <p className="mt-3 rounded-xl border border-dashed border-[#D9ECFA] p-5 text-center text-xs text-[#6C8398]">Aún no hay productos. Selecciona uno y agrega la cantidad.</p>
+              <p className="mt-3 rounded-xl border border-dashed border-[#D9ECFA] p-6 text-center text-xs text-[#6C8398]">Aún no hay productos. Busca uno y agrégalo a la factura.</p>
             ) : (
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[760px] text-left text-xs">
-                  <thead className="bg-[#F8FCFF] text-[#6C8398]"><tr><th className="p-2">Producto</th><th className="p-2">Cantidad</th><th className="p-2 text-right">Precio</th><th className="p-2 text-right">Desc. %</th><th className="p-2">Impuesto</th><th className="p-2 text-right">Subtotal</th><th className="p-2" /></tr></thead>
+                  <caption className="sr-only">Productos de la factura</caption>
+                  <thead className="bg-[#F8FCFF] text-[#6C8398]">
+                    <tr>
+                      <th className="p-2">Producto</th>
+                      <th className="p-2">Unidad</th>
+                      <th className="p-2 text-right">Stock</th>
+                      <th className="p-2">Cantidad</th>
+                      <th className="p-2">Precio</th>
+                      <th className="p-2">Descuento</th>
+                      <th className="p-2">Impuesto</th>
+                      <th className="p-2 text-right">Total</th>
+                      <th className="p-2" />
+                    </tr>
+                  </thead>
                   <tbody className="divide-y divide-[#F1F8FF]">
-                    {lines.map((line, index) => (
-                      <tr key={line.key}>
-                        <td className="p-2"><p className="font-bold text-[#102F4B]">{line.product_name}</p><p className="font-mono text-[10px] text-[#6C8398]">{line.variant_sku}</p></td>
-                        <td className="p-2"><input aria-label={`Cantidad ${index + 1}`} className={`${field} h-9 w-24`} type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setLines((current) => current.map((item) => item.key === line.key ? { ...item, quantity: event.target.value } : item))} /></td>
-                        <td className="p-2 text-right tabular-nums">{formatMoney(Number(line.price))}</td>
-                        <td className="p-2"><input aria-label={`Descuento ${index + 1}`} className={`${field} h-9 w-20`} type="number" min="0" max="100" value={line.discount_percent} onChange={(event) => setLines((current) => current.map((item) => item.key === line.key ? { ...item, discount_percent: event.target.value } : item))} /></td>
-                        <td className="p-2 text-[11px] text-[#526E85]">{line.tax_label}</td>
-                        <td className="p-2 text-right font-bold tabular-nums text-[#102F4B]">{formatMoney(Number(line.price) * Number(line.quantity || 0) * (1 - Number(line.discount_percent || 0) / 100))}</td>
-                        <td className="p-2 text-right"><button type="button" aria-label={`Quitar ${line.product_name}`} className="rounded-lg p-2 text-[#9B2C3F] hover:bg-[#FDEBED]" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}><Trash2 size={14} /></button></td>
-                      </tr>
-                    ))}
+                    {lines.map((line, index) => {
+                      const computed = money.result?.lines[index];
+                      const stockError = stockErrors.get(line.key);
+                      const available = availableFor(line.variant_id);
+                      return (
+                        <tr key={line.key} className={stockError ? "bg-[#FFF6F7]" : undefined}>
+                          <td className="p-2">
+                            <div className="flex items-center gap-2">
+                              <ProductThumb companyId={companyId} productId={line.product_id} imageId={line.image_id} name={line.product_name} urls={line.image_urls} size="sm" />
+                              <span className="min-w-0">
+                                <span className="block truncate font-bold text-[#102F4B]">{line.product_name}</span>
+                                <span className="block text-[10px] text-[#526E85]">{line.variant_label && line.variant_label !== line.variant_sku ? `${line.variant_label} · ` : ""}<span className="font-mono">{line.variant_sku || "Sin SKU"}</span></span>
+                                {line.price_includes_tax && <span className="block text-[10px] text-[#8A5A12]">Precio con IVA incluido</span>}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="p-2 text-[#526E85]">{line.unit_name || "—"}</td>
+                          <td className="p-2 text-right tabular-nums text-[#526E85]">
+                            {available === null ? "…" : available.toLocaleString("es-CO", { maximumFractionDigits: 3 })}
+                            {stockError && <span className="block text-[10px] font-bold text-[#9B2C3F]">{stockError}</span>}
+                          </td>
+                          <td className="p-2">
+                            <input
+                              aria-label={`Cantidad ${index + 1}`}
+                              className={`${field} h-9 w-20`}
+                              inputMode="decimal"
+                              value={line.quantity}
+                              onChange={(event) => setLines((current) => current.map((item) => (item.key === line.key ? { ...item, quantity: event.target.value } : item)))}
+                            />
+                          </td>
+                          <td className="p-2">
+                            {canEditPrice ? (
+                              <input
+                                aria-label={`Precio ${index + 1}`}
+                                className={`${field} h-9 w-28`}
+                                inputMode="decimal"
+                                value={line.unit_price}
+                                onChange={(event) => setLines((current) => current.map((item) => (item.key === line.key ? { ...item, unit_price: event.target.value } : item)))}
+                              />
+                            ) : (
+                              <span className="tabular-nums text-[#39566F]">{formatMoneyCOP(line.unit_price)}</span>
+                            )}
+                          </td>
+                          <td className="p-2">
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#D9ECFA] px-1.5 py-1 text-[10px] font-bold text-[#246FC1] hover:bg-[#F4F9FD]"
+                              onClick={() => setDiscountKey(line.key)}
+                            >
+                              <Pencil size={11} />
+                              {line.discount_type === "percent" && toNumber(line.discount_value) > 0
+                                ? `${toNumber(line.discount_value)}%`
+                                : line.discount_type === "amount" && toNumber(line.discount_value) > 0
+                                ? formatMoneyCOP(line.discount_value)
+                                : "Sin descuento"}
+                            </button>
+                            {computed && computed.discount_amount > 0 && <span className="mt-1 block text-[10px] text-[#178C68]">−{formatMoneyCOP(computed.discount_amount)}</span>}
+                          </td>
+                          <td className="p-2 text-[11px] text-[#526E85]">{taxLabel(line.taxes, line.tax_behavior)}</td>
+                          <td className="p-2 text-right font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(computed?.total ?? 0)}</td>
+                          <td className="p-2 text-right">
+                            <button type="button" aria-label={`Quitar ${line.product_name}`} className="rounded-lg p-2 text-[#9B2C3F] hover:bg-[#FDEBED]" onClick={() => removeLine(line.key)}><Trash2 size={14} /></button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
+            {money.error && <p role="alert" className="mt-3 rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] p-3 text-xs font-semibold text-[#9B2C3F]">{money.error}</p>}
           </section>
 
-          <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2">
-            <div>
-              <h2 className="text-sm font-extrabold text-[#102F4B]">Formas y medios de pago</h2>
-              <p className="mt-1 text-xs text-[#526E85]">Se habilitan en la Fase 04.3 junto con la numeración fiscal.</p>
+          <section className="grid gap-4 rounded-2xl border border-[#D9ECFA] bg-white p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#102F4B]">Descuento general</h2>
+                <p className="text-xs text-[#526E85]">Se distribuye proporcionalmente entre las líneas y reduce sus bases gravables.</p>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <select className={`${field} w-36`} value={globalType} onChange={(event) => { const value = event.target.value as "" | "percent" | "amount"; setGlobalType(value); if (!value) setGlobalValue("0"); }} aria-label="Tipo de descuento general">
+                  <option value="">Sin descuento</option>
+                  <option value="percent">Porcentaje</option>
+                  <option value="amount">Valor fijo</option>
+                </select>
+                <input
+                  className={`${field} w-32`}
+                  inputMode="decimal"
+                  value={globalValue}
+                  onChange={(event) => setGlobalValue(event.target.value)}
+                  disabled={!globalType}
+                  aria-label="Valor del descuento general"
+                />
+              </div>
             </div>
-            <div className="rounded-xl bg-[#F8FCFF] p-3 text-xs text-[#526E85]">
-              <p className="flex items-center gap-2 font-bold text-[#39566F]"><AlertCircle size={14} /> Sin configuración de pago todavía</p>
-              <p className="mt-1">No se registrará dinero recibido ni vencimientos en esta fase.</p>
+            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Observaciones
+              <textarea className="min-h-20 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B]" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} />
+            </label>
+          </section>
+
+          <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#102F4B]">Formas y medios de pago</h2>
+                <p className="text-xs text-[#526E85]">Contado o crédito. No se registra dinero recibido automáticamente.</p>
+              </div>
+              <button type="button" className={secondary} onClick={() => setPaymentKey("new")}><Plus size={14} className="mr-1 inline" /> Agregar medio</button>
             </div>
+            {!payments.length ? (
+              <p className="rounded-xl border border-dashed border-[#D9ECFA] p-4 text-center text-xs text-[#6C8398]">Sin medios de pago. Puedes guardar el borrador y completarlos después.</p>
+            ) : (
+              <div className="space-y-2">
+                {payments.map((payment) => (
+                  <div key={payment.key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FCFF] p-3 text-xs">
+                    <div>
+                      <p className="font-bold text-[#102F4B]">{payment.payment_method_id === 2 ? "Crédito" : "Contado"} · {payment.means_payment_name || `Medio ${payment.means_payment_id}`}</p>
+                      <p className="text-[#526E85]">{formatMoneyCOP(payment.value_paid)}{payment.due_date ? ` · vence ${payment.due_date}` : ""}{payment.reference ? ` · ${payment.reference}` : ""}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" className={secondary} onClick={() => setPaymentKey(payment.key)}>Editar</button>
+                      <button type="button" className={secondary} onClick={() => setPayments((current) => current.filter((item) => item.key !== payment.key))}>Quitar</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="mt-3 flex items-center gap-2 text-xs text-[#526E85]"><Wallet size={14} /> Pagado {formatMoneyCOP(paymentsTotal)} · Saldo {formatMoneyCOP(balanceDue)}</p>
           </section>
         </div>
 
@@ -437,37 +1026,105 @@ export function InvoiceCreatePage() {
             <dl className="mt-3 space-y-2 text-xs text-[#39566F]">
               <div><dt className="text-[10px] font-bold uppercase text-[#6C8398]">Razón social</dt><dd>{companyName}</dd></div>
               <div><dt className="text-[10px] font-bold uppercase text-[#6C8398]">NIT</dt><dd>{companyNit || "—"}</dd></div>
-              <div><dt className="text-[10px] font-bold uppercase text-[#6C8398]">Ambiente</dt><dd className="capitalize">{environment}</dd></div>
+              <div><dt className="text-[10px] font-bold uppercase text-[#6C8398]">Ambiente</dt><dd className="capitalize">{company?.environment || "sandbox"}</dd></div>
               <div><dt className="text-[10px] font-bold uppercase text-[#6C8398]">Documento</dt><dd>Factura electrónica de venta</dd></div>
             </dl>
           </section>
           <section className="sticky top-4 rounded-2xl border border-[#D9ECFA] bg-white p-4">
-            <div className="flex items-center gap-2"><ReceiptText size={16} className="text-[#246FC1]" /><h2 className="text-sm font-extrabold text-[#102F4B]">Resumen preliminar</h2></div>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between text-[#526E85]"><dt>Referencias</dt><dd className="font-bold text-[#102F4B]">{lines.length}</dd></div>
-              <div className="flex justify-between text-[#526E85]"><dt>Subtotal sin impuestos</dt><dd className="font-bold tabular-nums text-[#102F4B]">{formatMoney(subtotal)}</dd></div>
-              <div className="flex justify-between border-t border-[#EEF6FC] pt-2 text-xs text-[#8A5A12]"><dt>Impuestos y descuentos globales</dt><dd className="font-bold">Fase 04.2</dd></div>
-            </dl>
-            <p className="mt-3 rounded-xl bg-[#FFF4E0] p-2 text-[11px] text-[#8A5A12]">Los valores no son un total fiscal definitivo. El backend recalculará impuestos, descuentos y redondeos antes de emitir.</p>
+            <div className="flex items-center gap-2"><ReceiptText size={16} className="text-[#246FC1]" /><h2 className="text-sm font-extrabold text-[#102F4B]">Resumen</h2></div>
+            {money.result ? (
+              <>
+                <dl className="mt-3 space-y-2 text-xs">
+                  <div className="flex justify-between text-[#526E85]"><dt>Referencias</dt><dd className="font-bold text-[#102F4B]">{lines.length}</dd></div>
+                  <div className="flex justify-between text-[#526E85]"><dt>Cantidad total</dt><dd className="font-bold text-[#102F4B]">{lines.reduce((sum, line) => sum + toNumber(line.quantity), 0).toLocaleString("es-CO", { maximumFractionDigits: 3 })}</dd></div>
+                  <div className="flex justify-between text-[#526E85]"><dt>Subtotal bruto</dt><dd className="tabular-nums text-[#102F4B]">{formatMoneyCOP(money.result.subtotal_gross)}</dd></div>
+                  <div className="flex justify-between text-[#526E85]"><dt>Descuentos por línea</dt><dd className="tabular-nums text-[#178C68]">−{formatMoneyCOP(money.result.line_discount_total)}</dd></div>
+                  {money.result.global_discount_total > 0 && <div className="flex justify-between text-[#526E85]"><dt>Descuento general</dt><dd className="tabular-nums text-[#178C68]">−{formatMoneyCOP(money.result.global_discount_total)}</dd></div>}
+                  <div className="flex justify-between border-t border-[#EEF6FC] pt-2 text-[#526E85]"><dt>Subtotal neto</dt><dd className="font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(money.result.subtotal_net)}</dd></div>
+                  {money.result.tax_groups.map((group) => (
+                    <div key={`${group.tax_id}-${group.rate}-${group.kind}`} className="flex justify-between text-[#526E85]">
+                      <dt>{group.name.includes("%") ? group.name : `${group.name} ${group.kind === "percent" ? `${group.rate}%` : "fijo"}`} · base {formatMoneyCOP(group.taxable_base)}</dt>
+                      <dd className="tabular-nums text-[#102F4B]">{formatMoneyCOP(group.amount)}</dd>
+                    </div>
+                  ))}
+                  <div className="flex justify-between text-[#526E85]"><dt>Total impuestos</dt><dd className="font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(money.result.tax_total)}</dd></div>
+                </dl>
+                <div className="mt-3 flex items-end justify-between rounded-xl bg-[#102F4B] px-3 py-2 text-white">
+                  <span className="text-[10px] font-bold uppercase tracking-wide">Total a pagar</span>
+                  <span className="text-xl font-extrabold tabular-nums">{formatMoneyCOP(money.result.total)}</span>
+                </div>
+              </>
+            ) : (
+              <p className="mt-3 text-xs text-[#9B2C3F]">{money.error}</p>
+            )}
+            <p className="mt-3 rounded-xl bg-[#FFF4E0] p-2 text-[11px] text-[#8A5A12]">El backend recalcula todos los valores antes de guardar. Este documento no tiene validez fiscal.</p>
           </section>
         </aside>
       </div>
 
       {message && <p role="alert" className="rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] p-3 text-sm text-[#9B2C3F]">{message}</p>}
 
-      <div className="sticky bottom-0 z-30 border-t border-[#D9ECFA] bg-white/95 py-3 backdrop-blur">
+      <div className="sticky bottom-0 z-30 border-t border-[#D9ECFA] bg-white/95 py-3 backdrop-blur xl:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button type="button" className={secondary} onClick={requestClose}>Cancelar</button>
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className={secondary} disabled title="Disponible en la Fase 04.2">Guardar borrador</button>
-            <button type="button" className={secondary} disabled title="Disponible en la Fase 04.3">Vista previa</button>
-            <button type="button" className={primary} disabled title="La emisión se habilita en una fase posterior">Facturar</button>
+            <button type="button" className={secondary} onClick={() => setPreviewOpen(true)} disabled={!lines.length && !customer}>Vista previa</button>
+            <button type="button" className={`${secondary} hidden sm:inline-block`} disabled title="La preparación fiscal llega en la Fase 04.3">Preparar DIAN</button>
+            <button type="button" className={`${secondary} hidden sm:inline-block`} disabled title="La emisión se habilita en una fase posterior">Facturar</button>
+            <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
+              {save.isPending ? "Guardando…" : draftId ? "Guardar cambios" : "Guardar borrador"}
+            </button>
           </div>
         </div>
       </div>
 
+      {activeLine && (
+        <LineDiscountModal
+          open
+          line={activeLine}
+          onClose={() => setDiscountKey(null)}
+          onApply={(type, value, reason) => applyDiscount(activeLine.key, type, value, reason)}
+        />
+      )}
+
+      {paymentKey && (
+        <PaymentModal
+          open
+          payment={activePayment}
+          means={paymentMeans}
+          defaultValue={String(balanceDue || draftTotal || 0)}
+          onClose={() => setPaymentKey(null)}
+          onApply={applyPayment}
+        />
+      )}
+
+      {previewOpen && (
+        <InvoicePreviewModal
+          open
+          onClose={() => setPreviewOpen(false)}
+          companyName={companyName}
+          companyNit={companyNit}
+          customer={customer}
+          lines={lines}
+          money={money.result}
+          payments={payments}
+          notes={notes}
+          balanceDue={balanceDue}
+        />
+      )}
+
+      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Eliminar borrador" size="sm">
+        <p className="text-sm text-[#39566F]">El borrador se eliminará definitivamente. Las facturas emitidas nunca se eliminan.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className={secondary} onClick={() => setDeleteOpen(false)}>Cancelar</button>
+          <button type="button" className={primary} disabled={deleteDraft.isPending} onClick={() => { setDeleteOpen(false); deleteDraft.mutate(); }}>
+            {deleteDraft.isPending ? "Eliminando…" : "Eliminar"}
+          </button>
+        </div>
+      </Modal>
+
       <Modal open={discardOpen} onClose={() => setDiscardOpen(false)} title="Descartar factura" size="sm">
-        <p className="text-sm text-[#39566F]">Hay datos sin guardar en esta factura. ¿Deseas descartarlos?</p>
+        <p className="text-sm text-[#39566F]">Hay datos sin guardar. ¿Deseas descartarlos?</p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" className={secondary} onClick={() => setDiscardOpen(false)}>Seguir editando</button>
           <button type="button" className={primary} onClick={() => { setDiscardOpen(false); leave(); }}>Descartar</button>
@@ -480,7 +1137,7 @@ export function InvoiceCreatePage() {
           companyId={companyId}
           contact={editingContact}
           onClose={() => { setClientModalOpen(false); setEditingContact(null); }}
-          onSelect={(selected) => { setClient(selected); setConsumerFinal(false); }}
+          onSelect={(selected) => { setCustomer(contactToCustomer(selected)); }}
         />
       )}
       {productWizardOpen && (
@@ -493,5 +1150,205 @@ export function InvoiceCreatePage() {
         />
       )}
     </div>
+  );
+}
+
+function LineDiscountModal({
+  open,
+  line,
+  onClose,
+  onApply,
+}: {
+  open: boolean;
+  line: InvoiceLineDraft;
+  onClose: () => void;
+  onApply: (type: "" | "percent" | "amount", value: string, reason: string) => void;
+}) {
+  const [type, setType] = useState<"" | "percent" | "amount">(line.discount_type);
+  const [value, setValue] = useState(line.discount_value || "0");
+  const [reason, setReason] = useState(line.discount_reason);
+  const [error, setError] = useState("");
+  const gross = toNumber(line.quantity) * toNumber(line.unit_price);
+  const submit = () => {
+    if (type === "percent" && (toNumber(value) < 0 || toNumber(value) > 100)) {
+      setError("El porcentaje debe estar entre 0 y 100.");
+      return;
+    }
+    if (type === "amount" && (toNumber(value) < 0 || toNumber(value) > gross)) {
+      setError("El descuento no puede superar el valor de la línea.");
+      return;
+    }
+    onApply(type, type ? value || "0" : "0", reason.trim());
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Descuento de la línea" size="sm"
+      footer={<><button type="button" className={secondary} onClick={onClose}>Cancelar</button><button type="button" className={primary} onClick={submit}>Aplicar</button></>}>
+      <div className="space-y-3">
+        <p className="rounded-xl bg-[#F8FCFF] p-3 text-xs text-[#526E85]">{line.product_name} · base {formatMoneyCOP(gross)}</p>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Modalidad
+          <select className={field} value={type} onChange={(event) => setType(event.target.value as "" | "percent" | "amount")}>
+            <option value="">Sin descuento</option>
+            <option value="percent">Porcentaje</option>
+            <option value="amount">Valor fijo</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">{type === "percent" ? "Porcentaje" : "Valor"}
+          <input className={field} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} disabled={!type} />
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Motivo
+          <input className={field} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={120} placeholder="Promoción, volumen, pronto pago…" />
+        </label>
+        {error && <p role="alert" className="text-xs font-semibold text-[#9B2C3F]">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function PaymentModal({
+  open,
+  payment,
+  means,
+  defaultValue,
+  onClose,
+  onApply,
+}: {
+  open: boolean;
+  payment: PaymentDraft | null;
+  means: Array<{ id: number; name: string }>;
+  defaultValue: string;
+  onClose: () => void;
+  onApply: (payment: PaymentDraft) => void;
+}) {
+  const [method, setMethod] = useState<1 | 2>(payment?.payment_method_id || 1);
+  const [meansId, setMeansId] = useState(payment?.means_payment_id || means[0]?.id || 10);
+  const [value, setValue] = useState(payment?.value_paid || defaultValue);
+  const [reference, setReference] = useState(payment?.reference || "");
+  const [dueDate, setDueDate] = useState(payment?.due_date || "");
+  const [duration, setDuration] = useState(payment?.duration_days || "");
+  const [error, setError] = useState("");
+  const submit = () => {
+    if (toNumber(value) <= 0) { setError("El valor debe ser mayor que cero."); return; }
+    if (method === 2 && !dueDate) { setError("Indica la fecha de vencimiento."); return; }
+    const selected = means.find((item) => item.id === meansId);
+    onApply({
+      key: payment?.key || newKey(),
+      payment_method_id: method,
+      means_payment_id: meansId,
+      means_payment_name: selected?.name || "",
+      value_paid: value,
+      reference,
+      due_date: method === 2 ? dueDate : "",
+      duration_days: duration,
+    });
+  };
+  return (
+    <Modal open={open} onClose={onClose} title={payment ? "Editar medio de pago" : "Agregar medio de pago"} size="md"
+      footer={<><button type="button" className={secondary} onClick={onClose}>Cancelar</button><button type="button" className={primary} onClick={submit}>Aplicar</button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Condición
+          <select className={field} value={method} onChange={(event) => setMethod(Number(event.target.value) as 1 | 2)}>
+            <option value={1}>Contado</option>
+            <option value={2}>Crédito</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Medio
+          <select className={field} value={meansId} onChange={(event) => setMeansId(Number(event.target.value))}>
+            {means.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Valor
+          <input className={field} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} />
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Referencia
+          <input className={field} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={120} />
+        </label>
+        {method === 2 && (
+          <>
+            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Vencimiento *
+              <input type="date" className={field} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Plazo (días)
+              <input className={field} inputMode="numeric" value={duration} onChange={(event) => setDuration(event.target.value)} />
+            </label>
+          </>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-3 text-xs font-semibold text-[#9B2C3F]">{error}</p>}
+    </Modal>
+  );
+}
+
+function InvoicePreviewModal({
+  open,
+  onClose,
+  companyName,
+  companyNit,
+  customer,
+  lines,
+  money,
+  payments,
+  notes,
+  balanceDue,
+}: {
+  open: boolean;
+  onClose: () => void;
+  companyName: string;
+  companyNit: string;
+  customer: CustomerDraft | null;
+  lines: InvoiceLineDraft[];
+  money: ReturnType<typeof computeMoney> | null;
+  payments: PaymentDraft[];
+  notes: string;
+  balanceDue: number;
+}) {
+  return (
+    <Modal open={open} onClose={onClose} title="Vista previa del borrador" size="xl"
+      footer={<button type="button" className={primary} onClick={onClose}>Cerrar</button>}>
+      <div className="space-y-4 text-sm text-[#39566F]">
+        <p className="rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] p-3 text-center text-xs font-extrabold uppercase tracking-wide text-[#9B2C3F]">Borrador sin validez fiscal</p>
+        <div className="grid gap-3 rounded-2xl bg-[#F8FCFF] p-4 sm:grid-cols-2">
+          <div><p className="text-[10px] font-bold uppercase text-[#6C8398]">Emisor</p><p className="font-bold text-[#102F4B]">{companyName}</p><p>NIT {companyNit || "—"}</p></div>
+          <div><p className="text-[10px] font-bold uppercase text-[#6C8398]">Adquiriente</p><p className="font-bold text-[#102F4B]">{customer?.company_name || "Sin cliente"}</p><p>{customer?.dni || "—"} · {customer?.email || "Sin correo"}</p></div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-xs">
+            <thead className="bg-[#F8FCFF] text-[#6C8398]"><tr><th className="p-2">Producto</th><th className="p-2">Cant.</th><th className="p-2 text-right">Precio</th><th className="p-2 text-right">Desc.</th><th className="p-2 text-right">Impuesto</th><th className="p-2 text-right">Total</th></tr></thead>
+            <tbody className="divide-y divide-[#F1F8FF]">
+              {lines.map((line, index) => {
+                const computed = money?.lines[index];
+                return (
+                  <tr key={line.key}>
+                    <td className="p-2"><p className="font-bold text-[#102F4B]">{line.product_name}</p><p className="font-mono text-[10px] text-[#6C8398]">{line.variant_sku}</p></td>
+                    <td className="p-2">{toNumber(line.quantity)}</td>
+                    <td className="p-2 text-right tabular-nums">{formatMoneyCOP(line.unit_price)}</td>
+                    <td className="p-2 text-right tabular-nums">{formatMoneyCOP(computed?.discount_amount ?? 0)}</td>
+                    <td className="p-2 text-right tabular-nums">{formatMoneyCOP(computed?.tax_amount ?? 0)}</td>
+                    <td className="p-2 text-right font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(computed?.total ?? 0)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {money && (
+          <div className="ml-auto w-full max-w-xs space-y-1 text-xs">
+            <div className="flex justify-between"><span>Subtotal bruto</span><span>{formatMoneyCOP(money.subtotal_gross)}</span></div>
+            <div className="flex justify-between"><span>Descuentos</span><span>−{formatMoneyCOP(money.line_discount_total + money.global_discount_total)}</span></div>
+            <div className="flex justify-between"><span>Subtotal neto</span><span>{formatMoneyCOP(money.subtotal_net)}</span></div>
+            <div className="flex justify-between"><span>Impuestos</span><span>{formatMoneyCOP(money.tax_total)}</span></div>
+            <div className="flex justify-between border-t border-[#D9ECFA] pt-1 text-base font-extrabold text-[#102F4B]"><span>Total</span><span>{formatMoneyCOP(money.total)}</span></div>
+            <div className="flex justify-between text-[#526E85]"><span>Saldo pendiente</span><span>{formatMoneyCOP(balanceDue)}</span></div>
+          </div>
+        )}
+        <div className="rounded-xl bg-[#F8FCFF] p-3 text-xs">
+          <p className="font-bold text-[#39566F]">Medios de pago</p>
+          {payments.length ? payments.map((payment) => (
+            <p key={payment.key}>{payment.payment_method_id === 2 ? "Crédito" : "Contado"} · {payment.means_payment_name} · {formatMoneyCOP(payment.value_paid)}{payment.due_date ? ` · vence ${payment.due_date}` : ""}</p>
+          )) : <p className="text-[#6C8398]">Sin medios de pago registrados.</p>}
+        </div>
+        {notes && <div><p className="text-[10px] font-bold uppercase text-[#6C8398]">Observaciones</p><p>{notes}</p></div>}
+        <p className="flex items-center gap-2 text-xs text-[#8A5A12]"><AlertCircle size={14} /> Este documento es un borrador local. No tiene CUFE, numeración DIAN ni validez fiscal.</p>
+      </div>
+    </Modal>
   );
 }

@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Plus,
   RefreshCw,
   Settings,
   UserCircle,
@@ -79,7 +80,11 @@ const portalSections = [
   },
   {
     title: "Documentos electrónicos",
-    items: [{ to: "/app/facturacion", icon: FileText, label: "Facturación" }],
+    items: [
+      { to: "/app/facturacion/nueva", icon: Plus, label: "Crear factura" },
+      { to: "/app/facturacion", icon: FileText, label: "Facturas de venta", exact: true },
+      { to: "/app/facturacion/borradores", icon: FileText, label: "Borradores" },
+    ],
   },
   {
     title: "Gestión comercial",
@@ -110,13 +115,29 @@ function PortalNavList({
   collapsed,
   pathname,
   onNavigate,
+  canCreate,
 }: {
   collapsed?: boolean;
   pathname: string;
   onNavigate: (to: string) => void;
+  canCreate?: boolean;
 }) {
   return (
     <nav className="flex-1 overflow-y-auto p-3 space-y-4">
+      {canCreate && (
+        <button
+          type="button"
+          onClick={() => onNavigate("/app/facturacion/nueva")}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-xl bg-[#246FC1] text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#1F5FA8]",
+            collapsed ? "justify-center px-0 py-3" : "px-3 py-2.5"
+          )}
+          title={collapsed ? "Crear factura" : undefined}
+        >
+          <Plus size={18} className="shrink-0" />
+          {!collapsed && <span>Crear factura</span>}
+        </button>
+      )}
       {portalSections.map((section, idx) => (
         <div key={section.title} className="space-y-1">
           {collapsed ? (
@@ -129,8 +150,9 @@ function PortalNavList({
               <span className="h-px flex-1 bg-[#EEF6FC]" />
             </div>
           )}
-          {section.items.map((item) => {
-            const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
+          {section.items.filter((item) => canCreate !== false || item.to !== "/app/facturacion/nueva").map((item) => {
+            const exact = "exact" in item && item.exact;
+            const isActive = exact ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
             return (
               <button
                 key={item.to}
@@ -178,6 +200,7 @@ export function PortalLayout() {
 
   const activeCompany = contextQuery.data?.active_company ?? null;
   const companies = contextQuery.data?.companies ?? [];
+  const canCreateInvoices = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(activeCompany?.role_label || "");
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -219,6 +242,7 @@ export function PortalLayout() {
           collapsed={collapsed}
           pathname={location.pathname}
           onNavigate={(to) => navigate(to)}
+          canCreate={canCreateInvoices}
         />
 
         <div className="p-3 border-t border-[#D9ECFA]">
@@ -269,6 +293,7 @@ export function PortalLayout() {
                   navigate(to);
                   setMobileOpen(false);
                 }}
+                canCreate={canCreateInvoices}
               />
               <div className="p-3 border-t border-[#D9ECFA]">
                 <button
