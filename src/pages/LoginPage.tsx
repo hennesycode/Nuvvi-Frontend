@@ -27,7 +27,7 @@ import { toast } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { env } from "@/config/env";
-import { useLogin, useRegister } from "@/hooks/use-auth";
+import { useLogin, useRegister, isInternalAdmin } from "@/hooks/use-auth";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Correo, usuario o identificación requerido"),
@@ -66,7 +66,7 @@ export function LoginPage() {
     try {
       const result = await loginMutation.mutateAsync({ email: data.email, password: data.password });
       toast.success("Bienvenido a Nuvvi");
-      const target = result.user?.is_superuser || result.user?.is_staff || result.user?.admin_role
+      const target = isInternalAdmin(result.user)
         ? "/admin/dashboard"
         : "/app/dashboard";
       navigate(target, { replace: true });
