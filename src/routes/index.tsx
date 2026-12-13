@@ -23,6 +23,7 @@ import { PortalSubscriptionPage } from "@/pages/portal/PortalSubscriptionPage";
 import { PortalActivityPage } from "@/pages/portal/PortalActivityPage";
 import { PortalClientsPage } from "@/pages/portal/PortalClientsPage";
 import { InventorySettingsPage } from "@/pages/portal/InventorySettingsPage";
+import { ProductsPage } from "@/pages/portal/products/ProductsPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -98,16 +99,8 @@ export function AppRoutes() {
         />
         <Route path="clientes" element={<PortalClientsPage />} />
         <Route path="inventario/configuracion" element={<InventorySettingsPage />} />
-        <Route
-          path="productos"
-          element={
-            <PortalModulePage
-              moduleKey="productos"
-              title="Productos y servicios"
-              subtitle="Catálogo comercial de ítems e impuestos para facturación."
-            />
-          }
-        />
+        <Route path="inventario/productos" element={<ProductsPage />} />
+        <Route path="productos" element={<Navigate to="/app/inventario/productos" replace />} />
         <Route path="suscripcion" element={<PortalSubscriptionPage />} />
         <Route path="actividad" element={<PortalActivityPage />} />
         <Route path="perfil" element={<AdminProfilePage />} />

@@ -12,7 +12,6 @@ import {
   LogOut,
   Menu,
   Package,
-  Warehouse,
   RefreshCw,
   Settings,
   UserCircle,
@@ -83,10 +82,13 @@ const portalSections = [
   },
   {
     title: "Gestión comercial",
+    items: [{ to: "/app/clientes", icon: Users, label: "Clientes" }],
+  },
+  {
+    title: "Inventario",
     items: [
-      { to: "/app/clientes", icon: Users, label: "Clientes" },
-      { to: "/app/productos", icon: Package, label: "Productos y servicios" },
-      { to: "/app/inventario/configuracion", icon: Warehouse, label: "Inventario" },
+      { to: "/app/inventario/productos", icon: Package, label: "Productos" },
+      { to: "/app/inventario/configuracion", icon: Settings, label: "Configuración" },
     ],
   },
   {

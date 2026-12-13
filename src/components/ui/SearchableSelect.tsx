@@ -170,6 +170,13 @@ export function SearchableSelect({
     }
   }, [open, options, value]);
 
+  // El popover se monta cuando ya hay posición; enfocar entonces el buscador permite elegir con teclado.
+  useEffect(() => {
+    if (!open || !position) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [open, position]);
+
   useEffect(() => {
     setActiveIndex(0);
   }, [query]);

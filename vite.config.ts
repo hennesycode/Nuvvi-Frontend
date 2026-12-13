@@ -22,5 +22,10 @@ export default defineConfig({
   server: {
     port: 8002,
     host: true,
+    watch: {
+      // Los editores atómicos crean directorios temporales ocultos que el
+      // watcher de Vite intenta observar y pueden bloquear el servidor (EBUSY).
+      ignored: (path: string) => path.includes(".tmpdir"),
+    },
   },
 });
