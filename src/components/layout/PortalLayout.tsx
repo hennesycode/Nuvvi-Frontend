@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Warehouse,
   RefreshCw,
   Settings,
   UserCircle,
@@ -85,6 +86,7 @@ const portalSections = [
     items: [
       { to: "/app/clientes", icon: Users, label: "Clientes" },
       { to: "/app/productos", icon: Package, label: "Productos y servicios" },
+      { to: "/app/inventario/configuracion", icon: Warehouse, label: "Inventario" },
     ],
   },
   {

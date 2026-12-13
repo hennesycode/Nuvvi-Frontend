@@ -22,6 +22,7 @@ import { PortalDashboardPage } from "@/pages/portal/PortalDashboardPage";
 import { PortalSubscriptionPage } from "@/pages/portal/PortalSubscriptionPage";
 import { PortalActivityPage } from "@/pages/portal/PortalActivityPage";
 import { PortalClientsPage } from "@/pages/portal/PortalClientsPage";
+import { InventorySettingsPage } from "@/pages/portal/InventorySettingsPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -96,6 +97,7 @@ export function AppRoutes() {
           }
         />
         <Route path="clientes" element={<PortalClientsPage />} />
+        <Route path="inventario/configuracion" element={<InventorySettingsPage />} />
         <Route
           path="productos"
           element={
