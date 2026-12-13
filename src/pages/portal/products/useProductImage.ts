@@ -7,15 +7,41 @@ interface AuthenticatedImageState {
   error: boolean;
 }
 
+export type ProductImageVariant = "thumbnail" | "medium" | "full";
+
+// Deduplica solicitudes concurrentes de la misma variante (listado + detalle).
+const inFlight = new Map<string, Promise<Blob>>();
+
+function loadImage(
+  companyId: string,
+  productId: number | string,
+  imageId: number | string,
+  variant: ProductImageVariant
+): Promise<Blob> {
+  const key = `${companyId}:${productId}:${imageId}:${variant}`;
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+  const request = apiClient
+    .get<Blob>(`/inventory/products/${productId}/images/${imageId}/file/`, {
+      params: { variant, company_id: companyId },
+      responseType: "blob",
+    })
+    .then((response) => response.data)
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
+  return request;
+}
+
 /**
  * Descarga una imagen protegida con el JWT y la expone como blob URL.
- * Nunca se usa `<img src>` directo a la ruta de media.
+ * Nunca se usa `<img src>` directo a la ruta de media. Cada componente pide la
+ * variante que necesita (thumbnail/medium/full) para no descargar el original.
  */
 export function useAuthenticatedImage(
   companyId: string | null | undefined,
   productId: number | string | null | undefined,
   imageId: number | string | null | undefined,
-  thumb = true
+  variant: ProductImageVariant = "thumbnail"
 ): AuthenticatedImageState {
   const [state, setState] = useState<AuthenticatedImageState>({ url: null, loading: true, error: false });
 
@@ -24,31 +50,24 @@ export function useAuthenticatedImage(
       setState({ url: null, loading: false, error: false });
       return;
     }
-    const controller = new AbortController();
     let objectUrl: string | null = null;
     let active = true;
     setState({ url: null, loading: true, error: false });
-    apiClient
-      .get<Blob>(`/inventory/products/${productId}/images/${imageId}/file/`, {
-        params: { ...(thumb ? { thumb: 1 } : {}), company_id: companyId },
-        responseType: "blob",
-        signal: controller.signal,
-      })
+    loadImage(companyId, productId, imageId, variant)
       .then((response) => {
         if (!active) return;
-        objectUrl = URL.createObjectURL(response.data);
+        objectUrl = URL.createObjectURL(response);
         setState({ url: objectUrl, loading: false, error: false });
       })
-      .catch((error: any) => {
-        if (!active || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
+      .catch(() => {
+        if (!active) return;
         setState({ url: null, loading: false, error: true });
       });
     return () => {
       active = false;
-      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [companyId, productId, imageId, thumb]);
+  }, [companyId, productId, imageId, variant]);
 
   return state;
 }

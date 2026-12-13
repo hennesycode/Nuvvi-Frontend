@@ -6,7 +6,7 @@ import type { ImageDraft } from "./productTypes";
 import { MAX_IMAGES } from "./productValidation";
 
 function ExistingImagePreview({ companyId, productId, imageId, alt }: { companyId: string; productId: number; imageId: number; alt: string }) {
-  const { url, loading, error } = useAuthenticatedImage(companyId, productId, imageId, true);
+  const { url, loading, error } = useAuthenticatedImage(companyId, productId, imageId, "medium");
   if (loading) return <div className="h-full w-full animate-pulse bg-[#EAF3FB]" aria-label="Cargando imagen" />;
   if (error || !url) {
     return (
@@ -15,7 +15,7 @@ function ExistingImagePreview({ companyId, productId, imageId, alt }: { companyI
       </div>
     );
   }
-  return <img src={url} alt={alt || "Imagen del producto"} className="h-full w-full object-cover" loading="lazy" />;
+  return <img src={url} alt={alt || "Imagen del producto"} className="h-full w-full object-cover" loading="lazy" decoding="async" />;
 }
 
 export function ProductImagesField({

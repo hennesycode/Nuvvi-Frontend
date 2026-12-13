@@ -92,6 +92,7 @@ export function ProductThumb({
   imageId,
   name,
   size = "md",
+  variant,
   className,
 }: {
   companyId: string;
@@ -99,9 +100,11 @@ export function ProductThumb({
   imageId?: number | null;
   name: string;
   size?: "sm" | "md" | "lg";
+  variant?: "thumbnail" | "medium" | "full";
   className?: string;
 }) {
-  const { url, loading, error } = useAuthenticatedImage(companyId, productId, imageId, size !== "lg");
+  const resolvedVariant = variant || (size === "lg" ? "full" : "thumbnail");
+  const { url, loading, error } = useAuthenticatedImage(companyId, productId, imageId, resolvedVariant);
   const dimensions = size === "sm" ? "h-10 w-10" : size === "lg" ? "h-full w-full" : "h-12 w-12";
   const iconSize = size === "sm" ? 16 : size === "lg" ? 34 : 18;
   return (
@@ -114,7 +117,13 @@ export function ProductThumb({
       aria-hidden={url ? undefined : true}
     >
       {url ? (
-        <img src={url} alt={`Imagen de ${name}`} className="h-full w-full object-cover" loading="lazy" />
+        <img
+          src={url}
+          alt={`Imagen de ${name}`}
+          className="h-full w-full object-cover"
+          loading="lazy"
+          decoding="async"
+        />
       ) : loading ? (
         <span className="h-full w-full animate-pulse bg-[#EAF3FB]" role="status" aria-label="Cargando imagen" />
       ) : (
