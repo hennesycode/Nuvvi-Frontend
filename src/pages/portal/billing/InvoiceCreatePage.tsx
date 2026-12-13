@@ -12,6 +12,7 @@ import {
   ReceiptText,
   Save,
   Search,
+  ShieldCheck,
   Trash2,
   UserRound,
   UserRoundPlus,
@@ -39,6 +40,7 @@ import type {
   SignedImageUrls,
 } from "../products/productTypes";
 import { ClientModal } from "./ClientModal";
+import { FiscalPreparationModal } from "./FiscalPreparationModal";
 import type { CatalogRecord, ContactRow, InvoiceRow } from "./billingTypes";
 import { MoneyError, computeMoney, formatMoneyCOP, toNumber } from "./money";
 import type { MoneyLineInput, MoneyTax } from "./money";
@@ -233,6 +235,7 @@ export function InvoiceCreatePage() {
   const [discountKey, setDiscountKey] = useState<string | null>(null);
   const [paymentKey, setPaymentKey] = useState<string | "new" | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [fiscalOpen, setFiscalOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -402,6 +405,14 @@ export function InvoiceCreatePage() {
     queryFn: async () => (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${draftId}/`, { params: { company_id: companyId } })).data,
   });
 
+  const preparationQuery = useQuery({
+    queryKey: ["invoice-preparation", companyId, draftId],
+    enabled: Boolean(companyId && draftId),
+    retry: false,
+    queryFn: async () =>
+      (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${draftId}/preparation/`, { params: { company_id: companyId } })).data,
+  });
+
   useEffect(() => {
     if (!draftId || !draftQuery.data || loadedDraft.current === draftId) return;
     const invoice = draftQuery.data as any;
@@ -425,6 +436,7 @@ export function InvoiceCreatePage() {
       postal_code: snapshot.postal_code,
       mobile: snapshot.mobile,
       verification_digit: snapshot.verification_digit,
+      consumer_final: Boolean(snapshot.consumer_final),
     };
     const loadedLines: InvoiceLineDraft[] = (invoice.lines || []).map((line: any) => ({
       key: newKey(),
@@ -499,6 +511,7 @@ export function InvoiceCreatePage() {
       if (!lines.length) throw new Error("Agrega al menos un producto.");
       if (money.error) throw new Error(money.error);
       if (stockErrors.size) throw new Error("Corrige las cantidades que superan el stock disponible.");
+      if (paymentsTotal > draftTotal + 0.001) throw new Error("Los pagos superan el total. Ajusta los medios de pago.");
       const credit = payments.find((payment) => payment.payment_method_id === 2);
       if (credit && !credit.due_date) throw new Error("Indica la fecha de vencimiento del pago a crédito.");
       const payload: DraftPayload = {
@@ -520,6 +533,7 @@ export function InvoiceCreatePage() {
           postal_code: customer.postal_code,
           mobile: customer.mobile,
           verification_digit: customer.verification_digit,
+          consumer_final: customer.consumer_final || false,
         },
         warehouse_id: warehouse ? Number(warehouse) : null,
         location_id: location ? Number(location) : null,
@@ -560,6 +574,7 @@ export function InvoiceCreatePage() {
       setSavedSnapshot(dirtySnapshot);
       await queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
       await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["invoice-preparation", companyId, draftId] });
       if (!draftId) navigate(`/app/facturacion/nueva?draft=${saved.id}`, { replace: true });
     },
     onError: (error: any) => {
@@ -678,6 +693,20 @@ export function InvoiceCreatePage() {
   };
 
   const leave = () => navigate("/app/facturacion");
+  const openFiscal = () => {
+    if (!draftId) {
+      setMessage("Guarda el borrador antes de preparar la factura.");
+      inventoryToast.info("Guarda el borrador", "La preparación fiscal usa la versión guardada.");
+      return;
+    }
+    if (dirty) {
+      setMessage("Guarda los cambios antes de preparar la factura.");
+      inventoryToast.info("Guarda los cambios", "La preparación fiscal usa la versión guardada.");
+      return;
+    }
+    setMessage("");
+    setFiscalOpen(true);
+  };
   const requestClose = () => {
     if (dirty) setDiscardOpen(true);
     else leave();
@@ -718,6 +747,7 @@ export function InvoiceCreatePage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={secondary} onClick={openFiscal}><ShieldCheck size={14} className="mr-1 inline" /> Preparar factura</button>
           <button type="button" className={secondary} disabled={!lines.length && !customer} onClick={() => setPreviewOpen(true)}><Eye size={14} className="mr-1 inline" /> Vista previa</button>
           <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
             {save.isPending ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <Save size={14} className="mr-1 inline" />}
@@ -734,6 +764,23 @@ export function InvoiceCreatePage() {
           <button type="button" className="ml-auto font-bold text-[#9B2C3F] hover:underline" onClick={() => setDeleteOpen(true)}>Eliminar borrador</button>
         </div>
       )}
+
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#D9ECFA] bg-white px-4 py-2 text-xs text-[#526E85]">
+        <span className="font-bold text-[#102F4B]">Preparación fiscal</span>
+        <span>·</span>
+        <span>Ambiente {company?.environment || "sandbox"}</span>
+        <span>·</span>
+        <span>
+          {preparationQuery.data?.prepared && !dirty
+            ? `Preparada v${preparationQuery.data.invoice_version} · ${preparationQuery.data.resolution_number}`
+            : preparationQuery.data?.prepared && dirty
+            ? "Cambios sin guardar invalidan la preparación"
+            : "Sin preparar"}
+        </span>
+        <button type="button" className="ml-auto font-bold text-[#246FC1] hover:underline" onClick={openFiscal}>
+          {preparationQuery.data?.prepared && !dirty ? "Revisar preparación" : "Preparar factura"}
+        </button>
+      </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
@@ -1017,6 +1064,9 @@ export function InvoiceCreatePage() {
               </div>
             )}
             <p className="mt-3 flex items-center gap-2 text-xs text-[#526E85]"><Wallet size={14} /> Pagado {formatMoneyCOP(paymentsTotal)} · Saldo {formatMoneyCOP(balanceDue)}</p>
+            {paymentsTotal > draftTotal + 0.001 && (
+              <p role="alert" className="mt-2 text-xs font-bold text-[#9B2C3F]">Los pagos superan el total. Ajusta los medios de pago antes de guardar.</p>
+            )}
           </section>
         </div>
 
@@ -1069,7 +1119,7 @@ export function InvoiceCreatePage() {
           <button type="button" className={secondary} onClick={requestClose}>Cancelar</button>
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className={secondary} onClick={() => setPreviewOpen(true)} disabled={!lines.length && !customer}>Vista previa</button>
-            <button type="button" className={`${secondary} hidden sm:inline-block`} disabled title="La preparación fiscal llega en la Fase 04.3">Preparar DIAN</button>
+            <button type="button" className={`${secondary} hidden sm:inline-block`} onClick={openFiscal} title="Validar y preparar la factura">Preparar</button>
             <button type="button" className={`${secondary} hidden sm:inline-block`} disabled title="La emisión se habilita en una fase posterior">Facturar</button>
             <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
               {save.isPending ? "Guardando…" : draftId ? "Guardar cambios" : "Guardar borrador"}
@@ -1095,6 +1145,17 @@ export function InvoiceCreatePage() {
           defaultValue={String(balanceDue || draftTotal || 0)}
           onClose={() => setPaymentKey(null)}
           onApply={applyPayment}
+        />
+      )}
+
+      {fiscalOpen && (
+        <FiscalPreparationModal
+          open
+          onClose={() => setFiscalOpen(false)}
+          companyId={companyId}
+          invoiceId={draftId}
+          dirty={dirty}
+          onPrepared={() => queryClient.invalidateQueries({ queryKey: ["invoice-preparation", companyId, draftId] })}
         />
       )}
 
