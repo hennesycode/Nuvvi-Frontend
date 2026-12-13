@@ -21,6 +21,7 @@ import { AdminSubscriptionsPage } from "@/pages/admin/AdminSubscriptionsPage";
 import { PortalDashboardPage } from "@/pages/portal/PortalDashboardPage";
 import { PortalSubscriptionPage } from "@/pages/portal/PortalSubscriptionPage";
 import { PortalActivityPage } from "@/pages/portal/PortalActivityPage";
+import { PortalClientsPage } from "@/pages/portal/PortalClientsPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -94,16 +95,7 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="clientes"
-          element={
-            <PortalModulePage
-              moduleKey="clientes"
-              title="Clientes"
-              subtitle="Directorio de clientes y terceros de tu empresa."
-            />
-          }
-        />
+        <Route path="clientes" element={<PortalClientsPage />} />
         <Route
           path="productos"
           element={
