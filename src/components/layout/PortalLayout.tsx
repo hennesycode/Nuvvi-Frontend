@@ -79,7 +79,7 @@ const portalSections = [
   },
   {
     title: "Documentos electrónicos",
-    items: [{ to: "/app/facturas", icon: FileText, label: "Facturas electrónicas" }],
+    items: [{ to: "/app/facturacion", icon: FileText, label: "Facturación" }],
   },
   {
     title: "Gestión comercial",

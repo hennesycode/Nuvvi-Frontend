@@ -1,0 +1,230 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { AlertCircle, ArrowUpRight, FileText, Plus, ReceiptText, Search, SearchX, TimerReset, XCircle } from "lucide-react";
+import apiClient from "@/api/client";
+import type { PortalContextData } from "@/components/layout/PortalLayout";
+import { Modal } from "@/components/ui/Modal";
+import type { InventoryPage } from "./inventoryMeta";
+import { inventoryApiError } from "./inventoryValidation";
+import { useDebouncedValue } from "./useInventoryAvailability";
+import type { InvoiceRow, InvoiceSummary } from "./billing/billingTypes";
+
+const PAGE_SIZE = 20;
+const field = "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]";
+const primary = "rounded-xl bg-[#246FC1] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
+const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-xs font-bold text-[#246FC1] disabled:opacity-40";
+const STATUS_STYLE: Record<string, string> = {
+  draft: "bg-[#FFF4E0] text-[#8A5A12]",
+  prepared: "bg-[#E8F0FE] text-[#246FC1]",
+  sending: "bg-[#E8F0FE] text-[#246FC1]",
+  pending: "bg-[#FFF4E0] text-[#8A5A12]",
+  validated: "bg-[#D8F5EB] text-[#178C68]",
+  rejected: "bg-[#FDEBED] text-[#9B2C3F]",
+};
+const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+
+function formatMoney(value: string | number | null | undefined) {
+  const number = Number(value ?? 0);
+  return money.format(Number.isFinite(number) ? number : 0);
+}
+
+function formatDate(value: string | null) {
+  return value ? new Date(value).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
+}
+
+export function BillingPage() {
+  const { portal, isLoading: contextLoading } = useOutletContext<{ portal?: PortalContextData; isLoading: boolean }>();
+  const company = portal?.active_company;
+  const companyId = company?.id || "";
+  const canManage = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(company?.role_label || "");
+  const [searchInput, setSearchInput] = useState("");
+  const search = useDebouncedValue(searchInput, 340);
+  const [status, setStatus] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState<InvoiceRow | null>(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    setPage(1);
+    setSearchInput("");
+    setStatus("");
+    setDateFrom("");
+    setDateTo("");
+    setDetail(null);
+  }, [companyId]);
+
+  const summary = useQuery({
+    queryKey: ["invoice-summary", companyId],
+    enabled: Boolean(companyId),
+    retry: false,
+    queryFn: async () => (await apiClient.get<InvoiceSummary>("/invoicing/summary/", { params: { company_id: companyId } })).data,
+  });
+
+  const list = useQuery({
+    queryKey: ["invoices", companyId, search, status, dateFrom, dateTo, page],
+    enabled: Boolean(companyId),
+    retry: false,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const response = await apiClient.get<InventoryPage<InvoiceRow>>("/invoicing/invoices/", {
+        params: {
+          company_id: companyId,
+          page,
+          page_size: PAGE_SIZE,
+          ...(search.trim() ? { search: search.trim() } : {}),
+          ...(status ? { status } : {}),
+          ...(dateFrom ? { date_from: dateFrom } : {}),
+          ...(dateTo ? { date_to: dateTo } : {}),
+        },
+      });
+      if (!response.data || !Array.isArray(response.data.results)) throw new Error("Respuesta de facturación inválida.");
+      return response.data;
+    },
+  });
+
+  const rows = list.data?.results || [];
+  const metrics = [
+    { label: "Facturado hoy", value: formatMoney(summary.data?.billed_today), icon: ReceiptText, tone: "text-[#178C68] bg-[#D8F5EB]" },
+    { label: "Facturado este mes", value: formatMoney(summary.data?.billed_month), icon: ArrowUpRight, tone: "text-[#246FC1] bg-[#E8F0FE]" },
+    { label: "Borradores", value: String(summary.data?.drafts ?? 0), icon: FileText, tone: "text-[#8A5A12] bg-[#FFF4E0]" },
+    { label: "Pendientes de validación", value: String(summary.data?.pending ?? 0), icon: TimerReset, tone: "text-[#8A5A12] bg-[#FFF4E0]" },
+    { label: "Rechazadas", value: String(summary.data?.rejected ?? 0), icon: XCircle, tone: "text-[#9B2C3F] bg-[#FDEBED]" },
+  ];
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex gap-3.5">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#E8F0FE] text-[#246FC1]"><ReceiptText size={23} /></span>
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#102F4B]">Facturación electrónica</h1>
+            <p className="mt-1 text-sm text-[#526E85]">Prepara facturas de venta con clientes, productos e impuestos de NUVVI.</p>
+            {company && <p className="mt-2 text-xs font-semibold text-[#39566F]">{company.legal_name} · {company.role_label} · {company.environment}</p>}
+          </div>
+        </div>
+        {canManage && <button type="button" className={primary} onClick={() => navigate("/app/facturacion/nueva")}><Plus size={15} className="mr-1 inline" /> Nueva factura</button>}
+      </header>
+
+      {!contextLoading && !companyId && <p role="alert" className="text-sm text-[#9B2C3F]">Selecciona una empresa para consultar su facturación.</p>}
+      {summary.isError && <p role="alert" className="text-sm text-[#9B2C3F]">No se pudieron cargar los indicadores. <button type="button" className="underline" onClick={() => summary.refetch()}>Reintentar</button></p>}
+
+      <section aria-label="Indicadores de facturación" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {metrics.map((metric) => (
+          <article key={metric.label} className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
+            <div className="flex items-start gap-3">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${metric.tone}`}><metric.icon size={18} /></span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#6C8398]">{metric.label}</p>
+                {summary.isLoading ? <span className="mt-1.5 block h-6 w-20 animate-pulse rounded bg-[#EEF6FC]" /> : <p className="mt-0.5 text-xl font-extrabold tabular-nums text-[#102F4B]">{metric.value}</p>}
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section aria-label="Filtros de facturación" className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="sm:col-span-2 xl:col-span-1">
+          <span className="mb-1 block text-xs font-semibold text-[#39566F]">Buscar</span>
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+            <input className={`${field} pl-9`} value={searchInput} onChange={(event) => { setSearchInput(event.target.value); setPage(1); }} placeholder="Cliente, NIT o número" />
+          </div>
+        </div>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Estado
+          <select className={field} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+            <option value="">Todos</option>
+            <option value="draft">Borrador</option>
+            <option value="prepared">Preparada</option>
+            <option value="sending">Enviando</option>
+            <option value="pending">Pendiente DIAN</option>
+            <option value="validated">Validada</option>
+            <option value="rejected">Rechazada</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Desde
+          <input type="date" className={field} value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} />
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Hasta
+          <input type="date" className={field} value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} />
+        </label>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
+        {list.isLoading && companyId ? (
+          <div className="space-y-2 p-4">{[0, 1, 2].map((item) => <div key={item} className="h-12 animate-pulse rounded-xl bg-[#F4F9FD]" />)}</div>
+        ) : list.isError ? (
+          <div role="alert" className="p-6 text-sm text-[#9B2C3F]">No se pudieron cargar las facturas. {inventoryApiError((list.error as any)?.response?.data)} <button type="button" className="font-bold underline" onClick={() => list.refetch()}>Reintentar</button></div>
+        ) : !rows.length ? (
+          <div className="p-10 text-center">
+            <SearchX className="mx-auto text-[#8AA0B3]" size={30} />
+            <h2 className="mt-3 text-lg font-bold text-[#102F4B]">Aún no hay facturas</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-[#526E85]">Las facturas aparecerán aquí cuando se habilite la persistencia y emisión en las siguientes fases. Puedes preparar la operación desde Nueva factura.</p>
+            {canManage && <button type="button" className={`${primary} mt-4`} onClick={() => navigate("/app/facturacion/nueva")}>Preparar factura</button>}
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[900px] text-left text-sm">
+                <caption className="sr-only">Documentos de facturación de la empresa activa</caption>
+                <thead className="bg-[#F8FCFF] text-[10px] uppercase tracking-wide text-[#6C8398]">
+                  <tr><th className="px-4 py-3 font-bold">Número</th><th className="px-4 py-3 font-bold">Cliente</th><th className="px-4 py-3 font-bold">Fecha</th><th className="px-4 py-3 text-right font-bold">Total</th><th className="px-4 py-3 font-bold">Estado</th><th className="px-4 py-3 text-right font-bold">Acciones</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F8FF]">
+                  {rows.map((row) => (
+                    <tr key={row.id} className="hover:bg-[#FBFDFF]">
+                      <th scope="row" className="px-4 py-3 text-left font-mono text-xs text-[#102F4B]">{row.display_number}</th>
+                      <td className="px-4 py-3"><p className="font-semibold text-[#102F4B]">{row.customer_name}</p><p className="text-xs text-[#526E85]">{row.customer_dni}</p></td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#526E85]">{formatDate(row.issued_at || row.created_at)}</td>
+                      <td className="px-4 py-3 text-right font-bold tabular-nums text-[#102F4B]">{formatMoney(row.total)}</td>
+                      <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_STYLE[row.status] || "bg-[#F4F9FD] text-[#526E85]"}`}>{row.status_label}</span></td>
+                      <td className="px-4 py-3 text-right"><button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="divide-y divide-[#F1F8FF] md:hidden">
+              {rows.map((row) => (
+                <article key={row.id} className="space-y-2 p-4 text-sm">
+                  <div className="flex items-start justify-between gap-2"><span className="font-mono text-xs font-bold text-[#102F4B]">{row.display_number}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${STATUS_STYLE[row.status] || "bg-[#F4F9FD] text-[#526E85]"}`}>{row.status_label}</span></div>
+                  <p className="font-semibold text-[#102F4B]">{row.customer_name}</p>
+                  <p className="text-xs text-[#526E85]">{row.customer_dni} · {formatDate(row.issued_at || row.created_at)}</p>
+                  <div className="flex items-center justify-between"><span className="font-bold tabular-nums text-[#102F4B]">{formatMoney(row.total)}</span><button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button></div>
+                </article>
+              ))}
+            </div>
+            {list.data && list.data.count > PAGE_SIZE && (
+              <div className="flex items-center justify-between border-t border-[#EEF6FC] p-4 text-xs text-[#526E85]">
+                <span>Página {page} · {list.data.count} facturas</span>
+                <div className="flex gap-3"><button type="button" disabled={!list.data.previous || list.isFetching} onClick={() => setPage((current) => current - 1)} className="font-bold disabled:opacity-40">Anterior</button><button type="button" disabled={!list.data.next || list.isFetching} onClick={() => setPage((current) => current + 1)} className="font-bold disabled:opacity-40">Siguiente</button></div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-[#D9ECFA] bg-[#FBFDFF] p-4 text-xs text-[#526E85]">
+        <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>En esta fase no se emiten documentos ni se descuentan existencias. La consulta DIAN de adquirientes está disponible únicamente en Producción con certificado activo; en Sandbox se completa manualmente.</span></p>
+      </section>
+
+      <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={detail ? `Factura ${detail.display_number}` : "Detalle de factura"} size="lg">
+        {detail && (
+          <div className="space-y-3 text-sm text-[#39566F]">
+            <div className="grid gap-3 rounded-2xl bg-[#F8FCFF] p-4 sm:grid-cols-2">
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Cliente</span>{detail.customer_name}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Identificación</span>{detail.customer_dni}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Estado</span>{detail.status_label}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Total</span>{formatMoney(detail.total)}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Fecha</span>{formatDate(detail.issued_at || detail.created_at)}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">UUID</span>{detail.document_uuid || "—"}</p>
+            </div>
+            <p className="flex items-center gap-2 text-xs text-[#8A5A12]"><AlertCircle size={14} /> La vista PDF/XML y el detalle fiscal se habilitan en la Fase 04.5.</p>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

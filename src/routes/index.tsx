@@ -27,6 +27,8 @@ import { TransfersPage } from "@/pages/portal/TransfersPage";
 import { KardexPage } from "@/pages/portal/KardexPage";
 import { ProductsPage } from "@/pages/portal/products/ProductsPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
+import { BillingPage } from "@/pages/portal/BillingPage";
+import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LegalPlaceholderPage } from "@/pages/LegalPlaceholderPage";
@@ -89,16 +91,9 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="/app/dashboard" replace />} />
         <Route path="dashboard" element={<PortalDashboardPage />} />
-        <Route
-          path="facturas"
-          element={
-            <PortalModulePage
-              moduleKey="facturas"
-              title="Facturas electrónicas"
-              subtitle="Emisión, consulta y seguimiento de facturas electrónicas DIAN."
-            />
-          }
-        />
+        <Route path="facturacion" element={<BillingPage />} />
+        <Route path="facturacion/nueva" element={<InvoiceCreatePage />} />
+        <Route path="facturas" element={<Navigate to="/app/facturacion" replace />} />
         <Route path="clientes" element={<PortalClientsPage />} />
         <Route path="inventario/configuracion" element={<InventorySettingsPage />} />
         <Route path="inventario/existencias" element={<StockPage section="existencias" />} />
