@@ -1,22 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Star, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuthenticatedImage } from "./useProductImage";
+import { ProductThumb } from "./productsUi";
 import type { ImageDraft } from "./productTypes";
 import { MAX_IMAGES } from "./productValidation";
-
-function ExistingImagePreview({ companyId, productId, imageId, alt }: { companyId: string; productId: number; imageId: number; alt: string }) {
-  const { url, loading, error } = useAuthenticatedImage(companyId, productId, imageId, "medium");
-  if (loading) return <div className="h-full w-full animate-pulse bg-[#EAF3FB]" aria-label="Cargando imagen" />;
-  if (error || !url) {
-    return (
-      <div className="grid h-full w-full place-items-center bg-[#F4F9FD] text-[10px] font-semibold text-[#8AA0B3]">
-        Sin vista previa
-      </div>
-    );
-  }
-  return <img src={url} alt={alt || "Imagen del producto"} className="h-full w-full object-cover" loading="lazy" decoding="async" />;
-}
 
 export function ProductImagesField({
   companyId,
@@ -120,11 +107,14 @@ export function ProductImagesField({
                   {image.file && preview ? (
                     <img src={preview} alt={image.altText || `Imagen ${index + 1}`} className="h-full w-full object-cover" />
                   ) : productId && image.existingId ? (
-                    <ExistingImagePreview
+                    <ProductThumb
                       companyId={companyId}
                       productId={productId}
                       imageId={image.existingId}
-                      alt={image.altText}
+                      name={image.altText || "Imagen del producto"}
+                      size="lg"
+                      urls={image.urls}
+                      className="h-full w-full rounded-none border-0"
                     />
                   ) : (
                     <div className="grid h-full w-full place-items-center text-[10px] text-[#8AA0B3]">Sin vista previa</div>

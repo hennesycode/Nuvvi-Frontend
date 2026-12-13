@@ -29,6 +29,7 @@ import {
   type ProductDetailRecord,
   type ProductListRow,
   type ProductVariantRecord,
+  type SignedImageUrls,
 } from "./productTypes";
 import { ProductStatusPill, ProductThumb } from "./productsUi";
 
@@ -51,10 +52,10 @@ function Definition({ label, value }: { label: string; value: string }) {
   );
 }
 
-function BigImage({ companyId, productId, imageId, alt }: { companyId: string; productId: number; imageId: number; alt: string }) {
+function BigImage({ companyId, productId, imageId, alt, urls }: { companyId: string; productId: number; imageId: number; alt: string; urls?: SignedImageUrls }) {
   return (
     <div className="grid h-40 w-40 shrink-0 place-items-center overflow-hidden rounded-2xl border border-[#EAF3FB] bg-[#F4F9FD] sm:h-44 sm:w-44">
-      <ProductThumb companyId={companyId} productId={productId} imageId={imageId} name={alt} size="lg" className="h-full w-full rounded-none border-0" />
+      <ProductThumb companyId={companyId} productId={productId} imageId={imageId} name={alt} size="lg" urls={urls} className="h-full w-full rounded-none border-0" />
     </div>
   );
 }
@@ -299,7 +300,7 @@ export function ProductDetailModal({
               <div className="space-y-3">
                 <div className="flex flex-col gap-4 sm:flex-row">
                   {primary ? (
-                    <BigImage companyId={companyId} productId={detail.id} imageId={primary.id} alt={detail.name} />
+                    <BigImage companyId={companyId} productId={detail.id} imageId={primary.id} alt={detail.name} urls={primary.urls} />
                   ) : (
                     <div className="grid h-40 w-40 shrink-0 place-items-center rounded-2xl border border-dashed border-[#D9ECFA] bg-[#F4F9FD] text-[#8AA0B3] sm:h-44 sm:w-44">
                       <Package size={30} />
@@ -336,7 +337,7 @@ export function ProductDetailModal({
                     <ul className="flex flex-wrap gap-2">
                       {images.map((image) => (
                         <li key={image.id}>
-                          <ProductThumb companyId={companyId} productId={detail.id} imageId={image.id} name={detail.name} size="sm" />
+                          <ProductThumb companyId={companyId} productId={detail.id} imageId={image.id} name={detail.name} size="sm" urls={image.urls} />
                         </li>
                       ))}
                     </ul>

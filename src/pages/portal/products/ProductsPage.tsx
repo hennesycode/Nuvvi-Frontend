@@ -475,7 +475,7 @@ export function ProductsPage() {
                     <tr key={row.id} className="transition-colors hover:bg-[#FBFDFF]">
                       <th scope="row" className="px-4 py-3 text-left font-normal">
                         <div className="flex items-center gap-3">
-                          <ProductThumb companyId={companyId} productId={row.id} imageId={row.primary_image_id} name={row.name} />
+                          <ProductThumb companyId={companyId} productId={row.id} imageId={row.primary_image_id} name={row.name} urls={row.primary_image_urls} />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-bold text-[#102F4B]">{row.name}</p>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -554,7 +554,7 @@ export function ProductsPage() {
               {rows.map((row) => (
                 <article key={row.id} className="p-4">
                   <div className="flex items-start gap-3">
-                    <ProductThumb companyId={companyId} productId={row.id} imageId={row.primary_image_id} name={row.name} />
+                    <ProductThumb companyId={companyId} productId={row.id} imageId={row.primary_image_id} name={row.name} urls={row.primary_image_urls} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">

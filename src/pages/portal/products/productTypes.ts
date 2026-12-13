@@ -78,6 +78,7 @@ export interface ProductListRow {
   margin_percent?: string | number | null;
   is_active: boolean;
   primary_image_id?: number | null;
+  primary_image_urls?: SignedImageUrls;
   updated_at?: string | null;
 }
 
@@ -88,7 +89,20 @@ export interface ProductImageRecord {
   width?: number | null;
   height?: number | null;
   size?: number | null;
+  variants?: Record<string, { width?: number | null; height?: number | null; size?: number | null }>;
+  urls?: SignedImageUrls;
 }
+
+export interface SignedImageVariant {
+  url: string;
+  expires_at: number;
+  variant?: string;
+  width?: number | null;
+  height?: number | null;
+  size?: number | null;
+}
+
+export type SignedImageUrls = Record<string, SignedImageVariant>;
 
 export interface ProductTaxRecord {
   id?: number;
@@ -307,6 +321,7 @@ export interface ImageDraft {
   altText: string;
   isPrimary: boolean;
   previewUrl?: string;
+  urls?: SignedImageUrls;
 }
 
 export interface StockDraft {

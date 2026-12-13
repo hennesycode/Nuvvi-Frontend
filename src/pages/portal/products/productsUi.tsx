@@ -2,8 +2,9 @@ import { AlertCircle, Building2, Cloud, Loader2, Package, ShieldCheck } from "lu
 import type { LucideIcon } from "lucide-react";
 import type { PortalCompany } from "@/components/layout/PortalLayout";
 import { cn } from "@/lib/utils";
-import { useAuthenticatedImage } from "./useProductImage";
+import { useAuthenticatedImage, useSignedImage } from "./useProductImage";
 import type { AvailabilitySnapshot } from "./productForm";
+import type { SignedImageUrls } from "./productTypes";
 
 export function ProductStatusPill({ active }: { active: boolean }) {
   return (
@@ -93,6 +94,7 @@ export function ProductThumb({
   name,
   size = "md",
   variant,
+  urls,
   className,
 }: {
   companyId: string;
@@ -101,10 +103,26 @@ export function ProductThumb({
   name: string;
   size?: "sm" | "md" | "lg";
   variant?: "thumbnail" | "medium" | "full";
+  urls?: SignedImageUrls;
   className?: string;
 }) {
   const resolvedVariant = variant || (size === "lg" ? "full" : "thumbnail");
-  const { url, loading, error } = useAuthenticatedImage(companyId, productId, imageId, resolvedVariant);
+  const { direct, onError } = useSignedImage(companyId, productId, imageId, resolvedVariant, urls);
+  const { url, loading, error } = useAuthenticatedImage(
+    companyId,
+    productId,
+    imageId,
+    resolvedVariant,
+    !direct
+  );
+  const source = direct?.url || url;
+  const widths: Record<string, number> = { thumbnail: 160, medium: 640, full: 1600 };
+  const srcSet = direct && urls
+    ? Object.entries(urls)
+        .map(([keyName, value]) => `${value.url} ${widths[keyName] || 1600}w`)
+        .join(", ")
+    : undefined;
+  const sizes = size === "lg" ? "(max-width: 640px) 160px, 176px" : "48px";
   const dimensions = size === "sm" ? "h-10 w-10" : size === "lg" ? "h-full w-full" : "h-12 w-12";
   const iconSize = size === "sm" ? 16 : size === "lg" ? 34 : 18;
   return (
@@ -114,15 +132,19 @@ export function ProductThumb({
         dimensions,
         className
       )}
-      aria-hidden={url ? undefined : true}
+      aria-hidden={source ? undefined : true}
     >
-      {url ? (
+      {source ? (
         <img
-          src={url}
+          src={source}
+          srcSet={srcSet}
+          sizes={srcSet ? sizes : undefined}
           alt={`Imagen de ${name}`}
           className="h-full w-full object-cover"
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
+          onError={direct ? onError : undefined}
         />
       ) : loading ? (
         <span className="h-full w-full animate-pulse bg-[#EAF3FB]" role="status" aria-label="Cargando imagen" />

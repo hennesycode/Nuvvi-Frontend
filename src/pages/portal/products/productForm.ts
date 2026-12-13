@@ -215,6 +215,7 @@ export function formStateFromDetail(
     existingId: image.id,
     altText: image.alt_text || "",
     isPrimary: Boolean(image.is_primary),
+    urls: image.urls,
   }));
   const productType = detail.product_type === "variant" ? "variant" : "simple";
   return {
