@@ -403,6 +403,16 @@ export interface Company {
   owner_first_name: string;
   owner_last_name: string;
   owner_user: number | null;
+  access_user?: {
+    id: number;
+    email: string;
+    username: string;
+    first_name: string;
+    last_name: string;
+    full_name: string;
+    is_active: boolean;
+    last_login: string | null;
+  } | null;
   identity_document_id: string;
   identity_document_code: string;
   identity_document_name: string;

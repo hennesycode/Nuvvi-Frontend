@@ -6,7 +6,10 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
   IdCard,
+  KeyRound,
   Loader2,
   Mail,
   MapPin,
@@ -441,7 +444,7 @@ export function EditClientModal({
   company: Company;
   catalogs: Catalogs;
   onClose: () => void;
-  onSave: (payload: Record<string, string>) => void;
+  onSave: (payload: Record<string, unknown>) => void;
   busy: boolean;
 }) {
   const [form, setForm] = useState({
@@ -464,8 +467,14 @@ export function EditClientModal({
     phone: company.phone || "",
     notes: company.notes || "",
     assigned_executive: company.assigned_executive || "",
+    access_email: company.access_user?.email || company.email || "",
+    access_username: company.access_user?.username || "",
+    access_is_active: company.access_user ? company.access_user.is_active : true,
+    access_password: "",
+    access_password_confirmation: "",
   });
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [showPassword, setShowPassword] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
   const [cityQuery, setCityQuery] = useState("");
   const cityRef = useRef<HTMLDivElement>(null);
@@ -533,24 +542,49 @@ export function EditClientModal({
     /^\+57\d{10}$/.test(form.mobile) &&
     (!phoneDigits || phoneDigits.length === 10);
 
+  const usernameTrimmed = form.access_username.trim().toLowerCase();
+  const hasPasswordInput = Boolean(form.access_password || form.access_password_confirmation);
+  const step3Valid =
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.access_email.trim()) &&
+    (!usernameTrimmed || (usernameTrimmed.length >= 3 && /^[a-z0-9._-]+$/.test(usernameTrimmed))) &&
+    (!hasPasswordInput || (form.access_password.length >= 8 && form.access_password === form.access_password_confirmation));
+
   const handleNext = () => {
-    if (!step1Valid) {
-      if (form.company_name.trim().length < 3) {
-        toast.warning("Razón social requerida", "Ingresa al menos 3 caracteres.");
-      } else if (!identity) {
-        toast.warning("Tipo de documento", "Selecciona el tipo de identificación.");
-      } else if (!/^\d{5,15}$/.test(form.nit)) {
-        toast.warning("Identificación inválida", "Debe tener entre 5 y 15 dígitos.");
-      } else if (!organization || !accounting || !fiscal) {
-        toast.warning("Datos tributarios", "Completa contribuyente, régimen y responsabilidad.");
-      } else if (!selectedCity) {
-        toast.warning("Ciudad requerida", "Selecciona la ciudad o municipio del cliente.");
-      } else if (form.address.trim().length < 5) {
-        toast.warning("Dirección inválida", "Ingresa al menos 5 caracteres.");
+    if (step === 1) {
+      if (!step1Valid) {
+        if (form.company_name.trim().length < 3) {
+          toast.warning("Razón social requerida", "Ingresa al menos 3 caracteres.");
+        } else if (!identity) {
+          toast.warning("Tipo de documento", "Selecciona el tipo de identificación.");
+        } else if (!/^\d{5,15}$/.test(form.nit)) {
+          toast.warning("Identificación inválida", "Debe tener entre 5 y 15 dígitos.");
+        } else if (!organization || !accounting || !fiscal) {
+          toast.warning("Datos tributarios", "Completa contribuyente, régimen y responsabilidad.");
+        } else if (!selectedCity) {
+          toast.warning("Ciudad requerida", "Selecciona la ciudad o municipio del cliente.");
+        } else if (form.address.trim().length < 5) {
+          toast.warning("Dirección inválida", "Ingresa al menos 5 caracteres.");
+        }
+        return;
       }
+      setStep(2);
       return;
     }
-    setStep(2);
+    if (step === 2) {
+      if (!step2Valid) {
+        if (form.owner_first_name.trim().length < 2 || form.owner_last_name.trim().length < 2) {
+          toast.warning("Titular requerido", "Ingresa nombres y apellidos del titular.");
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+          toast.warning("Correo inválido", "Ingresa un correo electrónico válido.");
+        } else if (!/^\+57\d{10}$/.test(form.mobile)) {
+          toast.warning("Celular inválido", "Ingresa un celular colombiano de 10 dígitos.");
+        } else if (phoneDigits.length > 0 && phoneDigits.length < 10) {
+          toast.warning("Teléfono fijo inválido", "Si ingresas teléfono fijo, debe tener 10 dígitos.");
+        }
+        return;
+      }
+      setStep(3);
+    }
   };
 
   const handleSave = () => {
@@ -560,21 +594,29 @@ export function EditClientModal({
       return;
     }
     if (!step2Valid) {
-      if (form.owner_first_name.trim().length < 2 || form.owner_last_name.trim().length < 2) {
-        toast.warning("Titular requerido", "Ingresa nombres y apellidos del titular.");
-      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-        toast.warning("Correo inválido", "Ingresa un correo electrónico válido.");
-      } else if (!/^\+57\d{10}$/.test(form.mobile)) {
-        toast.warning("Celular inválido", "Ingresa un celular colombiano de 10 dígitos.");
-      } else if (phoneDigits.length > 0 && phoneDigits.length < 10) {
-        toast.warning("Teléfono fijo inválido", "Si ingresas teléfono fijo, debe tener 10 dígitos.");
+      setStep(2);
+      toast.warning("Revisa el Paso 2", "Completa los datos del titular y contacto.");
+      return;
+    }
+    if (!step3Valid) {
+      setStep(3);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.access_email.trim())) {
+        toast.warning("Correo de acceso inválido", "Ingresa un correo válido para el acceso al portal.");
+      } else if (usernameTrimmed && (usernameTrimmed.length < 3 || !/^[a-z0-9._-]+$/.test(usernameTrimmed))) {
+        toast.warning("Usuario inválido", "Usa mínimo 3 caracteres (letras, números, ., _, -).");
+      } else if (form.access_password.length < 8) {
+        toast.warning("Contraseña muy corta", "La nueva contraseña debe tener mínimo 8 caracteres.");
+      } else {
+        toast.warning("Las contraseñas no coinciden", "Verifica la confirmación de la nueva contraseña.");
       }
       return;
     }
 
-    onSave({
+    const payload: Record<string, unknown> = {
       ...form,
       email: form.email.trim().toLowerCase(),
+      access_email: form.access_email.trim().toLowerCase(),
+      access_username: usernameTrimmed,
       phone: phoneDigits ? `+57${phoneDigits}` : "",
       identity_document_code: optionCode(identity),
       identity_document_name: optionName(identity),
@@ -584,20 +626,26 @@ export function EditClientModal({
       accounting_regime_name: optionName(accounting),
       fiscal_regime_code: optionCode(fiscal),
       fiscal_regime_name: optionName(fiscal),
-    });
+    };
+    if (!form.access_password) {
+      delete payload.access_password;
+      delete payload.access_password_confirmation;
+    }
+    onSave(payload);
   };
 
   return (
     <ModalShell
       title={`Editar cliente · ${company.legal_name}`}
-      subtitle="Los cambios en razón social, nombre comercial, correo y celular se sincronizan con MATIAS."
+      subtitle="Actualiza información tributaria, contacto o credenciales de acceso al portal empresarial."
       onClose={onClose}
     >
       {/* Stepper */}
-      <div className="mb-5 grid gap-2.5 sm:grid-cols-2">
+      <div className="mb-5 grid gap-2.5 sm:grid-cols-3">
         {[
-          { id: 1 as const, label: "1. Datos del cliente, tributarios y ubicación", ok: step1Valid },
-          { id: 2 as const, label: "2. Titular, contacto y notas", ok: step2Valid },
+          { id: 1 as const, label: "1. Datos y ubicación", ok: step1Valid },
+          { id: 2 as const, label: "2. Titular y contacto", ok: step2Valid },
+          { id: 3 as const, label: "3. Datos de acceso", ok: step3Valid },
         ].map((item) => (
           <button
             key={item.id}
@@ -835,7 +883,7 @@ export function EditClientModal({
               </div>
             </div>
           </div>
-        ) : (
+        ) : step === 2 ? (
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
@@ -938,6 +986,121 @@ export function EditClientModal({
               />
             </div>
           </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#246FC1]">
+                  <KeyRound size={18} />
+                </div>
+                <div>
+                  <p className="text-sm font-extrabold text-[#102F4B]">
+                    {company.access_user ? company.access_user.full_name || company.access_user.email : "Sin usuario asignado"}
+                  </p>
+                  <p className="text-xs text-[#6C8398]">
+                    {company.access_user?.last_login
+                      ? `Último ingreso: ${formatDate(company.access_user.last_login)}`
+                      : "Aún no registra ingresos al portal"}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-bold",
+                  form.access_is_active ? "bg-[#D8F5EB] text-[#178C68]" : "bg-[#FDE8E8] text-[#C94455]"
+                )}
+              >
+                {form.access_is_active ? "Acceso activo" : "Acceso suspendido"}
+              </span>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
+                  Correo de acceso al portal <span className="text-[#C94455]">*</span>
+                </label>
+                <div className="relative">
+                  <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8EA3B5]" />
+                  <input
+                    type="email"
+                    value={form.access_email}
+                    onChange={(e) => setForm((c) => ({ ...c, access_email: e.target.value }))}
+                    className={cn(inputClass, "pl-9")}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
+                  Nombre de usuario <span className="font-normal text-[#8EA3B5]">(opcional)</span>
+                </label>
+                <div className="relative">
+                  <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8EA3B5]" />
+                  <input
+                    value={form.access_username}
+                    onChange={(e) => setForm((c) => ({ ...c, access_username: e.target.value.toLowerCase() }))}
+                    placeholder="ej. cristal.joyeros"
+                    className={cn(inputClass, "pl-9")}
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-2 flex items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-4 py-3">
+                <div>
+                  <p className="text-xs font-bold text-[#102F4B]">Estado del acceso al portal</p>
+                  <p className="text-[11px] text-[#6C8398]">Permite habilitar o bloquear el inicio de sesión del titular.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.access_is_active}
+                  onChange={(e) => setForm((c) => ({ ...c, access_is_active: e.target.checked }))}
+                  className="h-4 w-4 rounded border-[#D9ECFA] text-[#246FC1]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
+                  Nueva contraseña <span className="font-normal text-[#8EA3B5]">(opcional, mín. 8 caracteres)</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={form.access_password}
+                    onChange={(e) => setForm((c) => ({ ...c, access_password: e.target.value }))}
+                    placeholder="Dejar vacío para conservar actual"
+                    className={cn(inputClass, "pr-10")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6C8398] hover:text-[#102F4B]"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
+                  Confirmar nueva contraseña
+                </label>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={form.access_password_confirmation}
+                  onChange={(e) => setForm((c) => ({ ...c, access_password_confirmation: e.target.value }))}
+                  placeholder="Repite la nueva contraseña"
+                  className={inputClass}
+                />
+                {form.access_password_confirmation && form.access_password !== form.access_password_confirmation && (
+                  <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#C94455]">
+                    <AlertCircle size={13} /> Las contraseñas no coinciden.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
@@ -947,13 +1110,13 @@ export function EditClientModal({
           type="button"
           variant="outline"
           disabled={busy}
-          onClick={() => (step === 1 ? onClose() : setStep(1))}
+          onClick={() => (step === 1 ? onClose() : setStep(step === 3 ? 2 : 1))}
           className="h-11 rounded-xl border-[#D9ECFA] bg-white px-5 text-[#39566F]"
         >
           {step === 1 ? "Cancelar" : "← Atrás"}
         </Button>
 
-        {step === 1 ? (
+        {step < 3 ? (
           <Button
             type="button"
             disabled={busy}

@@ -386,7 +386,7 @@ export function ClientsPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (payload: Partial<ClientFormState> & { id: string }) => (await apiClient.patch<Company>(`/admin/companies/${payload.id}/`, { ...payload, environment })).data,
+    mutationFn: async (payload: Record<string, unknown> & { id: string }) => (await apiClient.patch<Company>(`/admin/companies/${payload.id}/`, { ...payload, environment })).data,
     onMutate: () => toast.loading("Actualizando cliente", "Guardando cambios en NUVVI…"),
     onSuccess: (company, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.success("Cliente actualizado", `${company.legal_name} se actualizó correctamente.`); queryClient.invalidateQueries({ queryKey: ["companies"] }); setEditing(null); setSelected(company); },
     onError: (error: any, _variables, toastId) => { if (toastId) toast.dismiss(toastId); toast.error("Error al actualizar", getApiErrorMessage(error, "No se pudieron guardar los cambios.")); },
