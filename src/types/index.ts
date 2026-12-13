@@ -5,7 +5,7 @@ export interface User {
   full_name: string;
   first_name?: string;
   last_name?: string;
-  admin_role?: "superadmin" | "finance" | "support" | "";
+  admin_role?: "superadmin" | "finance" | "support" | "company" | "";
   admin_role_label?: string;
   identification_type?: string;
   identification_number?: string;
