@@ -88,6 +88,9 @@ const portalSections = [
     title: "Inventario",
     items: [
       { to: "/app/inventario/productos", icon: Package, label: "Productos" },
+      { to: "/app/inventario/existencias", icon: Package, label: "Existencias" },
+      { to: "/app/inventario/movimientos", icon: RefreshCw, label: "Movimientos" },
+      { to: "/app/inventario/kardex", icon: Package, label: "Kardex" },
       { to: "/app/inventario/configuracion", icon: Settings, label: "Configuración" },
     ],
   },
