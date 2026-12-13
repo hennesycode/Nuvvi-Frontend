@@ -43,7 +43,7 @@ import {
   type ProductListRow,
   type ProductStats,
 } from "./productTypes";
-import { CompanyChips, IconAction, ProductStatTile, ProductStatusPill, ProductThumb } from "./productsUi";
+import { CompanyChips, IconAction, ProductStatTile, ProductStatusPill, ProductThumb, StockBadge } from "./productsUi";
 import { ProductWizard } from "./ProductWizard";
 import { ProductDetailModal } from "./ProductDetailModal";
 
@@ -462,6 +462,7 @@ export function ProductsPage() {
                   <tr>
                     <th scope="col" className="px-4 py-3 font-bold">Producto</th>
                     <th scope="col" className="px-4 py-3 font-bold">SKU</th>
+                    <th scope="col" className="px-4 py-3 font-bold">Existencias</th>
                     <th scope="col" className="px-4 py-3 font-bold">Categoría</th>
                     {showCosts && <th scope="col" className="px-4 py-3 text-right font-bold">Costo</th>}
                     <th scope="col" className="px-4 py-3 text-right font-bold">Precio venta</th>
@@ -495,6 +496,7 @@ export function ProductsPage() {
                       <td className="px-4 py-3 font-mono text-[11px] font-semibold text-[#526E85]">
                         {row.sku || <span className="font-sans text-[#8AA0B3]">Automático</span>}
                       </td>
+                      <td className="px-4 py-3"><StockBadge value={row.total_stock} /></td>
                       <td className="max-w-[180px] px-4 py-3 text-xs text-[#526E85]">
                         <span className="line-clamp-2">{row.category_name || "Sin categoría"}</span>
                       </td>
@@ -579,6 +581,7 @@ export function ProductsPage() {
                             {row.variant_count ?? 0} variantes
                           </span>
                         )}
+                        <StockBadge value={row.total_stock} />
                       </div>
                     </div>
                   </div>

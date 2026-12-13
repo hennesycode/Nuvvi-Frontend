@@ -23,6 +23,7 @@ import { PortalActivityPage } from "@/pages/portal/PortalActivityPage";
 import { PortalClientsPage } from "@/pages/portal/PortalClientsPage";
 import { InventorySettingsPage } from "@/pages/portal/InventorySettingsPage";
 import { StockPage } from "@/pages/portal/StockPage";
+import { TransfersPage } from "@/pages/portal/TransfersPage";
 import { KardexPage } from "@/pages/portal/KardexPage";
 import { ProductsPage } from "@/pages/portal/products/ProductsPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
@@ -102,6 +103,7 @@ export function AppRoutes() {
         <Route path="inventario/configuracion" element={<InventorySettingsPage />} />
         <Route path="inventario/existencias" element={<StockPage section="existencias" />} />
         <Route path="inventario/movimientos" element={<StockPage section="movimientos" />} />
+        <Route path="inventario/traslados" element={<TransfersPage />} />
         <Route path="inventario/kardex" element={<KardexPage />} />
         <Route path="inventario/productos" element={<ProductsPage />} />
         <Route path="productos" element={<Navigate to="/app/inventario/productos" replace />} />

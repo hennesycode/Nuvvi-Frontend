@@ -11,7 +11,7 @@ interface ModalProps {
   icon?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl" | "full";
   busy?: boolean;
   bodyClassName?: string;
 }
@@ -20,6 +20,8 @@ const SIZES: Record<NonNullable<ModalProps["size"]>, string> = {
   sm: "sm:max-w-md",
   md: "sm:max-w-2xl",
   lg: "sm:max-w-4xl",
+  xl: "sm:max-w-6xl",
+  full: "sm:max-w-[min(1400px,96vw)] sm:h-[92vh]",
 };
 
 const FOCUSABLE =

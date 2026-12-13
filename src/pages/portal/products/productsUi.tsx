@@ -229,3 +229,21 @@ export function ProductStatTile({
     </article>
   );
 }
+
+export function StockBadge({ value }: { value?: string | number | null }) {
+  const quantity = Number(value ?? 0);
+  const hasStock = Number.isFinite(quantity) && quantity > 0;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums",
+        hasStock ? "bg-[#E8F0FE] text-[#246FC1]" : "bg-[#FDEBED] text-[#9B2C3F]"
+      )}
+      title={hasStock ? "Existencias disponibles" : "Sin unidades disponibles"}
+    >
+      {hasStock
+        ? new Intl.NumberFormat("es-CO", { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(quantity)
+        : "Sin existencias"}
+    </span>
+  );
+}

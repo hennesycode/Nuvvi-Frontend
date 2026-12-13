@@ -72,6 +72,7 @@ export interface ProductListRow {
   product_type: ProductType | string;
   has_variants?: boolean;
   variant_count?: number;
+  total_stock?: string | null;
   cost?: string | number | null;
   base_price?: string | number | null;
   final_price?: string | number | null;
