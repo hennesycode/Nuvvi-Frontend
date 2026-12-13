@@ -283,7 +283,7 @@ export function AdminProfilePage() {
             </div>
 
             <div className="flex flex-col gap-3 border-t border-[#EEF6FC] pt-5 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs leading-5 text-[#6C8398]">Estos datos son personales y se usan para identificar tu acceso administrativo.</p>
+              <p className="text-xs leading-5 text-[#6C8398]">Estos datos son personales y se usan para identificar tu cuenta de acceso.</p>
               <Button onClick={saveProfile} disabled={updateProfileMutation.isPending} className="h-11 rounded-xl bg-[#4F9FF0] px-5 hover:bg-[#246FC1]"><Save size={16} className="mr-2" />{updateProfileMutation.isPending ? "Guardando..." : "Guardar cambios"}</Button>
             </div>
           </div>
