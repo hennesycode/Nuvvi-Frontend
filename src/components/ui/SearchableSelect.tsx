@@ -39,8 +39,6 @@ interface MenuPosition {
   maxHeight: number;
 }
 
-const ITEM_HEIGHT = 44;
-
 export function SearchableSelect({
   options,
   value,
