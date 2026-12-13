@@ -2,7 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { PortalLayout } from "@/components/layout/PortalLayout";
-import { useCurrentUser } from "@/hooks/use-auth";
+import { isInternalAdmin, useCurrentUser } from "@/hooks/use-auth";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
@@ -34,19 +34,15 @@ const legalRoutes = [
   "seguridad",
 ];
 
-function PrivateRoute({ children }: { children: React.ReactNode }) {
+function ScopedRoute({ children, scope }: { children: React.ReactNode; scope: "admin" | "portal" }) {
   const token = localStorage.getItem("access_token");
-  if (!token) return <Navigate to="/login" replace />;
-  return <>{children}</>;
-}
-
-function AdminRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem("access_token");
-  const { data: user, isLoading } = useCurrentUser();
+  const { data: user, isLoading, isError } = useCurrentUser();
   if (!token) return <Navigate to="/login" replace />;
   if (isLoading) return null;
-  const isInternalAdmin = Boolean(user?.is_superuser || user?.is_staff || user?.admin_role);
-  if (!isInternalAdmin) return <Navigate to="/app/dashboard" replace />;
+  if (isError || !user || !user.is_active) return <Navigate to="/login" replace />;
+  const internal = isInternalAdmin(user);
+  if (scope === "admin" && !internal) return <Navigate to="/app/dashboard" replace />;
+  if (scope === "portal" && internal) return <Navigate to="/admin/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -61,9 +57,9 @@ export function AppRoutes() {
       ))}
       <Route
         element={
-          <AdminRoute>
+          <ScopedRoute scope="admin">
             <AdminLayout />
-          </AdminRoute>
+          </ScopedRoute>
         }
       >
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
@@ -80,9 +76,9 @@ export function AppRoutes() {
       <Route
         path="/app"
         element={
-          <PrivateRoute>
+          <ScopedRoute scope="portal">
             <PortalLayout />
-          </PrivateRoute>
+          </ScopedRoute>
         }
       >
         <Route index element={<Navigate to="/app/dashboard" replace />} />
@@ -118,6 +114,7 @@ export function AppRoutes() {
           }
         />
         <Route path="suscripcion" element={<PortalSubscriptionPage />} />
+        <Route path="perfil" element={<AdminProfilePage />} />
         <Route
           path="configuracion"
           element={
@@ -132,9 +129,9 @@ export function AppRoutes() {
       <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
       <Route
         element={
-          <PrivateRoute>
+          <ScopedRoute scope="admin">
             <AppLayout />
-          </PrivateRoute>
+          </ScopedRoute>
         }
       >
         <Route path="/tenants" element={<TenantsPage />} />
