@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowUpRight, FileText, Pencil, Plus, ReceiptText, Search, SearchX, TimerReset, Trash2, XCircle } from "lucide-react";
+import { AlertCircle, ArrowUpRight, FileText, Pencil, Plus, ReceiptText, Search, SearchX, TimerReset, Trash2, XCircle, Palette } from "lucide-react";
 import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
@@ -10,6 +10,8 @@ import { inventoryApiError } from "./inventoryValidation";
 import { inventoryToast } from "./inventoryToast";
 import { useDebouncedValue } from "./useInventoryAvailability";
 import type { InvoiceRow, InvoiceSummary } from "./billing/billingTypes";
+import { InvoiceDetailModal } from "./billing/InvoiceDetailModal";
+import { AppearanceModal } from "./billing/AppearanceModal";
 
 const PAGE_SIZE = 20;
 const field = "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]";
@@ -47,17 +49,26 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
   const company = portal?.active_company;
   const companyId = company?.id || "";
   const canManage = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(company?.role_label || "");
+  const canAppearance = ["Titular", "Owner", "Admin"].includes(company?.role_label || "");
   const isDrafts = mode === "drafts";
   const [searchInput, setSearchInput] = useState("");
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const search = useDebouncedValue(searchInput, 340);
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
-  const [detail, setDetail] = useState<InvoiceRow | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [detailId, setDetailId] = useState(() => searchParams.get("invoice") || "");
+  const initialDetailTab = (searchParams.get("tab") as "summary" | "invoice" | "documents" | "emails" | "activity" | null) || "summary";
   const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const closeDetail = () => {
+    setDetailId("");
+    if (searchParams.has("invoice")) setSearchParams({}, { replace: true });
+  };
 
   useEffect(() => {
     setPage(1);
@@ -65,7 +76,6 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
     setStatus("");
     setDateFrom("");
     setDateTo("");
-    setDetail(null);
     setDeleteTarget(null);
   }, [companyId, mode]);
 
@@ -135,7 +145,10 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
             {company && <p className="mt-2 text-xs font-semibold text-[#39566F]">{company.legal_name} · {company.role_label} · {company.environment}</p>}
           </div>
         </div>
-        {canManage && <button type="button" className={primary} onClick={() => navigate("/app/facturacion/nueva")}><Plus size={15} className="mr-1 inline" /> Nueva factura</button>}
+        <div className="flex flex-wrap items-center gap-2">
+          {canAppearance && <button type="button" className={secondary} onClick={() => setAppearanceOpen(true)}><Palette size={14} className="mr-1 inline" /> Apariencia</button>}
+          {canManage && <button type="button" className={primary} onClick={() => navigate("/app/facturacion/nueva")}><Plus size={15} className="mr-1 inline" /> Nueva factura</button>}
+        </div>
       </header>
 
       {!contextLoading && !companyId && <p role="alert" className="text-sm text-[#9B2C3F]">Selecciona una empresa para consultar su facturación.</p>}
@@ -221,7 +234,7 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                               <button type="button" className="rounded-xl border border-[#E3A6AE] bg-white px-3 py-2 text-xs font-bold text-[#9B2C3F] hover:bg-[#FFF6F7]" onClick={() => setDeleteTarget(row)}><Trash2 size={12} className="mr-1 inline" /> Eliminar</button>
                             </>
                           ) : (
-                            <button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button>
+                            <button type="button" className={secondary} onClick={() => setDetailId(row.id)}>Ver</button>
                           )}
                         </div>
                       </td>
@@ -244,7 +257,7 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                         <button type="button" className="rounded-xl border border-[#E3A6AE] bg-white px-3 py-2 text-xs font-bold text-[#9B2C3F]" onClick={() => setDeleteTarget(row)}>Eliminar</button>
                       </span>
                     ) : (
-                      <button type="button" className={secondary} onClick={() => setDetail(row)}>Ver</button>
+                      <button type="button" className={secondary} onClick={() => setDetailId(row.id)}>Ver</button>
                     )}
                   </div>
                 </article>
@@ -261,24 +274,27 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
       </section>
 
       <section className="rounded-2xl border border-[#D9ECFA] bg-[#FBFDFF] p-4 text-xs text-[#526E85]">
-        <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>Los borradores no se emiten, no consumen numeración DIAN ni descuentan existencias. La emisión electrónica llega en una fase posterior.</span></p>
+        <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>Los borradores no se emiten, no consumen numeración DIAN ni descuentan existencias. Las facturas validadas conservan sus documentos fiscales en almacenamiento privado.</span></p>
       </section>
 
-      <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={detail ? `Factura ${detail.display_number}` : "Detalle de factura"} size="lg">
-        {detail && (
-          <div className="space-y-3 text-sm text-[#39566F]">
-            <div className="grid gap-3 rounded-2xl bg-[#F8FCFF] p-4 sm:grid-cols-2">
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Cliente</span>{detail.customer_name}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Identificación</span>{detail.customer_dni}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Estado</span>{detail.status_label}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Total</span>{formatMoney(detail.total)}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Fecha</span>{formatDate(detail.issued_at || detail.updated_at)}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">UUID</span>{detail.document_uuid || "—"}</p>
-            </div>
-            <p className="flex items-center gap-2 text-xs text-[#8A5A12]"><AlertCircle size={14} /> La vista PDF/XML y el detalle fiscal se habilitan en fases posteriores.</p>
-          </div>
-        )}
-      </Modal>
+      {appearanceOpen && companyId && (
+        <AppearanceModal
+          open
+          companyId={companyId}
+          companyName={company?.legal_name || ""}
+          onClose={() => setAppearanceOpen(false)}
+        />
+      )}
+
+      {detailId && (
+        <InvoiceDetailModal
+          invoiceId={detailId}
+          companyId={companyId}
+          canWrite={canManage}
+          initialTab={initialDetailTab}
+          onClose={closeDetail}
+        />
+      )}
 
       <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Eliminar borrador" size="sm">
         <p className="text-sm text-[#39566F]">¿Eliminar el borrador de {deleteTarget?.customer_name}? Esta acción no se puede deshacer.</p>

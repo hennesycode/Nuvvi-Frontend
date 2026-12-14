@@ -2,7 +2,8 @@ import { sileo } from "sileo";
 
 const BASE = {
   roundness: 18,
-  position: "bottom-right",
+  // Arriba a la derecha evita que el aviso tape el footer de los modales en móvil.
+  position: "top-right",
 } as const;
 
 /**

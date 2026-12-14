@@ -213,18 +213,24 @@ export function EmissionResultModal({
   open,
   state,
   total,
+  pdfUrl,
+  documentsPending,
   onClose,
   onView,
   onNew,
+  onEmail,
   onReconcile,
   reconciling,
 }: {
   open: boolean;
   state: EmissionState;
   total: number;
+  pdfUrl?: string;
+  documentsPending?: boolean;
   onClose: () => void;
   onView: () => void;
   onNew: () => void;
+  onEmail: () => void;
   onReconcile: () => void;
   reconciling: boolean;
 }) {
@@ -236,7 +242,10 @@ export function EmissionResultModal({
       footer={
         <>
           <button type="button" className={secondary} onClick={onClose}>Cerrar</button>
+          {validated && pdfUrl && <a className={secondary} href={pdfUrl} target="_blank" rel="noreferrer">Descargar PDF</a>}
+          {validated && pdfUrl && <button type="button" className={secondary} onClick={() => window.open(`${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`, "_blank", "noopener,noreferrer")}>Imprimir</button>}
           {validated && <button type="button" className={secondary} onClick={onNew}>Crear nueva factura</button>}
+          {validated && <button type="button" className={secondary} onClick={onEmail}>Enviar por correo</button>}
           {validated && <button type="button" className={primary} onClick={onView}>Ver factura</button>}
           {uncertain && <button type="button" className={primary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
           {rejected && <button type="button" className={primary} onClick={onNew}>Crear nueva factura</button>}
@@ -256,6 +265,7 @@ export function EmissionResultModal({
           <StatusRow label="Estado fiscal" value={state.invoiceStatus} tone={validated ? "ok" : rejected ? "error" : "warn"} />
           <StatusRow label="Inventario" value={state.inventoryState || "pendiente"} tone={state.inventoryState === "confirmed" ? "ok" : "warn"} />
           <StatusRow label="Cupo" value={state.quotaState || "pendiente"} tone={state.quotaState === "consumed" ? "ok" : "warn"} />
+          {validated && <StatusRow label="Documento PDF" value={pdfUrl ? "Disponible" : documentsPending ? "Preparando" : "No disponible"} tone={pdfUrl ? "ok" : "warn"} />}
           {state.cufe && <StatusRow label="CUFE" value={state.cufe} />}
         </div>
         {rejected && state.rejectionReason && <p className="rounded-xl bg-[#FFF6F7] p-3 text-left text-xs text-[#9B2C3F]">{state.rejectionReason}</p>}

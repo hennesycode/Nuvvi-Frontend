@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import apiClient from "@/api/client";
+import { API_URL } from "@/config/env";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
@@ -459,6 +460,28 @@ export function InvoiceCreatePage() {
 
   const emissionData = emissionQuery.data;
   const refetchEmission = emissionQuery.refetch;
+
+  const emissionDocumentsQuery = useQuery({
+    queryKey: ["invoice-documents", companyId, emissionInvoiceId],
+    enabled: Boolean(companyId && emissionInvoiceId && resultOpen && emissionState.invoiceStatus === "validated" && !emissionState.simulated),
+    retry: false,
+    queryFn: async () => (await apiClient.get<{ documents: Record<string, any>[]; availability: Record<string, any> }>(`/invoicing/invoices/${emissionInvoiceId}/documents/`, { params: { company_id: companyId } })).data,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return 2500;
+      const pdf = data.availability?.pdf;
+      if (pdf?.available || pdf?.status === "missing" || pdf?.status === "failed") return false;
+      return 2500;
+    },
+  });
+  const emissionPdf = emissionDocumentsQuery.data?.documents?.find((item) => item.document_type === "pdf" && item.status === "available");
+  const emissionPdfUrl = emissionPdf ? `${API_URL}${emissionPdf.signed_path}` : undefined;
+  const documentsPending = Boolean(
+    emissionState.invoiceStatus === "validated" &&
+      !emissionState.simulated &&
+      !emissionPdfUrl &&
+      emissionDocumentsQuery.data?.availability?.pdf?.status !== "missing"
+  );
 
   useEffect(() => {
     const data = emissionData as Record<string, any> | undefined;
@@ -1372,8 +1395,11 @@ export function InvoiceCreatePage() {
         open={resultOpen}
         state={emissionState}
         total={emissionTotal}
+        pdfUrl={emissionPdfUrl}
+        documentsPending={documentsPending}
         onClose={() => setResultOpen(false)}
-        onView={() => { setResultOpen(false); navigate("/app/facturacion"); }}
+        onView={() => { setResultOpen(false); navigate(`/app/facturacion?invoice=${emissionInvoiceId}`); }}
+        onEmail={() => { setResultOpen(false); navigate(`/app/facturacion?invoice=${emissionInvoiceId}&tab=emails`); }}
         onNew={() => { window.location.assign("/app/facturacion/nueva"); }}
         onReconcile={reconcileEmission}
         reconciling={reconciling}

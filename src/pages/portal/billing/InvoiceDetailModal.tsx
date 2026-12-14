@@ -1,0 +1,440 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  FileCode2,
+  FileText,
+  Loader2,
+  Mail,
+  PackageCheck,
+  Printer,
+  RefreshCw,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
+import apiClient from "@/api/client";
+import { Modal } from "@/components/ui/Modal";
+import { API_URL } from "@/config/env";
+import { inventoryApiError } from "../inventoryValidation";
+import { inventoryToast } from "../inventoryToast";
+import { formatMoneyCOP } from "./money";
+
+type Tab = "summary" | "invoice" | "documents" | "emails" | "activity";
+
+type DocumentEntry = {
+  id: string;
+  document_type: string;
+  document_type_label: string;
+  source: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  status: string;
+  version: number;
+  integrity_status: string;
+  signed_path: string;
+};
+
+type AvailabilityEntry = { available: boolean; document_id: string; size_bytes: number; status: string; error: string };
+
+type DetailLine = {
+  id: string;
+  product_name: string;
+  variant_sku: string;
+  quantity: string;
+  unit_price: string;
+  discount_amount: string;
+  tax_amount: string;
+  total: string;
+};
+
+type DetailPayment = {
+  id: string;
+  means_payment_name: string;
+  value_paid: string;
+  due_date: string | null;
+};
+
+type Delivery = {
+  id: string;
+  attempt: number;
+  status: string;
+  status_label: string;
+  recipients: string[];
+  result: string;
+  error: string;
+  created_at: string;
+};
+
+type Activity = { type: string; status: string; label: string; detail: string; at: string };
+
+type InvoiceDetail = {
+  id: string;
+  status: string;
+  status_label: string;
+  display_number: string;
+  environment: string;
+  customer_name: string;
+  customer_dni: string;
+  fiscal_number: string;
+  cufe: string;
+  total: string;
+  subtotal_net: string;
+  tax_total: string;
+  line_discount_total: string;
+  global_discount_total: string;
+  payment_terms: string;
+  issued_at: string | null;
+  validated_at: string | null;
+  document_uuid: string | null;
+  lines: DetailLine[];
+  payments: DetailPayment[];
+  documents: Record<string, AvailabilityEntry>;
+  deliveries: Delivery[];
+  activity: Activity[];
+  attempt: { status: string; simulated: boolean; message: string; dian_status_code: string } | null;
+};
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: "summary", label: "Resumen" },
+  { key: "invoice", label: "Factura" },
+  { key: "documents", label: "Documentos" },
+  { key: "emails", label: "Envíos" },
+  { key: "activity", label: "Actividad" },
+];
+
+const primary = "rounded-xl bg-[#246FC1] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
+const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-xs font-bold text-[#246FC1] disabled:opacity-40";
+
+function formatDate(value: string | null | undefined) {
+  return value ? new Date(value).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
+}
+
+function formatBytes(value: number) {
+  if (!value) return "—";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function signedUrl(path: string, inline = false) {
+  return `${API_URL}${path}${inline ? "&inline=1" : ""}`;
+}
+
+function availabilityFor(detail: InvoiceDetail | undefined, docs: DocumentEntry[], type: string) {
+  const available = docs.find((item) => item.document_type === type && item.status === "available");
+  if (available) return { available: true, document_id: available.id, size_bytes: available.size_bytes, status: "available", error: "" };
+  return detail?.documents?.[type] || { available: false, document_id: "", size_bytes: 0, status: "pending", error: "" };
+}
+
+function StatusPill({ status, label }: { status: string; label?: string }) {
+  const tone =
+    status === "available" || status === "validated" || status === "sent"
+      ? "bg-[#D8F5EB] text-[#178C68]"
+      : status === "failed" || status === "rejected" || status === "missing" || status === "bounced"
+        ? "bg-[#FDEBED] text-[#9B2C3F]"
+        : "bg-[#FFF4E0] text-[#8A5A12]";
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${tone}`}>{label || status}</span>;
+}
+
+export function InvoiceDetailModal({
+  invoiceId,
+  companyId,
+  canWrite,
+  initialTab = "summary",
+  onClose,
+}: {
+  invoiceId: string;
+  companyId: string;
+  canWrite: boolean;
+  initialTab?: Tab;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const queryClient = useQueryClient();
+
+  const detail = useQuery({
+    queryKey: ["invoice-detail", companyId, invoiceId],
+    retry: false,
+    queryFn: async () => (await apiClient.get<InvoiceDetail>(`/invoicing/invoices/${invoiceId}/detail/`, { params: { company_id: companyId } })).data,
+  });
+
+  const documents = useQuery({
+    queryKey: ["invoice-documents", companyId, invoiceId],
+    retry: false,
+    enabled: Boolean(companyId && invoiceId),
+    queryFn: async () => (await apiClient.get<{ documents: DocumentEntry[]; availability: Record<string, AvailabilityEntry> }>(`/invoicing/invoices/${invoiceId}/documents/`, { params: { company_id: companyId } })).data,
+    refetchInterval: (query) => {
+      if (detail.data?.attempt?.simulated) return false;
+      const data = query.state.data;
+      if (!data) return 3000;
+      const pdf = data.availability?.pdf;
+      if (pdf?.available || pdf?.status === "missing" || pdf?.status === "failed") return false;
+      return 2000;
+    },
+  });
+
+  const invoice = detail.data;
+  const docs = documents.data?.documents || [];
+  const pdf = docs.find((item) => item.document_type === "pdf" && item.status === "available");
+  const simulated = Boolean(invoice?.attempt?.simulated);
+  const pdfAvailability = availabilityFor(invoice, docs, "pdf");
+  const canRecover = canWrite && invoice?.status === "validated" && !simulated;
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["invoice-detail", companyId, invoiceId] });
+    await queryClient.invalidateQueries({ queryKey: ["invoice-documents", companyId, invoiceId] });
+    await queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
+  };
+
+  const recover = async () => {
+    setRecovering(true);
+    try {
+      await apiClient.post(`/invoicing/invoices/${invoiceId}/documents/recover/`, {}, { params: { company_id: companyId } });
+      inventoryToast.info("Recuperación iniciada", "Los documentos se están obteniendo de MATIAS.");
+      window.setTimeout(() => { void refresh(); }, 2500);
+      window.setTimeout(() => { void refresh(); }, 6000);
+    } catch (error: any) {
+      inventoryToast.error("No se pudo recuperar", inventoryApiError(error?.response?.data) || "Intenta de nuevo.");
+    } finally {
+      setRecovering(false);
+    }
+  };
+
+  const sendEmail = async () => {
+    if (!email.trim()) {
+      inventoryToast.warning("Correo requerido", "Escribe al menos un destinatario.");
+      return;
+    }
+    setSending(true);
+    try {
+      await apiClient.post(`/invoicing/invoices/${invoiceId}/send-email/`, { email }, { params: { company_id: companyId } });
+      inventoryToast.success("Envío solicitado", "MATIAS procesará la entrega; el historial se actualizará.");
+      setEmail("");
+      window.setTimeout(() => { void refresh(); }, 2500);
+    } catch (error: any) {
+      inventoryToast.error("No se pudo enviar", inventoryApiError(error?.response?.data) || "Revisa el destinatario.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const copyCufe = async () => {
+    if (!invoice?.cufe) return;
+    try {
+      await navigator.clipboard.writeText(invoice.cufe);
+      inventoryToast.success("CUFE copiado");
+    } catch {
+      inventoryToast.warning("No se pudo copiar", invoice.cufe);
+    }
+  };
+
+  const printDocument = () => {
+    if (!pdf) return;
+    window.open(signedUrl(pdf.signed_path, true), "_blank", "noopener,noreferrer");
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={invoice ? `Factura ${invoice.display_number}` : "Detalle de factura"}
+      description={invoice ? `${invoice.customer_name} · ${invoice.environment}` : undefined}
+      size="full"
+      footer={
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={secondary} onClick={copyCufe} disabled={!invoice?.cufe}><Copy size={12} className="mr-1 inline" /> Copiar CUFE</button>
+            <button type="button" className={secondary} disabled={!pdf} onClick={() => pdf && window.open(signedUrl(pdf.signed_path, false), "_blank", "noopener,noreferrer")}><Download size={12} className="mr-1 inline" /> Descargar PDF</button>
+            <button type="button" className={secondary} disabled={!pdf} onClick={printDocument}><Printer size={12} className="mr-1 inline" /> Imprimir</button>
+          </div>
+          <button type="button" className={primary} onClick={onClose}>Cerrar</button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div role="tablist" aria-label="Secciones de la factura" className="flex gap-1 overflow-x-auto rounded-xl bg-[#F4F9FD] p-1">
+          {TABS.map((item) => (
+            <button
+              key={item.key}
+              role="tab"
+              type="button"
+              aria-selected={tab === item.key}
+              onClick={() => setTab(item.key)}
+              className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition ${tab === item.key ? "bg-white text-[#102F4B] shadow-sm" : "text-[#526E85] hover:text-[#102F4B]"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {detail.isLoading && <div className="h-48 animate-pulse rounded-2xl bg-[#F4F9FD]" />}
+        {detail.isError && (
+          <p role="alert" className="rounded-xl bg-[#FFF6F7] p-4 text-sm text-[#9B2C3F]">
+            No se pudo cargar la factura. {inventoryApiError((detail.error as any)?.response?.data)}
+            <button type="button" className="ml-2 font-bold underline" onClick={() => detail.refetch()}>Reintentar</button>
+          </p>
+        )}
+
+        {invoice && tab === "summary" && (
+          <div className="space-y-4 text-sm text-[#39566F]">
+            <div className="grid gap-3 rounded-2xl bg-[#F8FCFF] p-4 sm:grid-cols-2 lg:grid-cols-3">
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Cliente</span>{invoice.customer_name}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Identificación</span>{invoice.customer_dni}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Estado</span>{invoice.status_label}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Ambiente</span>{invoice.environment}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Emisión</span>{formatDate(invoice.issued_at)}</p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Validación</span>{formatDate(invoice.validated_at)}</p>
+              <p className="sm:col-span-2"><span className="block text-[10px] font-bold uppercase text-[#6C8398]">CUFE</span><span className="break-all font-mono text-xs">{invoice.cufe || "—"}</span></p>
+              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">UUID</span><span className="break-all font-mono text-xs">{invoice.document_uuid || "—"}</span></p>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-[#EEF6FC]">
+              <table className="w-full min-w-[620px] text-left text-xs">
+                <thead className="bg-[#F8FCFF] text-[10px] uppercase text-[#6C8398]">
+                  <tr><th className="px-3 py-2">Producto</th><th className="px-3 py-2 text-right">Cant.</th><th className="px-3 py-2 text-right">Precio</th><th className="px-3 py-2 text-right">Desc.</th><th className="px-3 py-2 text-right">Imp.</th><th className="px-3 py-2 text-right">Total</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F8FF]">
+                  {invoice.lines.map((line) => (
+                    <tr key={line.id}>
+                      <td className="px-3 py-2"><p className="font-semibold text-[#102F4B]">{line.product_name}</p><p className="text-[10px] text-[#526E85]">{line.variant_sku}</p></td>
+                      <td className="px-3 py-2 text-right tabular-nums">{line.quantity}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatMoneyCOP(line.unit_price)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatMoneyCOP(line.discount_amount)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatMoneyCOP(line.tax_amount)}</td>
+                      <td className="px-3 py-2 text-right font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(line.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1 rounded-2xl border border-[#EEF6FC] p-4 text-xs">
+                <div className="flex justify-between"><span>Subtotal</span><span>{formatMoneyCOP(invoice.subtotal_net)}</span></div>
+                <div className="flex justify-between"><span>Descuentos</span><span>−{formatMoneyCOP(Number(invoice.line_discount_total) + Number(invoice.global_discount_total))}</span></div>
+                <div className="flex justify-between"><span>Impuestos</span><span>{formatMoneyCOP(invoice.tax_total)}</span></div>
+                <div className="mt-2 flex justify-between border-t border-[#EEF6FC] pt-2 text-base font-extrabold text-[#102F4B]"><span>Total</span><span>{formatMoneyCOP(invoice.total)}</span></div>
+              </div>
+              <div className="space-y-2 rounded-2xl border border-[#EEF6FC] p-4 text-xs">
+                <p className="text-[10px] font-bold uppercase text-[#6C8398]">Medios de pago</p>
+                {invoice.payments.length ? invoice.payments.map((payment) => (
+                  <div key={payment.id} className="flex justify-between"><span>{payment.means_payment_name || "Pago"}</span><span className="font-bold">{formatMoneyCOP(payment.value_paid)}</span></div>
+                )) : <p>Contado</p>}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {invoice && tab === "invoice" && (
+          <div className="space-y-3">
+            {simulated && (
+              <p className="flex items-start gap-2 rounded-xl bg-[#FFF8E8] p-3 text-xs text-[#8A5A12]"><AlertTriangle size={15} className="mt-0.5" /> Documento simulado: no existe una representación gráfica fiscal real.</p>
+            )}
+            {pdf ? (
+              <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-[#F4F9FD]">
+                <iframe title="Representación gráfica de la factura" src={signedUrl(pdf.signed_path, true)} className="h-[65vh] w-full bg-white" />
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-[#D9ECFA] bg-[#FBFDFF] p-8 text-center text-sm text-[#526E85]">
+                {simulated ? <ShieldCheck className="mx-auto mb-2 text-[#8AA0B3]" size={28} /> : <Loader2 className="mx-auto mb-2 animate-spin text-[#246FC1]" size={26} />}
+                <p className="font-bold text-[#102F4B]">{simulated ? "Sin PDF fiscal" : "Preparando documento"}</p>
+                <p className="mt-1 text-xs">{pdfAvailability.error || "La representación gráfica se recuperará y almacenará una sola vez."}</p>
+                {canRecover && (
+                  <button type="button" className={`${secondary} mt-3`} onClick={recover} disabled={recovering}>
+                    <RefreshCw size={12} className={`mr-1 inline ${recovering ? "animate-spin" : ""}`} /> Recuperar documentos
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {(tab === "documents" || tab === "invoice") && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase text-[#6C8398]">Documentos conservados</p>
+              <div className="flex gap-2">
+                {canRecover && <button type="button" className={secondary} onClick={recover} disabled={recovering}><RefreshCw size={12} className={`mr-1 inline ${recovering ? "animate-spin" : ""}`} /> Recuperar</button>}
+              </div>
+            </div>
+            {documents.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-[#F4F9FD]" /> : docs.length ? (
+              <ul className="divide-y divide-[#F1F8FF] rounded-2xl border border-[#EEF6FC]">
+                {docs.map((doc) => (
+                  <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs">
+                    <div className="flex items-center gap-2">
+                      {doc.document_type === "xml" ? <FileCode2 size={16} className="text-[#246FC1]" /> : doc.document_type === "pdf" ? <FileText size={16} className="text-[#9B2C3F]" /> : <PackageCheck size={16} className="text-[#178C68]" />}
+                      <div>
+                        <p className="font-bold text-[#102F4B]">{doc.document_type_label} <span className="text-[10px] font-normal text-[#6C8398]">v{doc.version}</span></p>
+                        <p className="text-[10px] text-[#526E85]">{doc.name} · {formatBytes(doc.size_bytes)} · SHA-256 {doc.sha256.slice(0, 12)}…</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusPill status={doc.status} label={doc.status === "available" ? "Disponible" : doc.status} />
+                      {doc.status === "available" && <a className={secondary} href={signedUrl(doc.signed_path, false)} target="_blank" rel="noreferrer"><Download size={12} className="mr-1 inline" /> Descargar</a>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl bg-[#FBFDFF] p-4 text-xs text-[#526E85]">Aún no hay archivos conservados para esta factura.</p>
+            )}
+          </div>
+        )}
+
+        {invoice && tab === "emails" && (
+          <div className="space-y-3 text-sm">
+            {canWrite && invoice.status === "validated" && (
+              <div className="space-y-2 rounded-2xl border border-[#EEF6FC] p-4">
+                <label className="block text-xs font-semibold text-[#39566F]">Enviar por correo
+                  <input className="mt-1 h-10 w-full rounded-xl border border-[#D9ECFA] px-3 text-sm" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="cliente@empresa.com, otro@empresa.com" aria-label="Destinatarios" />
+                </label>
+                <button type="button" className={primary} onClick={sendEmail} disabled={sending}>
+                  {sending ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <Mail size={14} className="mr-1 inline" />} Enviar factura
+                </button>
+                <p className="text-[10px] text-[#6C8398]">El envío usa la marca NUVVI configurada. El estado fiscal no depende del correo.</p>
+              </div>
+            )}
+            {invoice.deliveries.length ? (
+              <ul className="divide-y divide-[#F1F8FF] rounded-2xl border border-[#EEF6FC]">
+                {invoice.deliveries.map((delivery) => (
+                  <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+                    <div>
+                      <p className="font-bold text-[#102F4B]">Intento {delivery.attempt} · {delivery.recipients.join(", ")}</p>
+                      <p className="text-[10px] text-[#526E85]">{formatDate(delivery.created_at)} {delivery.result ? `· ${delivery.result}` : ""}</p>
+                    </div>
+                    <StatusPill status={delivery.status} label={delivery.status_label} />
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="rounded-xl bg-[#FBFDFF] p-4 text-xs text-[#526E85]">Sin envíos registrados.</p>}
+          </div>
+        )}
+
+        {invoice && tab === "activity" && (
+          <ol className="space-y-3 text-xs">
+            {invoice.activity.length ? invoice.activity.map((event, index) => (
+              <li key={`${event.type}-${index}`} className="flex gap-3 rounded-xl border border-[#EEF6FC] p-3">
+                <span className={`mt-0.5 ${event.status === "failed" || event.status === "rejected" ? "text-[#9B2C3F]" : event.status === "sent" || event.status === "available" || event.status === "validated" ? "text-[#178C68]" : "text-[#8A5A12]"}`}>
+                  {event.status === "failed" || event.status === "rejected" ? <XCircle size={16} /> : event.status === "sent" || event.status === "available" || event.status === "validated" ? <Check size={16} /> : <RefreshCw size={16} />}
+                </span>
+                <div>
+                  <p className="font-bold text-[#102F4B]">{event.label} <StatusPill status={event.status} /></p>
+                  {event.detail && <p className="mt-0.5 text-[#526E85]">{event.detail}</p>}
+                  <p className="mt-0.5 text-[10px] text-[#6C8398]">{formatDate(event.at)}</p>
+                </div>
+              </li>
+            )) : <p className="text-[#526E85]">Sin actividad registrada.</p>}
+          </ol>
+        )}
+      </div>
+    </Modal>
+  );
+}
