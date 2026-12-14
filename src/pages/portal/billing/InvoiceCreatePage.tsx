@@ -946,7 +946,11 @@ export function InvoiceCreatePage() {
     onError: (error: any) => inventoryToast.error("No se pudo eliminar", safeErrorMessage(error, "No se pudo eliminar el borrador.")),
   });
 
-  const addVariantDirectly = async (detailData: ProductDetailRecord, variant: ProductVariantRecord) => {
+  const addVariantDirectly = async (
+    detailData: ProductDetailRecord,
+    variant: ProductVariantRecord,
+    listProduct?: ProductListRow
+  ) => {
     setMessage("");
     let targetLocationId = location;
     let availableInTarget: number | null = location ? availableFor(variant.id) : null;
@@ -1011,6 +1015,10 @@ export function InvoiceCreatePage() {
       fixed_amount: toNumber(tax.fixed_amount),
     }));
 
+    const primaryImg = detailData.images?.find((img) => img.is_primary) || detailData.images?.[0];
+    const resolvedImageId = detailData.primary_image_id ?? primaryImg?.id ?? listProduct?.primary_image_id ?? null;
+    const resolvedImageUrls = detailData.primary_image_urls ?? primaryImg?.urls ?? listProduct?.primary_image_urls;
+
     let exceeded = false;
     setLines((current) => {
       const existing = current.find(
@@ -1046,8 +1054,8 @@ export function InvoiceCreatePage() {
           discount_type: "",
           discount_value: "0",
           discount_reason: "",
-          image_id: detailData.primary_image_id,
-          image_urls: detailData.primary_image_urls,
+          image_id: resolvedImageId,
+          image_urls: resolvedImageUrls,
         },
       ];
     });
@@ -1082,7 +1090,7 @@ export function InvoiceCreatePage() {
         return;
       }
       if (activeVariants.length === 1) {
-        await addVariantDirectly(detailData, activeVariants[0]);
+        await addVariantDirectly(detailData, activeVariants[0], product);
       } else {
         setPendingProduct(detailData);
         setProductSearch("");
