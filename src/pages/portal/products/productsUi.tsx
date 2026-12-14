@@ -242,7 +242,7 @@ export function StockBadge({ value }: { value?: string | number | null }) {
       title={hasStock ? "Existencias disponibles" : "Sin unidades disponibles"}
     >
       {hasStock
-        ? new Intl.NumberFormat("es-CO", { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(quantity)
+        ? new Intl.NumberFormat("es-CO", { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(quantity)
         : "Sin existencias"}
     </span>
   );

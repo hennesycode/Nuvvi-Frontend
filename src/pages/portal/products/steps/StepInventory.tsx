@@ -69,6 +69,7 @@ export function StepInventory({
             label="Stock actual"
             htmlFor="stock-initial"
             error={editing ? null : showError("initialStock")}
+            tooltip="Cantidad de unidades físicas con las que arranca el producto en inventario (solo enteros). Ej: 10. Al guardar se crea la entrada inicial automáticamente."
             hint={
               editing
                 ? "En edición, las existencias se ajustan desde Movimientos de stock."
@@ -90,6 +91,7 @@ export function StepInventory({
             label="Punto de reposición"
             htmlFor="stock-reorder"
             error={showError("reorderPoint")}
+            tooltip="Cantidad mínima de alerta para saber cuándo volver a comprar o producir este artículo (solo enteros). Ej: 5."
             hint="Opcional. Solo números enteros sin decimales para alertas de reabastecimiento."
           >
             <TextInput
@@ -129,6 +131,7 @@ export function StepInventory({
             htmlFor="stock-warehouse"
             required={requiresLocation}
             error={showError("warehouse")}
+            tooltip="Bodega o sede principal donde se almacena este producto. Ej: PRINCIPAL o BODEGA NORTE."
             hint="Solo almacenes activos de la empresa."
           >
             <SearchableSelect
@@ -149,6 +152,7 @@ export function StepInventory({
             htmlFor="stock-location"
             required={requiresLocation}
             error={showError("location")}
+            tooltip="Estantería, pasillo o posición exacta dentro del almacén donde se guarda el stock. Ej: A-1 o ESTANTE 2."
             hint={state.stock.warehouse ? "Ubicaciones del almacén seleccionado." : "Selecciona primero un almacén."}
           >
             <SearchableSelect

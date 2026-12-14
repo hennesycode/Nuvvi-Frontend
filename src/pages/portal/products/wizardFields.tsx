@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { AlertCircle, Check, Info, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AvailabilitySnapshot } from "./productForm";
 
@@ -42,6 +42,26 @@ export function FormSection({
   );
 }
 
+export function FieldInfo({ text }: { text: string }) {
+  return (
+    <span className="group relative inline-flex align-middle">
+      <button
+        type="button"
+        aria-label="Información sobre este campo"
+        className="rounded-full p-0.5 text-[#6C8398] transition-colors hover:text-[#246FC1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]"
+      >
+        <Info size={13} />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-0 top-full z-[120] mt-1.5 w-64 max-w-[calc(100vw-3rem)] rounded-xl bg-[#102F4B] px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-[0_10px_28px_rgba(16,47,75,0.28)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 export function Field({
   label,
   htmlFor,
@@ -49,6 +69,7 @@ export function Field({
   hint,
   error,
   counter,
+  tooltip,
   children,
 }: {
   label: string;
@@ -57,19 +78,23 @@ export function Field({
   hint?: string;
   error?: string | null;
   counter?: string;
+  tooltip?: string;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={htmlFor} className="text-xs font-bold text-[#39566F]">
-          {label}
-          {required && (
-            <span className="ml-0.5 text-[#C94455]" aria-hidden="true">
-              *
-            </span>
-          )}
-        </label>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <label htmlFor={htmlFor} className="text-xs font-bold text-[#39566F]">
+            {label}
+            {required && (
+              <span className="ml-0.5 text-[#C94455]" aria-hidden="true">
+                *
+              </span>
+            )}
+          </label>
+          {tooltip && <FieldInfo text={tooltip} />}
+        </div>
         {counter && <span className="text-[10px] font-medium text-[#8AA0B3]">{counter}</span>}
       </div>
       {children}

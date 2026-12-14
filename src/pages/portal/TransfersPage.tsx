@@ -67,8 +67,8 @@ const STATUS_STYLE: Record<string, string> = {
 function formatQty(value: string | number | null | undefined) {
   const number = Number(value ?? 0);
   return Number.isFinite(number)
-    ? number.toLocaleString("es-CO", { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-    : "0.000";
+    ? number.toLocaleString("es-CO", { minimumFractionDigits: 0, maximumFractionDigits: 3 })
+    : "0";
 }
 
 function formatDate(value: string | null) {

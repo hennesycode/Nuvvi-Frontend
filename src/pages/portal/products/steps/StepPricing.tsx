@@ -16,7 +16,7 @@ import { computePricing, formatCOP, formatPercent, normalizeDecimalText } from "
 import { PRICE_MODE_OPTIONS } from "../productTypes";
 import type { StepPricingProps } from "../stepTypes";
 import type { VariantDraft } from "../productTypes";
-import { Field, FormSection, InlineAlert, MoneyInput, Switch, TextInput } from "../wizardFields";
+import { Field, FieldInfo, FormSection, InlineAlert, MoneyInput, Switch, TextInput } from "../wizardFields";
 
 const BEHAVIOR_OPTIONS = [
   { value: "taxed", label: "Gravado", description: "Aplica los impuestos seleccionados.", icon: ReceiptText },
@@ -131,7 +131,10 @@ export function StepPricing({
 
         <div className="mt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold text-[#39566F]">Impuestos del producto</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-xs font-bold text-[#39566F]">Impuestos del producto</p>
+              <FieldInfo text="Impuestos aplicables al vender este producto (ej. IVA 19%, Impoconsumo 8%). Si es exento o excluido, no selecciones ninguno." />
+            </div>
             <span className="text-[11px] font-semibold text-[#526E85]">
               {taxTotals.totalTaxRate !== "0" ? `${formatPercent(taxTotals.totalTaxRate)} %` : "Sin tasa"} ·{" "}
               {formatCOP(taxTotals.totalFixedAmount)} fijo
@@ -262,7 +265,12 @@ export function StepPricing({
               </Field>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Costo" htmlFor="pricing-cost" hint="Costo unitario de esta presentación. Es opcional si tu rol no gestiona costos.">
+              <Field
+                label="Costo"
+                htmlFor="pricing-cost"
+                tooltip="Cuánto te cuesta comprar o producir 1 unidad (sin IVA si eres responsable). Ej: 20.000. Sirve para calcular tu utilidad y margen real."
+                hint="Costo unitario de esta presentación. Es opcional si tu rol no gestiona costos."
+              >
                 <MoneyInput
                   id="pricing-cost"
                   value={selected?.cost || ""}
@@ -271,7 +279,11 @@ export function StepPricing({
                   ariaLabel="Costo de la presentación"
                 />
               </Field>
-              <Field label="Modalidad de precio" htmlFor="pricing-mode">
+              <Field
+                label="Modalidad de precio"
+                htmlFor="pricing-mode"
+                tooltip="Elige cómo calcular el precio: «Precio directo» (escribes el valor), «Recargo sobre costo» (sumas un % al costo) o «Margen deseado» (% de ganancia sobre la base)."
+              >
                 <SearchableSelect
                   id="pricing-mode"
                   options={PRICE_MODE_OPTIONS}
@@ -292,6 +304,13 @@ export function StepPricing({
                 }
                 htmlFor="pricing-value"
                 error={showError(`variant-${variantIndex}-pricing`)}
+                tooltip={
+                  selected?.priceMode === "markup"
+                    ? "Porcentaje que le sumas al costo para fijar el precio base. Ej: si el costo es $ 20.000 y pones 50%, la base será $ 30.000 (y luego se suman impuestos)."
+                    : selected?.priceMode === "margin"
+                    ? "Porcentaje de utilidad que quieres ganar sobre el precio base (antes de IVA). Ej: si el costo es $ 20.000 y pones 50%, la base será $ 40.000 (equivale a 100% de recargo)."
+                    : "Valor de venta de la presentación. Ej: 28.560. Activa «El precio incluye impuestos» si ese valor ya incluye IVA."
+                }
                 hint={
                   selected?.priceMode === "markup"
                     ? "Se suma al costo para obtener el precio de venta."
@@ -324,14 +343,26 @@ export function StepPricing({
               </Field>
               <div className="flex items-end">
                 <div className="w-full">
-                  <Switch
-                    checked={selected?.priceMode === "direct" ? Boolean(selected?.priceIncludesTax) : false}
-                    onChange={(next) => patchVariant(variantIndex, { priceIncludesTax: next })}
-                    label="El precio incluye impuestos"
-                    description="Si está activo, el precio ingresado es el valor final con impuestos."
-                    disabled={selected?.priceMode !== "direct"}
-                    disabledNote="En recargo o margen, el porcentaje define la base y los impuestos se suman al final."
-                  />
+                  {selected?.priceMode === "direct" ? (
+                    <Switch
+                      checked={Boolean(selected?.priceIncludesTax)}
+                      onChange={(next) => patchVariant(variantIndex, { priceIncludesTax: next })}
+                      label="El precio incluye impuestos"
+                      description="Si está activo, el precio ingresado es el valor final con impuestos."
+                    />
+                  ) : (
+                    <div className="flex items-start gap-2 rounded-xl border border-[#EAF3FB] bg-[#F8FCFF] px-3.5 py-2.5 text-[11px] leading-snug text-[#526E85]">
+                      <Info size={14} className="mt-0.5 shrink-0 text-[#246FC1]" />
+                      <span>
+                        En{" "}
+                        <strong>
+                          {selected?.priceMode === "margin" ? "Margen deseado" : "Recargo sobre costo"}
+                        </strong>
+                        , el porcentaje se calcula sobre la <strong>base gravable</strong> (utilidad real) y los
+                        impuestos se suman automáticamente para obtener el precio final.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

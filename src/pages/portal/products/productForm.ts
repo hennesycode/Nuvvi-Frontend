@@ -318,6 +318,7 @@ function pricingRowError(variant: VariantDraft): string | null {
   return percentError(variant.priceValue, {
     label: variant.priceMode === "margin" ? "El margen" : "El recargo",
     required: true,
+    max: variant.priceMode === "margin" ? 100 : 99999,
     strictMax: variant.priceMode === "margin",
   });
 }

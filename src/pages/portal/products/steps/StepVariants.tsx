@@ -13,7 +13,7 @@ import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/S
 import { expectedCombinationCount, formatCOP } from "../productCalculations";
 import type { ProductAttributeRecord, VariantDraft } from "../productTypes";
 import type { StepVariantsProps } from "../stepTypes";
-import { Field, FormSection, InlineAlert, MoneyInput, Switch, TextInput } from "../wizardFields";
+import { Field, FieldInfo, FormSection, InlineAlert, MoneyInput, Switch, TextInput } from "../wizardFields";
 
 const PRICE_MODE_SELECT_OPTIONS = [
   { value: "direct", label: "Precio directo", keywords: "precio" },
@@ -112,9 +112,12 @@ export function StepVariants({
       >
         <div className="space-y-3">
           <div>
-            <label htmlFor="add-attribute" className="mb-1 block text-[11px] font-bold text-[#39566F]">
-              Añadir atributo
-            </label>
+            <div className="mb-1 flex items-center gap-1.5">
+              <label htmlFor="add-attribute" className="text-[11px] font-bold text-[#39566F]">
+                Añadir atributo
+              </label>
+              <FieldInfo text="Características que diferencian cada presentación del producto. Ej: Color (Rojo, Azul) o Talla (S, M, L)." />
+            </div>
             <SearchableSelect
               id="add-attribute"
               options={addAttributeOptions}

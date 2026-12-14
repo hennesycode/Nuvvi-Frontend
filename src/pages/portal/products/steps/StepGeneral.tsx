@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { ProductImagesField } from "../ProductImagesField";
 import { ProductAvailabilityHint } from "../productsUi";
 import type { StepGeneralProps } from "../stepTypes";
-import { Field, FormSection, Switch, TextInput } from "../wizardFields";
+import { Field, FieldInfo, FormSection, Switch, TextInput } from "../wizardFields";
 
 const DESCRIPTION_MAX = 2000;
 
@@ -103,7 +103,14 @@ export function StepGeneral({
       <FormSection icon={<Package size={16} />} title="Información general" description="Datos comerciales que identifican el producto.">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Field label="Nombre del producto" htmlFor="product-name" required error={showError("name")} counter={`${state.name.length}/200`}>
+            <Field
+              label="Nombre del producto"
+              htmlFor="product-name"
+              required
+              error={showError("name")}
+              counter={`${state.name.length}/200`}
+              tooltip="Nombre comercial que aparecerá en facturas, catálogo y reportes. Se guarda en mayúsculas. Ej: CAMISETA ALGODÓN MANGA CORTA."
+            >
               <TextInput
                 id="product-name"
                 value={state.name}
@@ -114,7 +121,12 @@ export function StepGeneral({
               />
             </Field>
           </div>
-          <Field label="Categoría" htmlFor="product-category" hint="Organiza el producto dentro del catálogo.">
+          <Field
+            label="Categoría"
+            htmlFor="product-category"
+            hint="Organiza el producto dentro del catálogo."
+            tooltip="Agrupación comercial para filtrar y organizar tu inventario. Ej: ROPA, BEBIDAS, TECNOLOGÍA."
+          >
             <SearchableSelect
               id="product-category"
               options={categoryOptions}
@@ -127,7 +139,12 @@ export function StepGeneral({
               clearable={Boolean(state.category)}
             />
           </Field>
-          <Field label="Marca" htmlFor="product-brand" hint="Fabricante o marca comercial.">
+          <Field
+            label="Marca"
+            htmlFor="product-brand"
+            hint="Fabricante o marca comercial."
+            tooltip="Fabricante o marca comercial del artículo. Ej: NIKE, SAMSUNG, GENÉRICO."
+          >
             <SearchableSelect
               id="product-brand"
               options={brandOptions}
@@ -146,6 +163,7 @@ export function StepGeneral({
             required
             error={showError("unit")}
             hint={related && !related.units.length ? "No hay unidades habilitadas. Configúralas en Inventario → Configuración." : undefined}
+            tooltip="Unidad en la que vendes y cuentas el stock del producto ante la DIAN. Ej: Unidad (94), Kilogramo (KGM), Litro (LTR)."
           >
             <SearchableSelect
               id="product-unit"
@@ -159,7 +177,12 @@ export function StepGeneral({
               invalid={Boolean(showError("unit"))}
             />
           </Field>
-          <Field label="Estándar de identificación" htmlFor="product-identification" hint="Se usa para identificar el ítem ante MATIAS.">
+          <Field
+            label="Estándar de identificación"
+            htmlFor="product-identification"
+            hint="Se usa para identificar el ítem en facturación electrónica."
+            tooltip="Tipo de código estándar usado en facturación electrónica DIAN. Si usas tu SKU interno, elige «Estándar de adopción del contribuyente» (999); si usas EAN/GTIN, elige GTIN (010)."
+          >
             <SearchableSelect
               id="product-identification"
               options={identificationOptions}
@@ -172,7 +195,13 @@ export function StepGeneral({
               clearable={Boolean(state.identificationStandardId)}
             />
           </Field>
-          <Field label="Referencia comercial" htmlFor="product-reference" hint="Opcional. Código interno del proveedor o catálogo." counter={`${state.commercialReference.length}/80`}>
+          <Field
+            label="Referencia comercial"
+            htmlFor="product-reference"
+            hint="Opcional. Código interno del proveedor o catálogo."
+            counter={`${state.commercialReference.length}/80`}
+            tooltip="Código de catálogo o referencia del fabricante/proveedor (en mayúsculas). Ej: REF-2026-AZ."
+          >
             <TextInput
               id="product-reference"
               value={state.commercialReference}
@@ -181,7 +210,13 @@ export function StepGeneral({
               maxLength={80}
             />
           </Field>
-          <Field label="Modelo" htmlFor="product-model" hint="Opcional." counter={`${state.modelName.length}/120`}>
+          <Field
+            label="Modelo"
+            htmlFor="product-model"
+            hint="Opcional."
+            counter={`${state.modelName.length}/120`}
+            tooltip="Versión, línea o modelo específico del producto (en mayúsculas). Ej: CLASSIC FIT, PRO MAX."
+          >
             <TextInput
               id="product-model"
               value={state.modelName}
@@ -196,6 +231,7 @@ export function StepGeneral({
               htmlFor="product-description"
               hint="Opcional. Se usa en el detalle del producto."
               counter={`${state.description.length}/${DESCRIPTION_MAX}`}
+              tooltip="Detalle adicional de materiales, presentación o especificaciones (en mayúsculas). Ej: 100% ALGODÓN PEINADO, CUELLO REDONDO."
             >
               <textarea
                 id="product-description"
@@ -222,6 +258,7 @@ export function StepGeneral({
             htmlFor="product-sku"
             required={false}
             error={showError("sku")}
+            tooltip="Código interno único para identificar cada artículo en inventario y ventas. Puedes dejarlo automático (ej. PRD-000001) o escribir uno propio como CAM-001."
             hint={
               isVariant
                 ? "Opcional. Se usa para sugerir los SKU de cada variante en el paso 2."
@@ -261,6 +298,7 @@ export function StepGeneral({
             label="Código de barras"
             htmlFor="product-barcode"
             error={showError("barcode")}
+            tooltip="Código numérico o alfanumérico del lector de barras (EAN-13, UPC, Code128). Ej: 7701234567890."
             hint={
               isVariant
                 ? "Cada variante define su propio código de barras en el paso 2."
@@ -286,7 +324,10 @@ export function StepGeneral({
         </div>
 
         <div className="mt-4">
-          <p className="mb-2 text-xs font-bold text-[#39566F]">Tipo de producto</p>
+          <div className="mb-2 flex items-center gap-1.5">
+            <p className="text-xs font-bold text-[#39566F]">Tipo de producto</p>
+            <FieldInfo text="Elige «Producto simple» si tiene un solo precio y SKU (ej. un servicio o una botella). Elige «Con variantes» si cambia por talla, color u otro atributo (ej. Camisa S/M/L)." />
+          </div>
           <div role="radiogroup" aria-label="Tipo de producto" className="grid gap-2 sm:grid-cols-2">
             {(
               [
