@@ -53,6 +53,14 @@ const primary = "rounded-xl bg-[#246FC1] px-4 py-2.5 text-sm font-bold text-whit
 const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-xs font-bold text-[#246FC1] disabled:opacity-40";
 const MANAGE_ROLES = ["Titular", "Owner", "Admin", "Accountant", "Seller"];
 const PRICE_ROLES = ["Titular", "Owner", "Admin", "Accountant"];
+const PAYMENT_MEANS_NAMES: Record<string, string> = {
+  "10": "Efectivo",
+  "20": "Cheque",
+  "42": "Consignación bancaria",
+  "47": "Transferencia",
+  "48": "Tarjeta de crédito",
+  "49": "Tarjeta débito",
+};
 
 type CustomerDraft = {
   id?: string;
@@ -104,6 +112,7 @@ type PaymentDraft = {
   reference: string;
   due_date: string;
   duration_days: string;
+  auto_value?: boolean;
 };
 
 type DraftPayload = {
@@ -162,6 +171,84 @@ function taxLabel(taxes: MoneyTax[], behavior: string) {
   if (behavior === "exempt") return "Exento";
   if (behavior === "excluded") return "Excluido";
   return "Sin impuesto";
+}
+
+function formatAmountDisplay(raw: string, decimals = 0) {
+  const normalized = String(raw ?? "").replace(",", ".");
+  if (!normalized) return "";
+  const [intPart, decPart] = normalized.split(".");
+  const intDigits = (intPart || "0").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const formattedInt = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (decimals > 0 && decPart !== undefined) {
+    const dec = decPart.replace(/\D/g, "").slice(0, decimals);
+    return dec ? `${formattedInt || "0"},${dec}` : formattedInt;
+  }
+  return formattedInt;
+}
+
+function parseAmountDisplay(display: string, decimals = 0) {
+  const cleaned = display.replace(/\./g, "").replace(",", ".");
+  const numeric = cleaned.replace(decimals > 0 ? /[^\d.]/g : /\D/g, "");
+  if (decimals === 0) return numeric;
+  const [intPart, ...rest] = numeric.split(".");
+  const dec = rest.join("").slice(0, decimals);
+  return dec ? `${intPart || "0"}.${dec}` : intPart || "";
+}
+
+function AmountInput({
+  value,
+  onChange,
+  decimals = 0,
+  className = "",
+  ariaLabel,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  decimals?: number;
+  className?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className={`relative ${className}`}>
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#526E85]">$</span>
+      <input
+        className={`${field} pl-7`}
+        inputMode="decimal"
+        value={formatAmountDisplay(value, decimals)}
+        onChange={(event) => onChange(parseAmountDisplay(event.target.value, decimals))}
+        aria-label={ariaLabel}
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+function PercentInput({
+  value,
+  onChange,
+  ariaLabel,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="relative">
+      <input
+        className={`${field} pr-8`}
+        inputMode="numeric"
+        value={formatAmountDisplay(value, 0)}
+        onChange={(event) => onChange(parseAmountDisplay(event.target.value, 0))}
+        aria-label={ariaLabel}
+        disabled={disabled}
+      />
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#526E85]">%</span>
+    </div>
+  );
 }
 
 function contactToCustomer(contact: ContactRow): CustomerDraft {
@@ -236,7 +323,6 @@ export function InvoiceCreatePage() {
   const [addQuantity, setAddQuantity] = useState("1");
   const [productWizardOpen, setProductWizardOpen] = useState(false);
   const [discountKey, setDiscountKey] = useState<string | null>(null);
-  const [paymentKey, setPaymentKey] = useState<string | "new" | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [fiscalOpen, setFiscalOpen] = useState(false);
   const [confirmData, setConfirmData] = useState<{ invoiceId: string; summary: EmissionSummary; resolutions: EmissionResolution[] } | null>(null);
@@ -324,16 +410,21 @@ export function InvoiceCreatePage() {
     staleTime: 5 * 60_000,
     queryFn: async () => (await apiClient.get<Record<string, CatalogRecord[]>>("/portal/catalogs/", { params: { company_id: companyId } })).data,
   });
-  const paymentMeans = catalogsQuery.data?.payment_means?.length
-    ? catalogsQuery.data.payment_means.map((item) => ({
-        id: toNumber(item.id ?? item.code),
-        name: String(item.name || item.description || item.code || "Medio"),
-      }))
-    : [
-        { id: 10, name: "Efectivo" },
-        { id: 42, name: "Consignación bancaria" },
-        { id: 47, name: "Transferencia" },
-      ];
+  const paymentMeans = useMemo(() => {
+    const items = catalogsQuery.data?.payment_means;
+    if (items?.length) {
+      return items.map((item) => {
+        const id = toNumber(item.id ?? item.code);
+        const knownName = PAYMENT_MEANS_NAMES[String(item.code ?? item.id ?? id)];
+        return { id, name: String(item.name || item.description || knownName || item.code || "Medio") };
+      });
+    }
+    return [
+      { id: 10, name: "Efectivo" },
+      { id: 42, name: "Consignación bancaria" },
+      { id: 47, name: "Transferencia" },
+    ];
+  }, [catalogsQuery.data?.payment_means]);
 
   const contacts = useQuery({
     queryKey: ["billing-contacts", companyId, clientSearch],
@@ -420,6 +511,52 @@ export function InvoiceCreatePage() {
   const paymentsTotal = payments.reduce((total, payment) => total + toNumber(payment.value_paid), 0);
   const draftTotal = money.result?.total ?? 0;
   const balanceDue = Math.max(Math.round(draftTotal * 100 - paymentsTotal * 100) / 100, 0);
+  const defaultPaymentMeans = useMemo(
+    () => paymentMeans.find((item) => /efectivo/i.test(item.name)) || paymentMeans[0] || { id: 10, name: "Efectivo" },
+    [paymentMeans]
+  );
+  const paymentMeanOptions = useMemo(
+    () => paymentMeans.map((item) => ({ value: String(item.id), label: item.name })),
+    [paymentMeans]
+  );
+  const creditMissingDue = payments.some((payment) => payment.payment_method_id === 2 && !payment.due_date);
+
+  useEffect(() => {
+    if (!lines.length) {
+      setPayments((current) => (current.length === 1 && current[0].auto_value ? [] : current));
+      return;
+    }
+    setPayments((current) => {
+      if (!current.length) {
+        return [
+          {
+            key: newKey(),
+            payment_method_id: 1,
+            means_payment_id: defaultPaymentMeans.id,
+            means_payment_name: defaultPaymentMeans.name,
+            value_paid: draftTotal ? String(draftTotal) : "0",
+            reference: "",
+            due_date: "",
+            duration_days: "",
+            auto_value: true,
+          },
+        ];
+      }
+      if (current.length === 1 && current[0].auto_value) {
+        const only = current[0];
+        const nextValue = draftTotal ? String(draftTotal) : "0";
+        const nextMeansId = paymentMeans.some((item) => item.id === only.means_payment_id) ? only.means_payment_id : defaultPaymentMeans.id;
+        const nextMeansName = paymentMeans.find((item) => item.id === nextMeansId)?.name || defaultPaymentMeans.name;
+        if (only.value_paid !== nextValue || only.means_payment_id !== nextMeansId || only.means_payment_name !== nextMeansName) {
+          return [{ ...only, value_paid: nextValue, means_payment_id: nextMeansId, means_payment_name: nextMeansName }];
+        }
+      }
+      return current;
+    });
+  }, [draftTotal, defaultPaymentMeans, lines.length, paymentMeans]);
+
+  const updatePayment = (key: string, changes: Partial<PaymentDraft>) =>
+    setPayments((current) => current.map((payment) => (payment.key === key ? { ...payment, ...changes } : payment)));
 
   const draftQuery = useQuery({
     queryKey: ["invoice-draft", companyId, draftId],
@@ -624,10 +761,11 @@ export function InvoiceCreatePage() {
     mutationFn: async () => {
       if (!customer) throw new Error("Selecciona un cliente o usa Consumidor final.");
       if (!location) throw new Error("Selecciona el almacén y la ubicación.");
-      if (!lines.length) throw new Error("Agrega al menos un producto.");
+      if (!lines.length) throw new Error("Agrega al menos un producto a la factura.");
       if (money.error) throw new Error(money.error);
       if (stockErrors.size) throw new Error("Corrige las cantidades que superan el stock disponible.");
       if (paymentsTotal > draftTotal + 0.001) throw new Error("Los pagos superan el total. Ajusta los medios de pago.");
+      if (creditMissingDue) throw new Error("Indica la fecha de vencimiento del pago a crédito.");
       const credit = payments.find((payment) => payment.payment_method_id === 2);
       if (credit && !credit.due_date) throw new Error("Indica la fecha de vencimiento del pago a crédito.");
       const payload: DraftPayload = {
@@ -800,22 +938,15 @@ export function InvoiceCreatePage() {
     setDiscountKey(null);
   };
 
-  const applyPayment = (payment: PaymentDraft) => {
-    setPayments((current) => {
-      if (paymentKey === "new") return [...current, payment];
-      return current.map((item) => (item.key === paymentKey ? payment : item));
-    });
-    setPaymentKey(null);
-  };
-
   const handleFacturar = async () => {
     setMessage("");
+    if (!lines.length) { setMessage("Agrega al menos un producto a la factura."); return; }
     if (!customer) { setMessage("Selecciona un cliente o usa Consumidor final."); return; }
-    if (!lines.length) { setMessage("Agrega al menos un producto."); return; }
     if (!location) { setMessage("Selecciona el almacén y la ubicación."); return; }
     if (money.error || !money.result) { setMessage(money.error || "Revisa los importes de la factura."); return; }
     if (stockErrors.size) { setMessage("Corrige las cantidades que superan el stock disponible."); return; }
     if (paymentsTotal > (money.result.total + 0.001)) { setMessage("Los pagos superan el total. Ajusta los medios de pago."); return; }
+    if (creditMissingDue) { setMessage("Indica la fecha de vencimiento del pago a crédito."); return; }
     setEmissionBusy(true);
     try {
       let invoiceId = draftId;
@@ -932,7 +1063,6 @@ export function InvoiceCreatePage() {
 
   const savingDisabled = save.isPending || !canManage || Boolean(money.error) || !lines.length || !customer || !location || stockErrors.size > 0;
   const activeLine = lines.find((line) => line.key === discountKey) || null;
-  const activePayment = paymentKey === "new" ? null : payments.find((payment) => payment.key === paymentKey) || null;
 
   if (!isLoading && company && !canManage) {
     return (
@@ -967,7 +1097,7 @@ export function InvoiceCreatePage() {
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={secondary} onClick={openFiscal}><ShieldCheck size={14} className="mr-1 inline" /> Preparar factura</button>
           <button type="button" className={secondary} disabled={!lines.length && !customer} onClick={() => setPreviewOpen(true)}><Eye size={14} className="mr-1 inline" /> Vista previa</button>
-          <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy || save.isPending || !customer || !lines.length}>
+          <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy || save.isPending}>
             {emissionBusy ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <ReceiptText size={14} className="mr-1 inline" />}
             Facturar
           </button>
@@ -1229,65 +1359,188 @@ export function InvoiceCreatePage() {
                 </table>
               </div>
             )}
-            {money.error && <p role="alert" className="mt-3 rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] p-3 text-xs font-semibold text-[#9B2C3F]">{money.error}</p>}
+            {lines.length > 0 && money.error && <p role="alert" className="mt-3 rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] p-3 text-xs font-semibold text-[#9B2C3F]">{money.error}</p>}
           </section>
 
-          <section className="grid gap-4 rounded-2xl border border-[#D9ECFA] bg-white p-4">
+          <section className="space-y-3 rounded-2xl border border-[#D9ECFA] bg-white p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-sm font-extrabold text-[#102F4B]">Descuento general</h2>
                 <p className="text-xs text-[#526E85]">Se distribuye proporcionalmente entre las líneas y reduce sus bases gravables.</p>
               </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <select className={`${field} w-36`} value={globalType} onChange={(event) => { const value = event.target.value as "" | "percent" | "amount"; setGlobalType(value); if (!value) setGlobalValue("0"); }} aria-label="Tipo de descuento general">
-                  <option value="">Sin descuento</option>
-                  <option value="percent">Porcentaje</option>
-                  <option value="amount">Valor fijo</option>
-                </select>
-                <input
-                  className={`${field} w-32`}
-                  inputMode="decimal"
-                  value={globalValue}
-                  onChange={(event) => setGlobalValue(event.target.value)}
-                  disabled={!globalType}
-                  aria-label="Valor del descuento general"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1" role="group" aria-label="Tipo de descuento general">
+                  {([
+                    { value: "", label: "Sin descuento" },
+                    { value: "percent", label: "% Porcentaje" },
+                    { value: "amount", label: "$ Valor fijo" },
+                  ] as const).map((option) => (
+                    <button
+                      key={option.value || "none"}
+                      type="button"
+                      aria-pressed={globalType === option.value}
+                      onClick={() => {
+                        setGlobalType(option.value);
+                        setGlobalValue("0");
+                      }}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                        globalType === option.value ? "bg-white text-[#102F4B] shadow-sm" : "text-[#526E85] hover:text-[#102F4B]"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                {globalType === "percent" && (
+                  <div className="w-28">
+                    <PercentInput
+                      value={globalValue}
+                      onChange={(value) => setGlobalValue(value === "" ? "" : String(Math.min(100, toNumber(value))))}
+                      ariaLabel="Porcentaje del descuento general"
+                    />
+                  </div>
+                )}
+                {globalType === "amount" && (
+                  <AmountInput
+                    value={globalValue}
+                    onChange={setGlobalValue}
+                    className="w-36"
+                    ariaLabel="Valor del descuento general"
+                  />
+                )}
               </div>
             </div>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Observaciones
-              <textarea className="min-h-20 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B]" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} />
-            </label>
+            {globalType && (
+              <p className="text-[11px] font-semibold text-[#178C68]">
+                Descuento aplicado: −{formatMoneyCOP(money.result?.global_discount_total ?? 0)}
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-2 rounded-2xl border border-[#D9ECFA] bg-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="invoice-notes" className="text-sm font-extrabold text-[#102F4B]">Observaciones</label>
+              <span className="text-[10px] font-semibold tabular-nums text-[#6C8398]">{notes.length}/2000</span>
+            </div>
+            <textarea
+              id="invoice-notes"
+              className="min-h-24 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              maxLength={2000}
+              placeholder="Notas internas o para el cliente…"
+            />
+            <p className="text-[11px] text-[#6C8398]">Se conservan en el borrador y se incluyen en la representación gráfica cuando aplique.</p>
           </section>
 
           <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-extrabold text-[#102F4B]">Formas y medios de pago</h2>
-                <p className="text-xs text-[#526E85]">Contado o crédito. No se registra dinero recibido automáticamente.</p>
-              </div>
-              <button type="button" className={secondary} onClick={() => setPaymentKey("new")}><Plus size={14} className="mr-1 inline" /> Agregar medio</button>
+            <div className="mb-3">
+              <h2 className="text-sm font-extrabold text-[#102F4B]">Formas y medios de pago</h2>
+              <p className="text-xs text-[#526E85]">Contado o crédito. El valor sugerido es el total; ajústalo si es necesario.</p>
             </div>
-            {!payments.length ? (
-              <p className="rounded-xl border border-dashed border-[#D9ECFA] p-4 text-center text-xs text-[#6C8398]">Sin medios de pago. Puedes guardar el borrador y completarlos después.</p>
-            ) : (
-              <div className="space-y-2">
-                {payments.map((payment) => (
-                  <div key={payment.key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FCFF] p-3 text-xs">
-                    <div>
-                      <p className="font-bold text-[#102F4B]">{payment.payment_method_id === 2 ? "Crédito" : "Contado"} · {payment.means_payment_name || `Medio ${payment.means_payment_id}`}</p>
-                      <p className="text-[#526E85]">{formatMoneyCOP(payment.value_paid)}{payment.due_date ? ` · vence ${payment.due_date}` : ""}{payment.reference ? ` · ${payment.reference}` : ""}</p>
+            {payments.length ? (
+              <div className="space-y-3">
+                {payments.map((payment, index) => (
+                  <div key={payment.key} className="space-y-3 rounded-xl border border-[#EEF6FC] bg-[#FBFDFF] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-[#6C8398]">Pago {index + 1}</p>
+                      {payments.length > 1 && (
+                        <button
+                          type="button"
+                          className="text-[11px] font-bold text-[#9B2C3F] hover:underline"
+                          onClick={() => setPayments((current) => current.filter((item) => item.key !== payment.key))}
+                        >
+                          Quitar
+                        </button>
+                      )}
                     </div>
-                    <div className="flex gap-2">
-                      <button type="button" className={secondary} onClick={() => setPaymentKey(payment.key)}>Editar</button>
-                      <button type="button" className={secondary} onClick={() => setPayments((current) => current.filter((item) => item.key !== payment.key))}>Quitar</button>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <span className="block text-xs font-semibold text-[#39566F]">Condición</span>
+                        <SearchableSelect
+                          options={[
+                            { value: "1", label: "Contado" },
+                            { value: "2", label: "Crédito" },
+                          ]}
+                          value={String(payment.payment_method_id)}
+                          onChange={(value) => {
+                            const method = Number(value) === 2 ? 2 : 1;
+                            updatePayment(payment.key, {
+                              payment_method_id: method,
+                              ...(method === 1 ? { due_date: "", duration_days: "" } : {}),
+                            });
+                          }}
+                          searchable={false}
+                          ariaLabel="Condición de pago"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <span className="block text-xs font-semibold text-[#39566F]">Medio de pago</span>
+                        <SearchableSelect
+                          options={paymentMeanOptions}
+                          value={String(payment.means_payment_id)}
+                          onChange={(value) => {
+                            const selected = paymentMeans.find((item) => String(item.id) === value);
+                            updatePayment(payment.key, { means_payment_id: Number(value), means_payment_name: selected?.name || "" });
+                          }}
+                          searchable={false}
+                          ariaLabel="Medio de pago"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-[#39566F]">Valor</label>
+                        <AmountInput
+                          value={payment.value_paid}
+                          onChange={(value) => updatePayment(payment.key, { value_paid: value, auto_value: false })}
+                          decimals={2}
+                          ariaLabel={`Valor del pago ${index + 1}`}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-[#39566F]">Referencia (opcional)</label>
+                        <input
+                          className={field}
+                          value={payment.reference}
+                          onChange={(event) => updatePayment(payment.key, { reference: event.target.value })}
+                          maxLength={120}
+                          placeholder="N.º de transacción"
+                        />
+                      </div>
+                      {payment.payment_method_id === 2 && (
+                        <>
+                          <div className="space-y-1">
+                            <label className="block text-xs font-semibold text-[#39566F]">Vencimiento *</label>
+                            <input
+                              type="date"
+                              className={field}
+                              value={payment.due_date}
+                              onChange={(event) => updatePayment(payment.key, { due_date: event.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-xs font-semibold text-[#39566F]">Plazo (días)</label>
+                            <input
+                              className={field}
+                              inputMode="numeric"
+                              value={payment.duration_days}
+                              onChange={(event) => updatePayment(payment.key, { duration_days: event.target.value.replace(/\D/g, "").slice(0, 3) })}
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-[#D9ECFA] p-4 text-center text-xs text-[#6C8398]">Agrega productos para sugerir automáticamente el medio de pago.</p>
             )}
             <p className="mt-3 flex items-center gap-2 text-xs text-[#526E85]"><Wallet size={14} /> Pagado {formatMoneyCOP(paymentsTotal)} · Saldo {formatMoneyCOP(balanceDue)}</p>
             {paymentsTotal > draftTotal + 0.001 && (
               <p role="alert" className="mt-2 text-xs font-bold text-[#9B2C3F]">Los pagos superan el total. Ajusta los medios de pago antes de guardar.</p>
+            )}
+            {creditMissingDue && (
+              <p role="alert" className="mt-2 text-xs font-bold text-[#9B2C3F]">Indica la fecha de vencimiento del pago a crédito.</p>
             )}
           </section>
         </div>
@@ -1329,7 +1582,9 @@ export function InvoiceCreatePage() {
             ) : (
               <p className="mt-3 text-xs text-[#9B2C3F]">{money.error}</p>
             )}
-            <p className="mt-3 rounded-xl bg-[#FFF4E0] p-2 text-[11px] text-[#8A5A12]">El backend recalcula todos los valores antes de guardar. Este documento no tiene validez fiscal.</p>
+            {company?.environment === "sandbox" && (
+              <p className="mt-3 rounded-xl bg-[#FFF4E0] p-2 text-[11px] text-[#8A5A12]">El backend recalcula todos los valores antes de guardar. Este documento no tiene validez fiscal.</p>
+            )}
           </section>
         </aside>
       </div>
@@ -1342,7 +1597,7 @@ export function InvoiceCreatePage() {
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className={secondary} onClick={() => setPreviewOpen(true)} disabled={!lines.length && !customer}>Vista previa</button>
             <button type="button" className={secondary} onClick={openFiscal} title="Validar y preparar la factura">Preparar</button>
-            <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy || !customer || !lines.length}>Facturar</button>
+            <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy}>Facturar</button>
             <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
               {save.isPending ? "Guardando…" : draftId ? "Guardar cambios" : "Guardar borrador"}
             </button>
@@ -1356,17 +1611,6 @@ export function InvoiceCreatePage() {
           line={activeLine}
           onClose={() => setDiscountKey(null)}
           onApply={(type, value, reason) => applyDiscount(activeLine.key, type, value, reason)}
-        />
-      )}
-
-      {paymentKey && (
-        <PaymentModal
-          open
-          payment={activePayment}
-          means={paymentMeans}
-          defaultValue={String(balanceDue || draftTotal || 0)}
-          onClose={() => setPaymentKey(null)}
-          onApply={applyPayment}
         />
       )}
 
@@ -1518,80 +1762,6 @@ function LineDiscountModal({
         </label>
         {error && <p role="alert" className="text-xs font-semibold text-[#9B2C3F]">{error}</p>}
       </div>
-    </Modal>
-  );
-}
-
-function PaymentModal({
-  open,
-  payment,
-  means,
-  defaultValue,
-  onClose,
-  onApply,
-}: {
-  open: boolean;
-  payment: PaymentDraft | null;
-  means: Array<{ id: number; name: string }>;
-  defaultValue: string;
-  onClose: () => void;
-  onApply: (payment: PaymentDraft) => void;
-}) {
-  const [method, setMethod] = useState<1 | 2>(payment?.payment_method_id || 1);
-  const [meansId, setMeansId] = useState(payment?.means_payment_id || means[0]?.id || 10);
-  const [value, setValue] = useState(payment?.value_paid || defaultValue);
-  const [reference, setReference] = useState(payment?.reference || "");
-  const [dueDate, setDueDate] = useState(payment?.due_date || "");
-  const [duration, setDuration] = useState(payment?.duration_days || "");
-  const [error, setError] = useState("");
-  const submit = () => {
-    if (toNumber(value) <= 0) { setError("El valor debe ser mayor que cero."); return; }
-    if (method === 2 && !dueDate) { setError("Indica la fecha de vencimiento."); return; }
-    const selected = means.find((item) => item.id === meansId);
-    onApply({
-      key: payment?.key || newKey(),
-      payment_method_id: method,
-      means_payment_id: meansId,
-      means_payment_name: selected?.name || "",
-      value_paid: value,
-      reference,
-      due_date: method === 2 ? dueDate : "",
-      duration_days: duration,
-    });
-  };
-  return (
-    <Modal open={open} onClose={onClose} title={payment ? "Editar medio de pago" : "Agregar medio de pago"} size="md"
-      footer={<><button type="button" className={secondary} onClick={onClose}>Cancelar</button><button type="button" className={primary} onClick={submit}>Aplicar</button></>}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Condición
-          <select className={field} value={method} onChange={(event) => setMethod(Number(event.target.value) as 1 | 2)}>
-            <option value={1}>Contado</option>
-            <option value={2}>Crédito</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Medio
-          <select className={field} value={meansId} onChange={(event) => setMeansId(Number(event.target.value))}>
-            {means.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Valor
-          <input className={field} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} />
-        </label>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Referencia
-          <input className={field} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={120} />
-        </label>
-        {method === 2 && (
-          <>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Vencimiento *
-              <input type="date" className={field} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
-            </label>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Plazo (días)
-              <input className={field} inputMode="numeric" value={duration} onChange={(event) => setDuration(event.target.value)} />
-            </label>
-          </>
-        )}
-      </div>
-      {error && <p role="alert" className="mt-3 text-xs font-semibold text-[#9B2C3F]">{error}</p>}
     </Modal>
   );
 }

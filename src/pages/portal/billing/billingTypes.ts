@@ -66,6 +66,7 @@ export interface CatalogRecord {
   id?: string | number;
   code?: string | number;
   name?: string;
+  country_name?: string;
   description?: string;
   document_name?: string;
   abbreviation?: string;
