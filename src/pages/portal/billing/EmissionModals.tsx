@@ -74,6 +74,7 @@ export function EmissionConfirmModal({
   resolutions,
   environment,
   simulatorEnabled,
+  realEmissionEnabled = false,
   onCancel,
   onConfirm,
   busy,
@@ -83,12 +84,13 @@ export function EmissionConfirmModal({
   resolutions: EmissionResolution[];
   environment: string;
   simulatorEnabled: boolean;
+  realEmissionEnabled?: boolean;
   onCancel: () => void;
   onConfirm: (resolutionId: string, simulate: boolean, scenario: string) => void;
   busy: boolean;
 }) {
   const [resolutionId, setResolutionId] = useState(resolutions.length === 1 ? resolutions[0].id : "");
-  const [simulate, setSimulate] = useState(simulatorEnabled);
+  const [simulate, setSimulate] = useState(simulatorEnabled && !realEmissionEnabled);
   const [scenario, setScenario] = useState("success");
   return (
     <Modal
@@ -102,7 +104,7 @@ export function EmissionConfirmModal({
           <button type="button" className={secondary} onClick={onCancel} disabled={busy}>Cancelar</button>
           <button type="button" className={primary} disabled={busy || !resolutionId} onClick={() => onConfirm(resolutionId, simulate, scenario)}>
             {busy ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <ReceiptText size={14} className="mr-1 inline" />}
-            {busy ? "Preparando…" : "Confirmar y facturar"}
+            {busy ? "Enviando…" : "Confirmar y facturar"}
           </button>
         </>
       }

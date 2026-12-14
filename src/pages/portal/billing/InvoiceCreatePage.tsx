@@ -664,7 +664,7 @@ export function InvoiceCreatePage() {
     enabled: Boolean(companyId),
     retry: false,
     staleTime: 60_000,
-    queryFn: async () => (await apiClient.get<{ simulator_enabled: boolean; real_emission_enabled: boolean; environment: string }>("/invoicing/emission-config/", { params: { company_id: companyId } })).data,
+    queryFn: async () => (await apiClient.get<{ simulator_enabled: boolean; real_emission_enabled: boolean; sandbox_emission_enabled?: boolean; production_emission_enabled?: boolean; environment: string }>("/invoicing/emission-config/", { params: { company_id: companyId } })).data,
   });
 
   const emissionQuery = useQuery({
@@ -1794,6 +1794,11 @@ export function InvoiceCreatePage() {
           resolutions={confirmData.resolutions}
           environment={company?.environment || "sandbox"}
           simulatorEnabled={Boolean(emissionConfig.data?.simulator_enabled)}
+          realEmissionEnabled={Boolean(
+            company?.environment === "production"
+              ? emissionConfig.data?.production_emission_enabled
+              : emissionConfig.data?.sandbox_emission_enabled
+          )}
           busy={emissionBusy}
           onCancel={() => setConfirmData(null)}
           onConfirm={confirmEmission}

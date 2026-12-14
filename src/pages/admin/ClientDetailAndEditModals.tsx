@@ -467,6 +467,7 @@ export function EditClientModal({
     phone: company.phone || "",
     notes: company.notes || "",
     assigned_executive: company.assigned_executive || "",
+    onboarding_status: company.onboarding_status || "COMPANY_REGISTERED",
     access_email: company.access_user?.email || company.email || "",
     access_username: company.access_user?.username || "",
     access_is_active: company.access_user ? company.access_user.is_active : true,
@@ -808,6 +809,24 @@ export function EditClientModal({
                       {optionLabel(f)}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
+                  Estado de alistamiento DIAN
+                </label>
+                <select
+                  value={form.onboarding_status}
+                  onChange={(e) => setForm((c) => ({ ...c, onboarding_status: e.target.value }))}
+                  className={inputClass}
+                >
+                  <option value="COMPANY_REGISTERED">Empresa registrada</option>
+                  <option value="TAX_INFORMATION_PENDING">Datos tributarios pendientes</option>
+                  <option value="DIAN_SOFTWARE_PENDING">Software DIAN pendiente</option>
+                  <option value="RESOLUTION_PENDING">Resolución pendiente</option>
+                  <option value="CERTIFICATE_PENDING">Certificado pendiente</option>
+                  <option value="READY_TO_INVOICE">Lista para facturar</option>
                 </select>
               </div>
 
