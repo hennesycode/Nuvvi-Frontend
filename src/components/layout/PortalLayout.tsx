@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,6 +15,7 @@ import {
   Package,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   UserCircle,
   Users,
@@ -111,34 +112,118 @@ const portalSections = [
   },
 ];
 
+function normalizeNavText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 function PortalNavList({
   collapsed,
   pathname,
   onNavigate,
   canCreate,
+  query,
+  onQueryChange,
+  searchRef,
+  onExpandSearch,
 }: {
   collapsed?: boolean;
   pathname: string;
   onNavigate: (to: string) => void;
   canCreate?: boolean;
+  query: string;
+  onQueryChange: (value: string) => void;
+  searchRef?: RefObject<HTMLInputElement>;
+  onExpandSearch?: () => void;
 }) {
+  const tokens = normalizeNavText(query).split(/\s+/).filter(Boolean);
+  const sections = portalSections
+    .map((section) => ({
+      ...section,
+      items: section.items
+        .filter((item) => canCreate !== false || item.to !== "/app/facturacion/nueva")
+        .filter((item) => {
+          if (!tokens.length) return true;
+          const haystack = normalizeNavText(`${item.label} ${section.title}`);
+          return tokens.every((token) => haystack.includes(token));
+        }),
+    }))
+    .filter((section) => section.items.length > 0);
+  const hasQuery = tokens.length > 0;
+  const resultCount = sections.reduce((total, section) => total + section.items.length, 0);
+  const firstMatch = sections[0]?.items[0];
   return (
-    <nav className="flex-1 overflow-y-auto p-3 space-y-4">
-      {canCreate && (
+    <nav className="flex-1 overflow-y-auto p-3 space-y-4" aria-label="Menú del portal">
+      {collapsed ? (
         <button
           type="button"
-          onClick={() => onNavigate("/app/facturacion/nueva")}
-          className={cn(
-            "flex w-full items-center gap-2 rounded-xl bg-[#246FC1] text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#1F5FA8]",
-            collapsed ? "justify-center px-0 py-3" : "px-3 py-2.5"
-          )}
-          title={collapsed ? "Crear factura" : undefined}
+          onClick={onExpandSearch}
+          className="flex w-full items-center justify-center rounded-xl border border-[#D9ECFA] bg-white py-3 text-[#6C8398] transition-colors hover:bg-[#F8FCFF] hover:text-[#102F4B]"
+          title="Buscar en el menú"
+          aria-label="Buscar en el menú"
         >
-          <Plus size={18} className="shrink-0" />
-          {!collapsed && <span>Crear factura</span>}
+          <Search size={18} />
         </button>
+      ) : (
+        <div className="relative">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+          <input
+            ref={searchRef}
+            type="text"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                onQueryChange("");
+              }
+              if (event.key === "Enter" && hasQuery && firstMatch) {
+                event.preventDefault();
+                onNavigate(firstMatch.to);
+              }
+            }}
+            placeholder="Buscar en el menú…"
+            aria-label="Buscar en el menú"
+            aria-controls="portal-nav-results"
+            className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-white pl-9 pr-9 text-sm text-[#102F4B] placeholder:text-[#8AA0B3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                onQueryChange("");
+                searchRef?.current?.focus();
+              }}
+              aria-label="Limpiar búsqueda"
+              title="Limpiar búsqueda"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#6C8398] transition-colors hover:bg-[#F1F8FF] hover:text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]"
+            >
+              <X size={15} />
+            </button>
+          )}
+        </div>
       )}
-      {portalSections.map((section, idx) => (
+      <span className="sr-only" aria-live="polite">
+        {hasQuery ? `${resultCount} resultado${resultCount === 1 ? "" : "s"} en el menú` : ""}
+      </span>
+      <div id="portal-nav-results" className="space-y-4">
+      {hasQuery && !sections.length ? (
+        <div className="rounded-xl bg-[#FBFDFF] px-3 py-6 text-center text-xs text-[#6C8398]">
+          <p>Sin resultados para “{query.trim()}”.</p>
+          <button
+            type="button"
+            onClick={() => {
+              onQueryChange("");
+              searchRef?.current?.focus();
+            }}
+            className="mt-2 font-bold text-[#246FC1] underline"
+          >
+            Limpiar búsqueda
+          </button>
+        </div>
+      ) : sections.map((section, idx) => (
         <div key={section.title} className="space-y-1">
           {collapsed ? (
             idx > 0 && <div className="mx-2 my-2 border-t border-[#D9ECFA]" />
@@ -173,6 +258,7 @@ function PortalNavList({
           })}
         </div>
       ))}
+      </div>
     </nav>
   );
 }
@@ -181,12 +267,28 @@ export function PortalLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() => localStorage.getItem("nuvvi_portal_company") || "");
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const desktopSearchRef = useRef<HTMLInputElement>(null);
+  const mobileSearchRef = useRef<HTMLInputElement>(null);
+  const pendingSearchFocus = useRef(false);
   const { logout } = useLogout();
   const { data: user } = useCurrentUser();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    // Al entrar a cualquier módulo, el buscador se limpia y el menú vuelve completo.
+    setNavQuery("");
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!collapsed && pendingSearchFocus.current) {
+      pendingSearchFocus.current = false;
+      desktopSearchRef.current?.focus();
+    }
+  }, [collapsed]);
 
   const contextQuery = useQuery({
     queryKey: ["portal-context", selectedCompanyId],
@@ -231,8 +333,12 @@ export function PortalLayout() {
           </button>
           {!collapsed && <span className="text-[#102F4B] font-bold text-sm font-manrope">NUVVI</span>}
           <button
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={() => {
+              setNavQuery("");
+              setCollapsed(!collapsed);
+            }}
             className={`ml-auto p-1 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF] transition-colors ${collapsed ? "rotate-180 mx-auto" : ""}`}
+            aria-label={collapsed ? "Expandir menú" : "Colapsar menú"}
           >
             <ChevronDown size={16} className={`${collapsed ? "-rotate-90" : "rotate-90"}`} />
           </button>
@@ -241,8 +347,18 @@ export function PortalLayout() {
         <PortalNavList
           collapsed={collapsed}
           pathname={location.pathname}
-          onNavigate={(to) => navigate(to)}
+          onNavigate={(to) => {
+            setNavQuery("");
+            navigate(to);
+          }}
           canCreate={canCreateInvoices}
+          query={navQuery}
+          onQueryChange={setNavQuery}
+          searchRef={desktopSearchRef}
+          onExpandSearch={() => {
+            pendingSearchFocus.current = true;
+            setCollapsed(false);
+          }}
         />
 
         <div className="p-3 border-t border-[#D9ECFA]">
@@ -283,17 +399,21 @@ export function PortalLayout() {
                   <img src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="h-8 w-8" />
                   <span className="text-[#102F4B] font-bold text-sm font-manrope">NUVVI</span>
                 </div>
-                <button onClick={() => setMobileOpen(false)} className="p-2 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF]">
+                <button onClick={() => setMobileOpen(false)} className="p-2 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF]" aria-label="Cerrar menú">
                   <X size={20} />
                 </button>
               </div>
               <PortalNavList
                 pathname={location.pathname}
                 onNavigate={(to) => {
+                  setNavQuery("");
                   navigate(to);
                   setMobileOpen(false);
                 }}
                 canCreate={canCreateInvoices}
+                query={navQuery}
+                onQueryChange={setNavQuery}
+                searchRef={mobileSearchRef}
               />
               <div className="p-3 border-t border-[#D9ECFA]">
                 <button
@@ -316,6 +436,7 @@ export function PortalLayout() {
             <button
               onClick={() => setMobileOpen(true)}
               className="p-2 rounded-lg text-[#39566F] hover:bg-[#F8FCFF] lg:hidden"
+              aria-label="Abrir menú"
             >
               <Menu size={20} />
             </button>
