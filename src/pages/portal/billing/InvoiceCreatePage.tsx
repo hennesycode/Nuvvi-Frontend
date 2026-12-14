@@ -851,7 +851,7 @@ export function InvoiceCreatePage() {
 
     if (!targetLocationId || availableInTarget === null) {
       const balancesPage = await apiClient.get<InventoryPage<{ variant: number; location: number; quantity: string }>>(
-        "/inventory/stock/balances/",
+        "/inventory/stock-balances/",
         { params: { company_id: companyId, variant: variant.id, page_size: 100 } }
       );
       const balanceRows = (balancesPage.data?.results || []).filter((row) =>
@@ -1287,9 +1287,19 @@ export function InvoiceCreatePage() {
                       className="flex w-full items-center justify-between gap-3 border-b border-[#F1F8FF] p-3 text-left last:border-0 hover:bg-[#F8FCFF] disabled:opacity-60"
                       onClick={() => handlePickProduct(product)}
                     >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-[#102F4B]">{product.name}</span>
-                        <span className="block text-xs text-[#526E85]">{product.sku || "Sin SKU"} · {Number(product.total_stock || 0).toLocaleString("es-CO")} disponibles</span>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <ProductThumb
+                          companyId={companyId}
+                          productId={product.id}
+                          imageId={product.primary_image_id}
+                          name={product.name}
+                          urls={product.primary_image_urls}
+                          size="sm"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-bold text-[#102F4B]">{product.name}</span>
+                          <span className="block text-xs text-[#526E85]">{product.sku || "Sin SKU"} · {Number(product.total_stock || 0).toLocaleString("es-CO", { maximumFractionDigits: 3 })} disponibles</span>
+                        </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-2 text-xs font-bold text-[#246FC1]">
                         {addingProductId === product.id && <Loader2 size={13} className="animate-spin" />}
