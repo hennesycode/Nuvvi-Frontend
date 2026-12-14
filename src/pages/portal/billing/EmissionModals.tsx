@@ -11,13 +11,25 @@ export type EmissionResolution = {
   date_up: string;
 };
 
+export type EmissionTaxGroup = {
+  tax_id: string;
+  code: string;
+  name: string;
+  rate: number;
+  kind: "percent" | "fixed";
+  taxable_base: number;
+  amount: number;
+};
+
 export type EmissionSummary = {
   customerName: string;
   customerDni: string;
   references: number;
   subtotal: number;
+  subtotalNet?: number;
   discounts: number;
   taxes: number;
+  taxGroups?: EmissionTaxGroup[];
   total: number;
   paymentLabel: string;
   environment: string;
@@ -92,6 +104,8 @@ export function EmissionConfirmModal({
   const [resolutionId, setResolutionId] = useState(resolutions.length === 1 ? resolutions[0].id : "");
   const [simulate, setSimulate] = useState(simulatorEnabled && !realEmissionEnabled);
   const [scenario, setScenario] = useState("success");
+  const selectedResolution = resolutions.find((item) => item.id === resolutionId);
+  const taxGroups = summary.taxGroups || [];
   return (
     <Modal
       open={open}
@@ -110,26 +124,103 @@ export function EmissionConfirmModal({
       }
     >
       <div className="space-y-4 text-sm text-[#39566F]">
-        <div className="grid gap-3 rounded-2xl bg-[#F8FCFF] p-4 sm:grid-cols-2">
-          <div><p className="text-[10px] font-bold uppercase text-[#6C8398]">Cliente</p><p className="font-bold text-[#102F4B]">{summary.customerName}</p><p>{summary.customerDni}</p></div>
-          <div><p className="text-[10px] font-bold uppercase text-[#6C8398]">Operación</p><p>{summary.references} referencias</p><p>{summary.paymentLabel}</p></div>
-        </div>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Resolución
-          <select className={field} value={resolutionId} onChange={(event) => setResolutionId(event.target.value)}>
-            <option value="">Selecciona una resolución</option>
-            {resolutions.map((item) => <option key={item.id} value={item.id}>{item.resolution_number} · {item.prefix || "sin prefijo"}</option>)}
-          </select>
-        </label>
-        <div className="space-y-1 rounded-xl border border-[#EEF6FC] p-3 text-xs">
-          <div className="flex justify-between"><span>Subtotal</span><span>{formatMoneyCOP(summary.subtotal)}</span></div>
-          <div className="flex justify-between"><span>Descuentos</span><span>−{formatMoneyCOP(summary.discounts)}</span></div>
-          <div className="flex justify-between"><span>Impuestos</span><span>{formatMoneyCOP(summary.taxes)}</span></div>
-          <div className="mt-2 flex items-end justify-between border-t border-[#EEF6FC] pt-2">
-            <span className="text-[10px] font-bold uppercase text-[#6C8398]">Total a facturar</span>
-            <span className="text-xl font-extrabold text-[#102F4B]">{formatMoneyCOP(summary.total)}</span>
+        <div className="grid gap-3 rounded-2xl border border-[#E4F0FA] bg-[#F8FCFF] p-4 sm:grid-cols-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Cliente</p>
+            <p className="mt-0.5 text-sm font-extrabold text-[#102F4B]">{summary.customerName}</p>
+            <p className="text-xs font-medium text-[#526E85]">{summary.customerDni}</p>
+          </div>
+          <div className="flex flex-col justify-between sm:items-end">
+            <div className="sm:text-right">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Operación</p>
+              <p className="mt-0.5 text-sm font-bold text-[#102F4B]">{summary.references} {summary.references === 1 ? "referencia" : "referencias"} · {summary.paymentLabel}</p>
+            </div>
+            <span
+              className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                environment === "production"
+                  ? "bg-[#E6F7F1] text-[#178C68]"
+                  : "bg-[#FFF4E0] text-[#8A5A12]"
+              }`}
+            >
+              Ambiente: {environment}
+            </span>
           </div>
         </div>
-        <p className="text-xs font-semibold text-[#39566F]">Ambiente: <span className="uppercase">{environment}</span></p>
+
+        <label className="block space-y-1.5 text-xs font-bold text-[#39566F]">
+          <span>Resolución de numeración</span>
+          <select className={field} value={resolutionId} onChange={(event) => setResolutionId(event.target.value)}>
+            <option value="">Selecciona una resolución</option>
+            {resolutions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.resolution_number} · {item.prefix || "sin prefijo"} ({item.date_from} a {item.date_up})
+              </option>
+            ))}
+          </select>
+          {selectedResolution && (
+            <p className="text-[11px] font-medium text-[#6C8398]">
+              Prefijo <span className="font-bold text-[#102F4B]">{selectedResolution.prefix || "Sin prefijo"}</span> · Vigencia {selectedResolution.date_from} al {selectedResolution.date_up}
+            </p>
+          )}
+        </label>
+
+        <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
+          <div className="space-y-3 p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-[#39566F]">Subtotal</span>
+              <span className="text-base font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(summary.subtotal)}</span>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-[#39566F]">Descuentos</span>
+              <span className={`text-base font-bold tabular-nums ${summary.discounts > 0 ? "text-[#178C68]" : "text-[#526E85]"}`}>
+                −{formatMoneyCOP(summary.discounts)}
+              </span>
+            </div>
+
+            {summary.discounts > 0 && summary.subtotalNet !== undefined && (
+              <div className="flex items-center justify-between border-t border-dashed border-[#E4F0FA] pt-2 text-xs font-semibold text-[#526E85]">
+                <span>Subtotal neto (base gravable)</span>
+                <span className="tabular-nums text-[#102F4B]">{formatMoneyCOP(summary.subtotalNet)}</span>
+              </div>
+            )}
+
+            <div className="border-t border-[#EEF6FC] pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-[#39566F]">Impuestos</span>
+                <span className="text-base font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(summary.taxes)}</span>
+              </div>
+              {taxGroups.length > 0 ? (
+                <div className="mt-2 space-y-1.5 rounded-xl bg-[#F8FCFF] px-3 py-2.5">
+                  {taxGroups.map((group) => {
+                    const label = group.name.includes("%")
+                      ? group.name
+                      : `${group.name} ${group.kind === "percent" ? `${group.rate}%` : "fijo"}`;
+                    return (
+                      <div key={`${group.tax_id}-${group.rate}-${group.kind}`} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#526E85]">
+                          {label} <span className="font-normal text-[#6C8398]">(base {formatMoneyCOP(group.taxable_base)})</span>
+                        </span>
+                        <span className="font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(group.amount)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-1.5 text-xs text-[#6C8398]">Sin impuestos aplicables (exento o excluido).</p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between bg-[#102F4B] px-4 py-3.5 text-white">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#B8D8F8]">Total a pagar</p>
+              <p className="text-[11px] text-[#9CC5F3]">Incluye subtotal, descuentos e impuestos</p>
+            </div>
+            <span className="text-2xl font-extrabold tabular-nums">{formatMoneyCOP(summary.total)}</span>
+          </div>
+        </div>
+
         {simulatorEnabled && (
           <div className="space-y-2 rounded-xl border border-[#F2D8A8] bg-[#FFF8E8] p-3 text-xs text-[#8A5A12]">
             <p className="flex items-center gap-2 font-bold"><AlertTriangle size={14} /> Simulación local (no envía a MATIAS)</p>

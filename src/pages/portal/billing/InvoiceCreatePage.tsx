@@ -1135,8 +1135,10 @@ export function InvoiceCreatePage() {
         customerDni: customer.dni,
         references: lines.length,
         subtotal: money.result.subtotal_gross,
+        subtotalNet: money.result.subtotal_net,
         discounts: money.result.line_discount_total + money.result.global_discount_total,
         taxes: money.result.tax_total,
+        taxGroups: money.result.tax_groups,
         total: money.result.total,
         paymentLabel: payments.some((payment) => payment.payment_method_id === 2) ? "Crédito" : "Contado",
         environment: company?.environment || "sandbox",
@@ -1160,7 +1162,7 @@ export function InvoiceCreatePage() {
     try {
       const existing = (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${confirmData.invoiceId}/preparation/`, { params: { company_id: companyId } })).data;
       const resolution = confirmData.resolutions.find((item) => item.id === resolutionId);
-      const matches = existing.prepared && (!resolution || existing.resolution_number === resolution.resolution_number);
+      const matches = existing.prepared && !existing.stale && (!resolution || existing.resolution_number === resolution.resolution_number);
       if (!matches) {
         const prepared = (await apiClient.post<Record<string, any>>(`/invoicing/invoices/${confirmData.invoiceId}/prepare/`, { resolution_id: resolutionId, graphic_representation: true, send_email: false }, { params: { company_id: companyId } })).data;
         if (!prepared.prepared) {
