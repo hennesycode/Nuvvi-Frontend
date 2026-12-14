@@ -223,7 +223,7 @@ export function EmissionConfirmModal({
 
         {simulatorEnabled && (
           <div className="space-y-2 rounded-xl border border-[#F2D8A8] bg-[#FFF8E8] p-3 text-xs text-[#8A5A12]">
-            <p className="flex items-center gap-2 font-bold"><AlertTriangle size={14} /> Simulación local (no envía a MATIAS)</p>
+            <p className="flex items-center gap-2 font-bold"><AlertTriangle size={14} /> Simulación local (no envía a la DIAN)</p>
             <label className="flex items-center gap-2"><input type="checkbox" checked={simulate} onChange={(event) => setSimulate(event.target.checked)} /> Usar proveedor simulado</label>
             {simulate && (
               <label className="block space-y-1">Escenario
@@ -260,7 +260,7 @@ export function EmissionProgressModal({
     { key: "prepared", label: "Información fiscal verificada", done: ["prepared", "sending", "queued", "validated", "rejected", "uncertain"].includes(state.invoiceStatus) },
     { key: "stock", label: "Existencias reservadas", done: ["reserved", "confirmed"].includes(state.inventoryState) },
     { key: "quota", label: "Cupo reservado", done: ["reserved", "consumed"].includes(state.quotaState) },
-    { key: "sending", label: state.simulated ? "Documento procesado (simulación local)" : "Documento enviado a MATIAS", done: ["sending", "validated", "rejected", "uncertain"].includes(state.invoiceStatus) || ["sending", "validated", "rejected", "uncertain", "failed"].includes(state.attemptStatus) },
+    { key: "sending", label: state.simulated ? "Documento procesado (simulación local)" : "Documento enviado a la DIAN", done: ["sending", "validated", "rejected", "uncertain"].includes(state.invoiceStatus) || ["sending", "validated", "rejected", "uncertain", "failed"].includes(state.attemptStatus) },
     { key: "result", label: "Resultado fiscal recibido", done: ["validated", "rejected", "uncertain"].includes(state.invoiceStatus) },
   ];
   return (
@@ -329,41 +329,83 @@ export function EmissionResultModal({
 }) {
   const validated = state.invoiceStatus === "validated";
   const rejected = state.invoiceStatus === "rejected";
-  const uncertain = state.invoiceStatus === "uncertain" || state.attemptStatus === "uncertain";
+  const failed = !validated && !rejected && state.attemptStatus === "failed";
+  const uncertain = !validated && !rejected && !failed && (state.invoiceStatus === "uncertain" || state.attemptStatus === "uncertain");
+  const errorDetail = state.rejectionReason || state.lastError;
   return (
-    <Modal open={open} onClose={onClose} title={validated ? "Factura validada" : rejected ? "Factura rechazada" : "Factura pendiente"} size="md"
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={validated ? "Factura validada" : rejected ? "Factura rechazada" : failed ? "Error al enviar factura" : "Factura pendiente"}
+      size="lg"
       footer={
         <>
           <button type="button" className={secondary} onClick={onClose}>Cerrar</button>
           {validated && pdfUrl && <a className={secondary} href={pdfUrl} target="_blank" rel="noreferrer">Descargar PDF</a>}
           {validated && pdfUrl && <button type="button" className={secondary} onClick={() => window.open(`${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`, "_blank", "noopener,noreferrer")}>Imprimir</button>}
-          {validated && <button type="button" className={secondary} onClick={onNew}>Crear nueva factura</button>}
           {validated && <button type="button" className={secondary} onClick={onEmail}>Enviar por correo</button>}
-          {validated && <button type="button" className={primary} onClick={onView}>Ver factura</button>}
-          {uncertain && <button type="button" className={primary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
-          {rejected && <button type="button" className={primary} onClick={onNew}>Crear nueva factura</button>}
+          {uncertain && <button type="button" className={secondary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
+          {(rejected || failed) && <button type="button" className={secondary} onClick={onNew}>Crear nueva factura</button>}
+          <button type="button" className={primary} onClick={onView}>Ver resumen</button>
         </>
-      }>
-      <div className="space-y-4 text-center">
-        <div className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${validated ? "bg-[#D8F5EB] text-[#178C68]" : rejected ? "bg-[#FDEBED] text-[#9B2C3F]" : "bg-[#FFF4E0] text-[#8A5A12]"}`}>
-          {validated ? <CheckCircle2 size={30} /> : rejected ? <XCircle size={30} /> : <Clock3 size={30} />}
-        </div>
-        <div>
-          <p className="text-lg font-extrabold text-[#102F4B]">{validated ? "Factura electrónica validada" : rejected ? (state.simulated ? "El documento simulado fue rechazado" : "La DIAN rechazó el documento") : "Resultado pendiente"}</p>
+      }
+    >
+      <div className="space-y-4">
+        <div className={`flex flex-col items-center rounded-2xl border p-5 text-center ${
+          validated
+            ? "border-[#BEEAD9] bg-[#F1FBF7]"
+            : rejected || failed
+              ? "border-[#F5C6CD] bg-[#FFF5F6]"
+              : "border-[#F2D8A8] bg-[#FFF9EC]"
+        }`}>
+          <div className={`grid h-14 w-14 place-items-center rounded-full ${
+            validated
+              ? "bg-[#D8F5EB] text-[#178C68]"
+              : rejected || failed
+                ? "bg-[#FDEBED] text-[#9B2C3F]"
+                : "bg-[#FFF4E0] text-[#8A5A12]"
+          }`}>
+            {validated ? <CheckCircle2 size={30} /> : rejected || failed ? <XCircle size={30} /> : <Clock3 size={30} />}
+          </div>
+          <p className="mt-3 text-lg font-extrabold text-[#102F4B]">
+            {validated
+              ? "Factura electrónica validada por la DIAN"
+              : rejected
+                ? (state.simulated ? "El documento simulado fue rechazado" : "La DIAN rechazó el documento")
+                : failed
+                  ? "No se pudo completar el envío"
+                  : "Envío en proceso o pendiente"}
+          </p>
           {state.fiscalNumber && <p className="mt-1 font-mono text-sm font-bold text-[#246FC1]">{state.fiscalNumber}</p>}
-          <p className="mt-1 text-xl font-extrabold text-[#102F4B]">{formatMoneyCOP(total)}</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(total)}</p>
         </div>
-        {state.simulated && <p className="rounded-xl bg-[#FFF4E0] p-2 text-xs font-bold text-[#8A5A12]">SIMULACIÓN LOCAL — no es una validación DIAN real.</p>}
-        <div className="space-y-2 text-left text-xs">
-          <StatusRow label="Estado fiscal" value={state.invoiceStatus} tone={validated ? "ok" : rejected ? "error" : "warn"} />
+
+        {state.simulated && (
+          <p className="rounded-xl bg-[#FFF4E0] p-2.5 text-center text-xs font-bold text-[#8A5A12]">
+            SIMULACIÓN LOCAL — no es una validación DIAN real.
+          </p>
+        )}
+
+        <div className="space-y-2 text-xs">
+          <StatusRow label="Estado fiscal" value={state.invoiceStatus} tone={validated ? "ok" : rejected || failed ? "error" : "warn"} />
           <StatusRow label="Inventario" value={state.inventoryState || "pendiente"} tone={state.inventoryState === "confirmed" ? "ok" : "warn"} />
           <StatusRow label="Cupo" value={state.quotaState || "pendiente"} tone={state.quotaState === "consumed" ? "ok" : "warn"} />
           {validated && <StatusRow label="Documento PDF" value={pdfUrl ? "Disponible" : documentsPending ? "Preparando" : "No disponible"} tone={pdfUrl ? "ok" : "warn"} />}
           {state.cufe && <StatusRow label="CUFE" value={state.cufe} />}
         </div>
-        {rejected && state.rejectionReason && <p className="rounded-xl bg-[#FFF6F7] p-3 text-left text-xs text-[#9B2C3F]">{state.rejectionReason}</p>}
-        {uncertain && <p className="rounded-xl bg-[#FFF8E8] p-3 text-left text-xs text-[#8A5A12]">La operación quedó registrada. No se reenviará automáticamente; consulta el estado antes de cualquier reintento.</p>}
-        {state.lastError && <p className="rounded-xl bg-[#FFF4E0] p-3 text-left text-xs text-[#8A5A12]">{state.lastError}</p>}
+
+        {errorDetail && (
+          <div className="rounded-2xl border border-[#F5C6CD] bg-[#FFF5F6] p-4 text-left">
+            <p className="text-xs font-extrabold uppercase tracking-wide text-[#9B2C3F]">Detalle del error</p>
+            <p className="mt-1 text-sm font-medium text-[#7A1E2E]">{errorDetail}</p>
+          </div>
+        )}
+
+        {uncertain && (
+          <p className="rounded-xl bg-[#FFF8E8] p-3 text-left text-xs text-[#8A5A12]">
+            La operación quedó registrada. No se reenviará automáticamente; consulta el estado antes de cualquier reintento.
+          </p>
+        )}
       </div>
     </Modal>
   );

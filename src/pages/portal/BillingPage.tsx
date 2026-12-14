@@ -12,6 +12,7 @@ import { useDebouncedValue } from "./useInventoryAvailability";
 import type { InvoiceRow, InvoiceSummary } from "./billing/billingTypes";
 import { InvoiceDetailModal } from "./billing/InvoiceDetailModal";
 import { AppearanceModal } from "./billing/AppearanceModal";
+import { EmissionProgressModal, EmissionResultModal, type EmissionState } from "./billing/EmissionModals";
 
 const PAGE_SIZE = 20;
 const field = "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]";
@@ -63,6 +64,21 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
   const initialDetailTab = (searchParams.get("tab") as "summary" | "invoice" | "documents" | "emails" | "activity" | null) || "summary";
   const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
   const [retryingId, setRetryingId] = useState<string>("");
+  const [retryInvoice, setRetryInvoice] = useState<InvoiceRow | null>(null);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+  const [emissionState, setEmissionState] = useState<EmissionState>({
+    invoiceStatus: "prepared",
+    attemptStatus: "queued",
+    fiscalNumber: "",
+    cufe: "",
+    inventoryState: "reserved",
+    quotaState: "reserved",
+    lastError: "",
+    rejectionReason: "",
+    simulated: false,
+  });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -132,6 +148,64 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
     onError: (error: any) => inventoryToast.error("No se pudo eliminar", safeErrorMessage(error)),
   });
 
+  const emissionPoll = useQuery({
+    queryKey: ["retry-emission-status", companyId, retryInvoice?.id],
+    enabled: Boolean(companyId && retryInvoice?.id && progressOpen),
+    refetchInterval: (query) => {
+      const data = query.state.data as Record<string, any> | undefined;
+      const attemptStatus = data?.attempt?.status;
+      const invoiceStatus = data?.invoice_status;
+      const done =
+        ["validated", "rejected", "uncertain", "failed"].includes(attemptStatus) ||
+        ["validated", "rejected", "uncertain"].includes(invoiceStatus);
+      return done ? false : 1200;
+    },
+    queryFn: async () =>
+      (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${retryInvoice!.id}/emission/`, { params: { company_id: companyId } })).data,
+  });
+
+  useEffect(() => {
+    const data = emissionPoll.data as Record<string, any> | undefined;
+    if (!data || !retryInvoice) return;
+    const attemptStatus = data.attempt?.status || "";
+    const invoiceStatus = data.invoice_status || "";
+    setEmissionState({
+      invoiceStatus,
+      attemptStatus,
+      fiscalNumber: data.fiscal_number || "",
+      cufe: data.cufe || "",
+      inventoryState: data.inventory_state || "",
+      quotaState: data.quota_state || "",
+      lastError: data.last_error || data.attempt?.message || "",
+      rejectionReason: data.rejection_reason || data.attempt?.message || "",
+      simulated: Boolean(data.attempt?.simulated),
+      validatedAt: data.validated_at,
+    });
+    const done =
+      ["validated", "rejected", "uncertain", "failed"].includes(attemptStatus) ||
+      ["validated", "rejected", "uncertain"].includes(invoiceStatus);
+    if (done && progressOpen) {
+      setProgressOpen(false);
+      setResultOpen(true);
+      void queryClient.invalidateQueries({ queryKey: ["invoices", companyId, mode] });
+      void queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+    }
+  }, [emissionPoll.data, retryInvoice, progressOpen, companyId, mode, queryClient]);
+
+  const reconcileRetry = async () => {
+    if (!retryInvoice) return;
+    setReconciling(true);
+    try {
+      await apiClient.post(`/invoicing/invoices/${retryInvoice.id}/reconcile/`, {}, { params: { company_id: companyId } });
+      await emissionPoll.refetch();
+      inventoryToast.info("Consulta realizada", "Revisa el estado actualizado.");
+    } catch (error: any) {
+      inventoryToast.error("No se pudo consultar", safeErrorMessage(error));
+    } finally {
+      setReconciling(false);
+    }
+  };
+
   const retryMutation = useMutation({
     retry: false,
     mutationFn: async (invoice: InvoiceRow) => {
@@ -141,28 +215,26 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
           params: { company_id: companyId },
         })
       ).data;
-      if (!existing.prepared || existing.stale) {
-        const ranges = (
-          await apiClient.get<{ resolutions: Array<{ id: string; resolution_number: string }>; warnings?: string[] }>(
-            "/invoicing/numbering-ranges/",
-            { params: { company_id: companyId, sync: 0 } }
-          )
-        ).data;
-        const matched =
-          ranges.resolutions.find((r) => r.resolution_number === existing.resolution_number) || ranges.resolutions[0];
-        if (!matched) {
-          throw new Error(ranges.warnings?.[0] || "No hay resoluciones activas disponibles para reintentar.");
-        }
-        const prepared = (
-          await apiClient.post<Record<string, any>>(
-            `/invoicing/invoices/${invoice.id}/prepare/`,
-            { resolution_id: matched.id, graphic_representation: true, send_email: false },
-            { params: { company_id: companyId } }
-          )
-        ).data;
-        if (!prepared.prepared) {
-          throw new Error(prepared.blocking?.[0] || "La preparación fiscal está bloqueada.");
-        }
+      const ranges = (
+        await apiClient.get<{ resolutions: Array<{ id: string; resolution_number: string }>; warnings?: string[] }>(
+          "/invoicing/numbering-ranges/",
+          { params: { company_id: companyId, sync: 0 } }
+        )
+      ).data;
+      const matched =
+        ranges.resolutions.find((r) => r.resolution_number === existing.resolution_number) || ranges.resolutions[0];
+      if (!matched) {
+        throw new Error(ranges.warnings?.[0] || "No hay resoluciones activas disponibles para reintentar.");
+      }
+      const prepared = (
+        await apiClient.post<Record<string, any>>(
+          `/invoicing/invoices/${invoice.id}/prepare/`,
+          { resolution_id: matched.id, graphic_representation: true, send_email: false },
+          { params: { company_id: companyId } }
+        )
+      ).data;
+      if (!prepared.prepared) {
+        throw new Error(prepared.blocking?.[0] || "La preparación fiscal está bloqueada.");
       }
       return (
         await apiClient.post<Record<string, any>>(
@@ -172,11 +244,21 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
         )
       ).data;
     },
-    onSuccess: async (_data, invoice) => {
-      inventoryToast.success("Reintento enviado", "La factura se envió nuevamente a MATIAS.");
-      await queryClient.invalidateQueries({ queryKey: ["invoices", companyId, mode] });
-      await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
-      setDetailId(invoice.id);
+    onSuccess: (issued, invoice) => {
+      setRetryInvoice(invoice);
+      setEmissionState({
+        invoiceStatus: issued.invoice_status || "prepared",
+        attemptStatus: issued.status || "queued",
+        fiscalNumber: "",
+        cufe: "",
+        inventoryState: "reserved",
+        quotaState: "reserved",
+        lastError: "",
+        rejectionReason: "",
+        simulated: Boolean(issued.simulated),
+      });
+      setResultOpen(false);
+      setProgressOpen(true);
     },
     onError: (error: any) => {
       const msg = error?.response ? safeErrorMessage(error) : error?.message || "No se pudo reintentar el envío.";
@@ -311,8 +393,8 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                               {row.status === "rejected" && canManage && (
                                 <button
                                   type="button"
-                                  title="Reintentar envío a MATIAS"
-                                  aria-label="Reintentar envío a MATIAS"
+                                  title="Reintentar envío"
+                                  aria-label="Reintentar envío"
                                   disabled={retryingId === row.id}
                                   className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#F2D08A] bg-[#FFF6DF] px-2.5 text-xs font-bold text-[#9A5B00] shadow-sm transition-all hover:border-[#E5B85C] hover:bg-[#FFECBF] disabled:opacity-50"
                                   onClick={() => retryMutation.mutate(row)}
@@ -357,8 +439,8 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                         {row.status === "rejected" && canManage && (
                           <button
                             type="button"
-                            title="Reintentar envío a MATIAS"
-                            aria-label="Reintentar envío a MATIAS"
+                            title="Reintentar envío"
+                            aria-label="Reintentar envío"
                             disabled={retryingId === row.id}
                             className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#F2D08A] bg-[#FFF6DF] px-2.5 text-xs font-bold text-[#9A5B00] shadow-sm transition-all hover:border-[#E5B85C] hover:bg-[#FFECBF] disabled:opacity-50"
                             onClick={() => retryMutation.mutate(row)}
@@ -414,6 +496,35 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
           onClose={closeDetail}
         />
       )}
+
+      <EmissionProgressModal
+        open={progressOpen}
+        state={emissionState}
+        onClose={() => setProgressOpen(false)}
+        onReconcile={reconcileRetry}
+        reconciling={reconciling}
+      />
+
+      <EmissionResultModal
+        open={resultOpen}
+        state={emissionState}
+        total={Number(retryInvoice?.total || 0)}
+        onClose={() => setResultOpen(false)}
+        onView={() => {
+          setResultOpen(false);
+          if (retryInvoice) setDetailId(retryInvoice.id);
+        }}
+        onEmail={() => {
+          setResultOpen(false);
+          if (retryInvoice) setDetailId(retryInvoice.id);
+        }}
+        onNew={() => {
+          setResultOpen(false);
+          navigate("/app/facturacion/nueva");
+        }}
+        onReconcile={reconcileRetry}
+        reconciling={reconciling}
+      />
 
       <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Eliminar borrador" size="sm">
         <p className="text-sm text-[#39566F]">¿Eliminar el borrador de {deleteTarget?.customer_name}? Esta acción no se puede deshacer.</p>
