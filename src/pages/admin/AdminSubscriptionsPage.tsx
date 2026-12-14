@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FieldLabel } from "@/components/ui/FieldLabel";
+import { Modal } from "@/components/ui/Modal";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -668,6 +669,8 @@ function SubscriptionsTab({
     onError: (e) => toast.error(apiError(e)),
   });
 
+  const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
+
   const deletePaymentMutation = useMutation({
     mutationFn: async (paymentId: number) => {
       await apiClient.delete(`/subscription-payments/${paymentId}/`);
@@ -675,6 +678,19 @@ function SubscriptionsTab({
     onSuccess: async () => {
       await onRefresh(activeId);
       toast.success("Pago pendiente eliminado.");
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+
+  const deleteSubscriptionMutation = useMutation({
+    mutationFn: async (subscriptionId: number) => {
+      await apiClient.delete(`/subscriptions/${subscriptionId}/`);
+    },
+    onSuccess: async (_data, deletedId) => {
+      setDeleteTarget(null);
+      if (activeId === deletedId) setSelectedId(null);
+      await onRefresh(null);
+      toast.success("Suscripción eliminada.");
     },
     onError: (e) => toast.error(apiError(e)),
   });
@@ -730,6 +746,7 @@ function SubscriptionsTab({
                     <th className="px-4 py-3">Plan y tarifa</th>
                     <th className="px-4 py-3">Estado</th>
                     <th className="px-4 py-3">Vence</th>
+                    <th className="px-4 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EEF6FC]">
@@ -761,6 +778,19 @@ function SubscriptionsTab({
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-[#39566F]">
                           {formatDate(item.current_period_end)}
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <button
+                            type="button"
+                            title="Eliminar suscripción"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(item);
+                            }}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1F3] text-[#C94455] transition-colors hover:bg-[#FFE0E5] hover:text-[#9B2C3F]"
+                          >
+                            <Trash2 size={15} />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -1254,6 +1284,69 @@ function SubscriptionsTab({
           ) : null}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          if (!deleteSubscriptionMutation.isPending) setDeleteTarget(null);
+        }}
+        title="Eliminar suscripción"
+        size="sm"
+        busy={deleteSubscriptionMutation.isPending}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={deleteSubscriptionMutation.isPending}
+              onClick={() => setDeleteTarget(null)}
+              className="rounded-xl border border-[#D9ECFA] bg-white px-4 py-2 text-xs font-bold text-[#39566F] hover:bg-[#F8FCFF] disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={deleteSubscriptionMutation.isPending || !deleteTarget}
+              onClick={() => deleteTarget && deleteSubscriptionMutation.mutate(deleteTarget.id)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#C94455] px-4 py-2 text-xs font-bold text-white hover:bg-[#A83242] disabled:opacity-50"
+            >
+              {deleteSubscriptionMutation.isPending ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Trash2 size={14} />
+              )}
+              {deleteSubscriptionMutation.isPending ? "Eliminando…" : "Sí, eliminar"}
+            </button>
+          </>
+        }
+      >
+        {deleteTarget && (
+          <div className="space-y-3 text-sm text-[#39566F]">
+            <div className="flex items-start gap-3 rounded-2xl border border-[#F5C6CD] bg-[#FFF5F6] p-3.5 text-[#9B2C3F]">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold">¿Seguro que deseas borrar esta suscripción?</p>
+                <p className="mt-1 text-xs">
+                  Se eliminarán la suscripción #{deleteTarget.id} y sus pagos/historial asociados. Esta acción no se puede deshacer.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1 rounded-xl bg-[#F8FCFF] p-3 text-xs">
+              <p>
+                <span className="font-semibold text-[#6C8398]">Cliente: </span>
+                <span className="font-bold text-[#102F4B]">{deleteTarget.tenant_detail?.name || `Cuenta #${deleteTarget.tenant}`}</span>
+              </p>
+              <p>
+                <span className="font-semibold text-[#6C8398]">Plan: </span>
+                <span className="font-bold text-[#102F4B]">{deleteTarget.plan_snapshot?.name || "Plan"}</span>
+              </p>
+              <p>
+                <span className="font-semibold text-[#6C8398]">Estado: </span>
+                <span>{statusLabels[deleteTarget.status] || deleteTarget.status}</span>
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
