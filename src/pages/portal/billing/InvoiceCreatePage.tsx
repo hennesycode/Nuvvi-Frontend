@@ -1796,6 +1796,29 @@ function LineDiscountModal({
   const [reason, setReason] = useState(line.discount_reason);
   const [error, setError] = useState("");
   const gross = toNumber(line.quantity) * toNumber(line.unit_price);
+
+  const preview = useMemo(() => {
+    try {
+      const result = computeMoney([
+        {
+          quantity: line.quantity,
+          unit_price: line.unit_price,
+          price_includes_tax: line.price_includes_tax,
+          taxes: line.taxes,
+          discount_type: type,
+          discount_value: type ? value || "0" : "0",
+          tax_behavior: line.tax_behavior,
+        },
+      ]);
+      return { line: result.lines[0], error: "" };
+    } catch (err) {
+      return {
+        line: null,
+        error: err instanceof MoneyError ? err.message : "Revisa el valor del descuento.",
+      };
+    }
+  }, [line, type, value]);
+
   const submit = () => {
     if (type === "percent" && (toNumber(value) < 0 || toNumber(value) > 100)) {
       setError("El porcentaje debe estar entre 0 y 100.");
@@ -1805,27 +1828,154 @@ function LineDiscountModal({
       setError("El descuento no puede superar el valor de la línea.");
       return;
     }
-    onApply(type, type ? value || "0" : "0", reason.trim());
+    if (preview.error) {
+      setError(preview.error);
+      return;
+    }
+    onApply(type, type ? value || "0" : "0", type ? reason.trim() : "");
   };
+
+  const activeError = error || preview.error;
+
   return (
-    <Modal open={open} onClose={onClose} title="Descuento de la línea" size="sm"
-      footer={<><button type="button" className={secondary} onClick={onClose}>Cancelar</button><button type="button" className={primary} onClick={submit}>Aplicar</button></>}>
-      <div className="space-y-3">
-        <p className="rounded-xl bg-[#F8FCFF] p-3 text-xs text-[#526E85]">{line.product_name} · base {formatMoneyCOP(gross)}</p>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Modalidad
-          <select className={field} value={type} onChange={(event) => setType(event.target.value as "" | "percent" | "amount")}>
-            <option value="">Sin descuento</option>
-            <option value="percent">Porcentaje</option>
-            <option value="amount">Valor fijo</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">{type === "percent" ? "Porcentaje" : "Valor"}
-          <input className={field} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} disabled={!type} />
-        </label>
-        <label className="space-y-1 text-xs font-semibold text-[#39566F]">Motivo
-          <input className={field} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={120} placeholder="Promoción, volumen, pronto pago…" />
-        </label>
-        {error && <p role="alert" className="text-xs font-semibold text-[#9B2C3F]">{error}</p>}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Descuento de la línea"
+      description={`${line.product_name} · ${toNumber(line.quantity).toLocaleString("es-CO", { maximumFractionDigits: 3 })} × ${formatMoneyCOP(line.unit_price)}`}
+      size="md"
+      footer={
+        <>
+          <button type="button" className={secondary} onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className={primary} onClick={submit} disabled={Boolean(activeError)}>
+            Aplicar descuento
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <span className="block text-xs font-bold text-[#39566F]">Modalidad</span>
+          <div
+            className="grid grid-cols-3 gap-1 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1"
+            role="group"
+            aria-label="Modalidad de descuento"
+          >
+            {(
+              [
+                { value: "", label: "Sin descuento" },
+                { value: "percent", label: "% Porcentaje" },
+                { value: "amount", label: "$ Valor fijo" },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value || "none"}
+                type="button"
+                aria-pressed={type === option.value}
+                onClick={() => {
+                  setType(option.value);
+                  setError("");
+                  if (!option.value) setValue("0");
+                  else if (value === "0") setValue("");
+                }}
+                className={cn(
+                  "rounded-lg px-2.5 py-2 text-xs font-bold transition-all",
+                  type === option.value
+                    ? "bg-white text-[#246FC1] shadow-sm ring-1 ring-[#D9ECFA]"
+                    : "text-[#526E85] hover:text-[#102F4B]"
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {type !== "" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <span className="block text-xs font-bold text-[#39566F]">
+                {type === "percent" ? "Porcentaje de descuento (%)" : "Valor del descuento ($)"}
+              </span>
+              {type === "percent" ? (
+                <PercentInput
+                  value={value}
+                  onChange={(next) => {
+                    setValue(next === "" ? "" : String(Math.min(100, toNumber(next))));
+                    setError("");
+                  }}
+                  ariaLabel="Porcentaje de descuento"
+                />
+              ) : (
+                <AmountInput
+                  value={value}
+                  onChange={(next) => {
+                    setValue(next);
+                    setError("");
+                  }}
+                  decimals={2}
+                  ariaLabel="Valor fijo del descuento"
+                />
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="line-discount-reason" className="block text-xs font-bold text-[#39566F]">
+                Motivo (opcional)
+              </label>
+              <input
+                id="line-discount-reason"
+                className={field}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={120}
+                placeholder="Promoción, volumen, pronto pago…"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-[#D9ECFA] bg-gradient-to-br from-[#F8FCFF] to-white p-3.5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#39566F]">
+              Vista previa en tiempo real
+            </span>
+            <span className="text-[11px] font-semibold text-[#6C8398]">Base: {formatMoneyCOP(gross)}</span>
+          </div>
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <div className="rounded-xl border border-[#EAF3FB] bg-white px-2.5 py-2">
+              <dt className="text-[10px] font-bold uppercase text-[#6C8398]">Descuento</dt>
+              <dd className="mt-0.5 font-extrabold tabular-nums text-[#178C68]">
+                −{formatMoneyCOP(preview.line?.discount_amount ?? 0)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-[#EAF3FB] bg-white px-2.5 py-2">
+              <dt className="text-[10px] font-bold uppercase text-[#6C8398]">Base neta</dt>
+              <dd className="mt-0.5 font-bold tabular-nums text-[#102F4B]">
+                {formatMoneyCOP(preview.line?.net_amount ?? gross)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-[#EAF3FB] bg-white px-2.5 py-2">
+              <dt className="text-[10px] font-bold uppercase text-[#6C8398]">Impuestos</dt>
+              <dd className="mt-0.5 font-bold tabular-nums text-[#526E85]">
+                {formatMoneyCOP(preview.line?.tax_amount ?? 0)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-[#CFE3F7] bg-[#EEF6FF] px-2.5 py-2">
+              <dt className="text-[10px] font-bold uppercase text-[#246FC1]">Total línea</dt>
+              <dd className="mt-0.5 font-extrabold tabular-nums text-[#102F4B]">
+                {formatMoneyCOP(preview.line?.total ?? gross)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {activeError && (
+          <p role="alert" className="rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] px-3 py-2 text-xs font-semibold text-[#9B2C3F]">
+            {activeError}
+          </p>
+        )}
       </div>
     </Modal>
   );
