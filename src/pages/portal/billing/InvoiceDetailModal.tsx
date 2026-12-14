@@ -108,8 +108,8 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "activity", label: "Actividad" },
 ];
 
-const primary = "rounded-xl bg-[#246FC1] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
-const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-xs font-bold text-[#246FC1] disabled:opacity-40";
+const primary = "rounded-xl bg-[#246FC1] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
+const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-4 py-2.5 text-sm font-bold text-[#246FC1] hover:bg-[#F8FCFF] disabled:opacity-40";
 
 function formatDate(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
@@ -199,7 +199,7 @@ export function InvoiceDetailModal({
     setRecovering(true);
     try {
       await apiClient.post(`/invoicing/invoices/${invoiceId}/documents/recover/`, {}, { params: { company_id: companyId } });
-      inventoryToast.info("Recuperación iniciada", "Los documentos se están obteniendo de MATIAS.");
+      inventoryToast.info("Recuperación iniciada", "Los documentos fiscales se están obteniendo.");
       window.setTimeout(() => { void refresh(); }, 2500);
       window.setTimeout(() => { void refresh(); }, 6000);
     } catch (error: any) {
@@ -217,7 +217,7 @@ export function InvoiceDetailModal({
     setSending(true);
     try {
       await apiClient.post(`/invoicing/invoices/${invoiceId}/send-email/`, { email }, { params: { company_id: companyId } });
-      inventoryToast.success("Envío solicitado", "MATIAS procesará la entrega; el historial se actualizará.");
+      inventoryToast.success("Envío solicitado", "El correo está en proceso de entrega; el historial se actualizará.");
       setEmail("");
       window.setTimeout(() => { void refresh(); }, 2500);
     } catch (error: any) {
@@ -250,18 +250,18 @@ export function InvoiceDetailModal({
       description={invoice ? `${invoice.customer_name} · ${invoice.environment}` : undefined}
       size="full"
       footer={
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={secondary} onClick={copyCufe} disabled={!invoice?.cufe}><Copy size={12} className="mr-1 inline" /> Copiar CUFE</button>
-            <button type="button" className={secondary} disabled={!pdf} onClick={() => pdf && window.open(signedUrl(pdf.signed_path, false), "_blank", "noopener,noreferrer")}><Download size={12} className="mr-1 inline" /> Descargar PDF</button>
-            <button type="button" className={secondary} disabled={!pdf} onClick={printDocument}><Printer size={12} className="mr-1 inline" /> Imprimir</button>
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="button" className={secondary} onClick={copyCufe} disabled={!invoice?.cufe}><Copy size={14} className="mr-1.5 inline" /> Copiar CUFE</button>
+            <button type="button" className={secondary} disabled={!pdf} onClick={() => pdf && window.open(signedUrl(pdf.signed_path, false), "_blank", "noopener,noreferrer")}><Download size={14} className="mr-1.5 inline" /> Descargar PDF</button>
+            <button type="button" className={secondary} disabled={!pdf} onClick={printDocument}><Printer size={14} className="mr-1.5 inline" /> Imprimir</button>
           </div>
           <button type="button" className={primary} onClick={onClose}>Cerrar</button>
-        </>
+        </div>
       }
     >
-      <div className="space-y-4">
-        <div role="tablist" aria-label="Secciones de la factura" className="flex gap-1 overflow-x-auto rounded-xl bg-[#F4F9FD] p-1">
+      <div className="space-y-5">
+        <div role="tablist" aria-label="Secciones de la factura" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-[#E4F0FA] bg-[#F4F9FD] p-1.5">
           {TABS.map((item) => (
             <button
               key={item.key}
@@ -269,7 +269,7 @@ export function InvoiceDetailModal({
               type="button"
               aria-selected={tab === item.key}
               onClick={() => setTab(item.key)}
-              className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition ${tab === item.key ? "bg-white text-[#102F4B] shadow-sm" : "text-[#526E85] hover:text-[#102F4B]"}`}
+              className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition ${tab === item.key ? "bg-white text-[#102F4B] shadow-sm" : "text-[#526E85] hover:text-[#102F4B]"}`}
             >
               {item.label}
             </button>
@@ -285,50 +285,128 @@ export function InvoiceDetailModal({
         )}
 
         {invoice && tab === "summary" && (
-          <div className="space-y-4 text-sm text-[#39566F]">
-            <div className="grid gap-3 rounded-2xl bg-[#F8FCFF] p-4 sm:grid-cols-2 lg:grid-cols-3">
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Cliente</span>{invoice.customer_name}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Identificación</span>{invoice.customer_dni}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Estado</span>{invoice.status_label}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Ambiente</span>{invoice.environment}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Emisión</span>{formatDate(invoice.issued_at)}</p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">Validación</span>{formatDate(invoice.validated_at)}</p>
-              <p className="sm:col-span-2"><span className="block text-[10px] font-bold uppercase text-[#6C8398]">CUFE</span><span className="break-all font-mono text-xs">{invoice.cufe || "—"}</span></p>
-              <p><span className="block text-[10px] font-bold uppercase text-[#6C8398]">UUID</span><span className="break-all font-mono text-xs">{invoice.document_uuid || "—"}</span></p>
+          <div className="space-y-5 text-sm text-[#39566F]">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D9ECFA] bg-gradient-to-r from-[#F8FCFF] to-white p-5">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <StatusPill status={invoice.status} label={invoice.status_label} />
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${
+                      invoice.environment === "production"
+                        ? "bg-[#E6F7F1] text-[#178C68]"
+                        : "bg-[#FFF4E0] text-[#8A5A12]"
+                    }`}
+                  >
+                    {invoice.environment}
+                  </span>
+                </div>
+                <p className="pt-1 text-lg font-extrabold text-[#102F4B]">{invoice.customer_name}</p>
+                <p className="text-sm font-medium text-[#526E85]">Identificación: <span className="font-bold text-[#102F4B]">{invoice.customer_dni}</span></p>
+              </div>
+              <div className="rounded-2xl bg-[#102F4B] px-5 py-3 text-right text-white">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#B8D8F8]">Total factura</p>
+                <p className="text-2xl font-extrabold tabular-nums">{formatMoneyCOP(invoice.total)}</p>
+              </div>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-[#EEF6FC]">
-              <table className="w-full min-w-[620px] text-left text-xs">
-                <thead className="bg-[#F8FCFF] text-[10px] uppercase text-[#6C8398]">
-                  <tr><th className="px-3 py-2">Producto</th><th className="px-3 py-2 text-right">Cant.</th><th className="px-3 py-2 text-right">Precio</th><th className="px-3 py-2 text-right">Desc.</th><th className="px-3 py-2 text-right">Imp.</th><th className="px-3 py-2 text-right">Total</th></tr>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Fecha de emisión</p>
+                <p className="mt-1 text-sm font-bold text-[#102F4B]">{formatDate(invoice.issued_at)}</p>
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Validación DIAN</p>
+                <p className="mt-1 text-sm font-bold text-[#102F4B]">{formatDate(invoice.validated_at)}</p>
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 lg:col-span-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">UUID del documento</p>
+                <p className="mt-1 break-all font-mono text-xs font-semibold text-[#102F4B]">{invoice.document_uuid || "—"}</p>
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 sm:col-span-2 lg:col-span-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">CUFE (Código Único de Facturación Electrónica)</p>
+                  {invoice.cufe && (
+                    <button type="button" onClick={copyCufe} className="inline-flex items-center gap-1 text-xs font-bold text-[#246FC1] hover:underline">
+                      <Copy size={12} /> Copiar
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 break-all font-mono text-xs font-semibold text-[#102F4B]">{invoice.cufe || "—"}</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-[#D9ECFA] bg-white">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead className="bg-[#F8FCFF] text-[11px] uppercase tracking-wide text-[#6C8398]">
+                  <tr>
+                    <th className="px-4 py-3 font-bold">Producto</th>
+                    <th className="px-4 py-3 text-right font-bold">Cant.</th>
+                    <th className="px-4 py-3 text-right font-bold">Precio unit.</th>
+                    <th className="px-4 py-3 text-right font-bold">Descuento</th>
+                    <th className="px-4 py-3 text-right font-bold">Impuesto</th>
+                    <th className="px-4 py-3 text-right font-bold">Total</th>
+                  </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1F8FF]">
+                <tbody className="divide-y divide-[#EEF6FC]">
                   {invoice.lines.map((line) => (
-                    <tr key={line.id}>
-                      <td className="px-3 py-2"><p className="font-semibold text-[#102F4B]">{line.product_name}</p><p className="text-[10px] text-[#526E85]">{line.variant_sku}</p></td>
-                      <td className="px-3 py-2 text-right tabular-nums">{line.quantity}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatMoneyCOP(line.unit_price)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatMoneyCOP(line.discount_amount)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatMoneyCOP(line.tax_amount)}</td>
-                      <td className="px-3 py-2 text-right font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(line.total)}</td>
+                    <tr key={line.id} className="hover:bg-[#FBFDFF]">
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-[#102F4B]">{line.product_name}</p>
+                        {line.variant_sku && <p className="text-xs font-medium text-[#6C8398]">{line.variant_sku}</p>}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#39566F]">{line.quantity}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-[#39566F]">{formatMoneyCOP(line.unit_price)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-[#178C68]">{formatMoneyCOP(line.discount_amount)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-[#39566F]">{formatMoneyCOP(line.tax_amount)}</td>
+                      <td className="px-4 py-3 text-right font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(line.total)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1 rounded-2xl border border-[#EEF6FC] p-4 text-xs">
-                <div className="flex justify-between"><span>Subtotal</span><span>{formatMoneyCOP(invoice.subtotal_net)}</span></div>
-                <div className="flex justify-between"><span>Descuentos</span><span>−{formatMoneyCOP(Number(invoice.line_discount_total) + Number(invoice.global_discount_total))}</span></div>
-                <div className="flex justify-between"><span>Impuestos</span><span>{formatMoneyCOP(invoice.tax_total)}</span></div>
-                <div className="mt-2 flex justify-between border-t border-[#EEF6FC] pt-2 text-base font-extrabold text-[#102F4B]"><span>Total</span><span>{formatMoneyCOP(invoice.total)}</span></div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
+                <div className="space-y-3 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Resumen económico</p>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-[#526E85]">Subtotal</span>
+                    <span className="text-base font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(invoice.subtotal_net)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-[#526E85]">Descuentos</span>
+                    <span className="text-base font-bold tabular-nums text-[#178C68]">
+                      −{formatMoneyCOP(Number(invoice.line_discount_total) + Number(invoice.global_discount_total))}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-[#526E85]">Impuestos</span>
+                    <span className="text-base font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(invoice.tax_total)}</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between bg-[#102F4B] px-4 py-3 text-white">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#B8D8F8]">Total</span>
+                  <span className="text-xl font-extrabold tabular-nums">{formatMoneyCOP(invoice.total)}</span>
+                </div>
               </div>
-              <div className="space-y-2 rounded-2xl border border-[#EEF6FC] p-4 text-xs">
-                <p className="text-[10px] font-bold uppercase text-[#6C8398]">Medios de pago</p>
-                {invoice.payments.length ? invoice.payments.map((payment) => (
-                  <div key={payment.id} className="flex justify-between"><span>{payment.means_payment_name || "Pago"}</span><span className="font-bold">{formatMoneyCOP(payment.value_paid)}</span></div>
-                )) : <p>Contado</p>}
+
+              <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Medios de pago</p>
+                <div className="mt-3 space-y-2">
+                  {invoice.payments.length ? (
+                    invoice.payments.map((payment) => (
+                      <div key={payment.id} className="flex items-center justify-between rounded-xl bg-[#F8FCFF] px-3.5 py-2.5 text-sm">
+                        <div>
+                          <p className="font-bold text-[#102F4B]">{payment.means_payment_name || "Pago"}</p>
+                          {payment.due_date && <p className="text-xs text-[#6C8398]">Vence: {payment.due_date}</p>}
+                        </div>
+                        <span className="text-base font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(payment.value_paid)}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-xl bg-[#F8FCFF] px-3.5 py-3 text-sm text-[#6C8398]">Contado</p>
+                  )}
+                </div>
               </div>
             </div>
           </div>

@@ -176,8 +176,8 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
       cufe: data.cufe || "",
       inventoryState: data.inventory_state || "",
       quotaState: data.quota_state || "",
-      lastError: data.last_error || data.attempt?.message || "",
-      rejectionReason: data.rejection_reason || data.attempt?.message || "",
+      lastError: invoiceStatus === "validated" ? "" : (data.last_error || (attemptStatus === "failed" ? data.attempt?.message || "" : "")),
+      rejectionReason: invoiceStatus === "rejected" ? (data.rejection_reason || data.attempt?.message || "") : "",
       simulated: Boolean(data.attempt?.simulated),
       validatedAt: data.validated_at,
     });

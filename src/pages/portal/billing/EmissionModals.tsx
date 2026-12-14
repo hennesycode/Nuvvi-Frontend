@@ -331,7 +331,9 @@ export function EmissionResultModal({
   const rejected = state.invoiceStatus === "rejected";
   const failed = !validated && !rejected && state.attemptStatus === "failed";
   const uncertain = !validated && !rejected && !failed && (state.invoiceStatus === "uncertain" || state.attemptStatus === "uncertain");
-  const errorDetail = state.rejectionReason || state.lastError;
+  const errorDetail = !validated ? (state.rejectionReason || state.lastError) : "";
+  const footerBtnSecondary = "rounded-xl border border-[#D9ECFA] bg-white px-5 py-2.5 text-sm font-bold text-[#246FC1] hover:bg-[#F8FCFF] disabled:opacity-40";
+  const footerBtnPrimary = "rounded-xl bg-[#246FC1] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
   return (
     <Modal
       open={open}
@@ -339,15 +341,15 @@ export function EmissionResultModal({
       title={validated ? "Factura validada" : rejected ? "Factura rechazada" : failed ? "Error al enviar factura" : "Factura pendiente"}
       size="lg"
       footer={
-        <>
-          <button type="button" className={secondary} onClick={onClose}>Cerrar</button>
-          {validated && pdfUrl && <a className={secondary} href={pdfUrl} target="_blank" rel="noreferrer">Descargar PDF</a>}
-          {validated && pdfUrl && <button type="button" className={secondary} onClick={() => window.open(`${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`, "_blank", "noopener,noreferrer")}>Imprimir</button>}
-          {validated && <button type="button" className={secondary} onClick={onEmail}>Enviar por correo</button>}
-          {uncertain && <button type="button" className={secondary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
-          {(rejected || failed) && <button type="button" className={secondary} onClick={onNew}>Crear nueva factura</button>}
-          <button type="button" className={primary} onClick={onView}>Ver resumen</button>
-        </>
+        <div className="flex w-full flex-wrap items-center justify-end gap-3">
+          <button type="button" className={footerBtnSecondary} onClick={onClose}>Cerrar</button>
+          {validated && pdfUrl && <a className={footerBtnSecondary} href={pdfUrl} target="_blank" rel="noreferrer">Descargar PDF</a>}
+          {validated && pdfUrl && <button type="button" className={footerBtnSecondary} onClick={() => window.open(`${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`, "_blank", "noopener,noreferrer")}>Imprimir</button>}
+          {validated && <button type="button" className={footerBtnSecondary} onClick={onEmail}>Enviar por correo</button>}
+          {uncertain && <button type="button" className={footerBtnSecondary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
+          {(rejected || failed) && <button type="button" className={footerBtnSecondary} onClick={onNew}>Crear nueva factura</button>}
+          <button type="button" className={footerBtnPrimary} onClick={onView}>Ver resumen</button>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -390,7 +392,9 @@ export function EmissionResultModal({
           <StatusRow label="Estado fiscal" value={state.invoiceStatus} tone={validated ? "ok" : rejected || failed ? "error" : "warn"} />
           <StatusRow label="Inventario" value={state.inventoryState || "pendiente"} tone={state.inventoryState === "confirmed" ? "ok" : "warn"} />
           <StatusRow label="Cupo" value={state.quotaState || "pendiente"} tone={state.quotaState === "consumed" ? "ok" : "warn"} />
-          {validated && <StatusRow label="Documento PDF" value={pdfUrl ? "Disponible" : documentsPending ? "Preparando" : "No disponible"} tone={pdfUrl ? "ok" : "warn"} />}
+          {validated && (pdfUrl || documentsPending) && (
+            <StatusRow label="Documento PDF" value={pdfUrl ? "Disponible" : "Preparando"} tone={pdfUrl ? "ok" : "warn"} />
+          )}
           {state.cufe && <StatusRow label="CUFE" value={state.cufe} />}
         </div>
 
