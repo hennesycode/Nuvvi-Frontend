@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowUpRight, FileText, Pencil, Plus, ReceiptText, Search, SearchX, TimerReset, Trash2, XCircle, Palette } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Eye, FileText, Pencil, Plus, ReceiptText, RotateCw, Search, SearchX, TimerReset, Trash2, XCircle, Palette } from "lucide-react";
 import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
@@ -62,6 +62,7 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
   const [detailId, setDetailId] = useState(() => searchParams.get("invoice") || "");
   const initialDetailTab = (searchParams.get("tab") as "summary" | "invoice" | "documents" | "emails" | "activity" | null) || "summary";
   const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
+  const [retryingId, setRetryingId] = useState<string>("");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -129,6 +130,59 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
       await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
     },
     onError: (error: any) => inventoryToast.error("No se pudo eliminar", safeErrorMessage(error)),
+  });
+
+  const retryMutation = useMutation({
+    retry: false,
+    mutationFn: async (invoice: InvoiceRow) => {
+      setRetryingId(invoice.id);
+      const existing = (
+        await apiClient.get<Record<string, any>>(`/invoicing/invoices/${invoice.id}/preparation/`, {
+          params: { company_id: companyId },
+        })
+      ).data;
+      if (!existing.prepared || existing.stale) {
+        const ranges = (
+          await apiClient.get<{ resolutions: Array<{ id: string; resolution_number: string }>; warnings?: string[] }>(
+            "/invoicing/numbering-ranges/",
+            { params: { company_id: companyId, sync: 0 } }
+          )
+        ).data;
+        const matched =
+          ranges.resolutions.find((r) => r.resolution_number === existing.resolution_number) || ranges.resolutions[0];
+        if (!matched) {
+          throw new Error(ranges.warnings?.[0] || "No hay resoluciones activas disponibles para reintentar.");
+        }
+        const prepared = (
+          await apiClient.post<Record<string, any>>(
+            `/invoicing/invoices/${invoice.id}/prepare/`,
+            { resolution_id: matched.id, graphic_representation: true, send_email: false },
+            { params: { company_id: companyId } }
+          )
+        ).data;
+        if (!prepared.prepared) {
+          throw new Error(prepared.blocking?.[0] || "La preparación fiscal está bloqueada.");
+        }
+      }
+      return (
+        await apiClient.post<Record<string, any>>(
+          `/invoicing/invoices/${invoice.id}/issue/`,
+          { simulate: false },
+          { params: { company_id: companyId } }
+        )
+      ).data;
+    },
+    onSuccess: async (_data, invoice) => {
+      inventoryToast.success("Reintento enviado", "La factura se envió nuevamente a MATIAS.");
+      await queryClient.invalidateQueries({ queryKey: ["invoices", companyId, mode] });
+      await queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+      setDetailId(invoice.id);
+    },
+    onError: (error: any) => {
+      const msg = error?.response ? safeErrorMessage(error) : error?.message || "No se pudo reintentar el envío.";
+      inventoryToast.error("No se pudo reintentar", msg);
+    },
+    onSettled: () => setRetryingId(""),
   });
 
   const rows = list.data?.results || [];
@@ -253,7 +307,30 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                               <button type="button" className="rounded-xl border border-[#E3A6AE] bg-white px-3 py-2 text-xs font-bold text-[#9B2C3F] hover:bg-[#FFF6F7]" onClick={() => setDeleteTarget(row)}><Trash2 size={12} className="mr-1 inline" /> Eliminar</button>
                             </>
                           ) : (
-                            <button type="button" className={secondary} onClick={() => setDetailId(row.id)}>Ver</button>
+                            <>
+                              {row.status === "rejected" && canManage && (
+                                <button
+                                  type="button"
+                                  title="Reintentar envío a MATIAS"
+                                  aria-label="Reintentar envío a MATIAS"
+                                  disabled={retryingId === row.id}
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#F2D08A] bg-[#FFF6DF] px-2.5 text-xs font-bold text-[#9A5B00] shadow-sm transition-all hover:border-[#E5B85C] hover:bg-[#FFECBF] disabled:opacity-50"
+                                  onClick={() => retryMutation.mutate(row)}
+                                >
+                                  <RotateCw size={14} className={retryingId === row.id ? "animate-spin" : ""} />
+                                  <span>{retryingId === row.id ? "Enviando…" : "Reintentar"}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Ver factura"
+                                aria-label="Ver factura"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#D9ECFA] bg-white text-[#246FC1] shadow-sm transition-all hover:border-[#9CC5F3] hover:bg-[#E8F0FE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]"
+                                onClick={() => setDetailId(row.id)}
+                              >
+                                <Eye size={15} />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -276,7 +353,30 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                         <button type="button" className="rounded-xl border border-[#E3A6AE] bg-white px-3 py-2 text-xs font-bold text-[#9B2C3F]" onClick={() => setDeleteTarget(row)}>Eliminar</button>
                       </span>
                     ) : (
-                      <button type="button" className={secondary} onClick={() => setDetailId(row.id)}>Ver</button>
+                      <span className="flex items-center gap-2">
+                        {row.status === "rejected" && canManage && (
+                          <button
+                            type="button"
+                            title="Reintentar envío a MATIAS"
+                            aria-label="Reintentar envío a MATIAS"
+                            disabled={retryingId === row.id}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#F2D08A] bg-[#FFF6DF] px-2.5 text-xs font-bold text-[#9A5B00] shadow-sm transition-all hover:border-[#E5B85C] hover:bg-[#FFECBF] disabled:opacity-50"
+                            onClick={() => retryMutation.mutate(row)}
+                          >
+                            <RotateCw size={14} className={retryingId === row.id ? "animate-spin" : ""} />
+                            <span>{retryingId === row.id ? "Enviando…" : "Reintentar"}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="Ver factura"
+                          aria-label="Ver factura"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#D9ECFA] bg-white text-[#246FC1] shadow-sm transition-all hover:border-[#9CC5F3] hover:bg-[#E8F0FE]"
+                          onClick={() => setDetailId(row.id)}
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </span>
                     )}
                   </div>
                 </article>
