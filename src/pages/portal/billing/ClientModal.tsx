@@ -141,6 +141,7 @@ export function ClientModal({
   const catalogs = catalogsQuery.data || {};
   const identityOptions = useMemo(() => catalogs.identity_documents || [], [catalogs.identity_documents]);
   const organizationOptions = useMemo(() => catalogs.organization_types || [], [catalogs.organization_types]);
+  const accountingRegimeOptions = useMemo(() => catalogs.accounting_regimes || [], [catalogs.accounting_regimes]);
   const fiscalOptions = useMemo(() => catalogs.fiscal_regimes || [], [catalogs.fiscal_regimes]);
   const countryOptions = useMemo(() => catalogs.countries || [], [catalogs.countries]);
   const departmentOptions = useMemo(() => catalogs.departments || [], [catalogs.departments]);
@@ -167,10 +168,35 @@ export function ClientModal({
     () => organizationOptions.map((item) => ({ value: organizationValue(item), label: optionLabel(item), keywords: String(item.code ?? "") })),
     [organizationOptions]
   );
-  const fiscalSelectOptions = useMemo<SearchableSelectOption[]>(
-    () => fiscalOptions.map((item) => ({ value: catalogValue(item), label: optionLabel(item), keywords: String(item.code ?? "") })),
-    [fiscalOptions]
-  );
+  const regimeSelectOptions = useMemo<SearchableSelectOption[]>(() => {
+    if (accountingRegimeOptions.length) {
+      return accountingRegimeOptions.map((item) => ({
+        value: catalogValue(item),
+        label: optionLabel(item),
+        keywords: String(item.code ?? ""),
+      }));
+    }
+    return [
+      { value: "2", label: "No responsable de IVA", keywords: "2 49 no responsable iva" },
+      { value: "1", label: "Responsable de IVA", keywords: "1 48 responsable iva" },
+    ];
+  }, [accountingRegimeOptions]);
+  const taxLevelSelectOptions = useMemo<SearchableSelectOption[]>(() => {
+    const base = TAX_LEVEL_OPTIONS.some((item) => item.value === taxLevel)
+      ? TAX_LEVEL_OPTIONS
+      : [...TAX_LEVEL_OPTIONS, { value: taxLevel, label: `Código ${taxLevel}` }];
+    if (!fiscalOptions.length) return base;
+    return fiscalOptions.map((item) => {
+      const value = catalogValue(item);
+      const known = TAX_LEVEL_OPTIONS.find((opt) => opt.value === value);
+      return {
+        value,
+        label: known ? known.label : optionLabel(item),
+        sublabel: known?.sublabel,
+        keywords: `${known?.keywords || ""} ${item.code ?? ""} ${optionLabel(item)}`.trim(),
+      };
+    });
+  }, [fiscalOptions, taxLevel]);
   const countrySelectOptions = useMemo<SearchableSelectOption[]>(
     () => countryOptions.map((item) => ({ value: catalogValue(item), label: countryLabel(item), keywords: String(item.code ?? "") })),
     [countryOptions]
@@ -250,8 +276,20 @@ export function ClientModal({
         email: normalizedEmail,
         type_organization_id: Number(typeOrganization),
         tax_regime_id: taxRegime,
-        tax_regime_name: String(fiscalOptions.find((item) => catalogValue(item) === taxRegime)?.description || contact?.tax_regime_name || ""),
+        tax_regime_name: String(
+          accountingRegimeOptions.find((item) => catalogValue(item) === taxRegime)?.description ||
+            accountingRegimeOptions.find((item) => catalogValue(item) === taxRegime)?.name ||
+            contact?.tax_regime_name ||
+            ""
+        ),
         tax_level_id: taxLevel.trim(),
+        tax_level_name: String(
+          fiscalOptions.find((item) => catalogValue(item) === taxLevel.trim())?.description ||
+            fiscalOptions.find((item) => catalogValue(item) === taxLevel.trim())?.name ||
+            TAX_LEVEL_OPTIONS.find((item) => item.value === taxLevel.trim())?.label ||
+            contact?.tax_level_name ||
+            ""
+        ),
         country_id: country,
         department_id: department || cityDepartment(selectedCity),
         department_name: String(selectedCity?.department?.name_department || (selectedDepartment ? departmentLabel(selectedDepartment) : contact?.department_name || "")),
@@ -512,36 +550,38 @@ export function ClientModal({
               />
             </div>
             <div className="space-y-1">
-              <span className="block text-xs font-semibold text-[#39566F]">Responsabilidad fiscal</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-[#39566F]">Régimen tributario (IVA)</span>
+                <FieldInfo
+                  id="client-tax-regime-help"
+                  text="Indica si el cliente es Responsable de IVA (código 48) o No responsable de IVA (código 49). Lo verificas en su RUT o según su actividad económica."
+                />
+              </div>
               <SearchableSelect
-                options={fiscalSelectOptions}
+                options={regimeSelectOptions}
                 value={taxRegime}
                 onChange={setTaxRegime}
                 searchable={false}
                 placeholder="Selecciona"
-                ariaLabel="Responsabilidad fiscal"
+                ariaLabel="Régimen tributario (IVA)"
               />
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-1.5">
-                <label htmlFor="client-tax-level" className="text-xs font-semibold text-[#39566F]">Nivel tributario</label>
+                <label htmlFor="client-tax-level" className="text-xs font-semibold text-[#39566F]">Responsabilidad fiscal (RUT)</label>
                 <FieldInfo
                   id="client-tax-level-help"
-                  text="Responsabilidad tributaria del cliente ante la DIAN. La encuentras en la casilla 53 («Responsabilidades, calidades y atributos») de su RUT. Si no tiene responsabilidades especiales, deja «R-99-PN · No aplica»."
+                  text="Responsabilidad del cliente ante la DIAN. La encuentras en la casilla 53 («Responsabilidades, calidades y atributos») de su RUT. Si no tiene responsabilidades especiales, deja «R-99-PN · No aplica»."
                 />
               </div>
               <SearchableSelect
                 id="client-tax-level"
-                options={
-                  TAX_LEVEL_OPTIONS.some((item) => item.value === taxLevel)
-                    ? TAX_LEVEL_OPTIONS
-                    : [...TAX_LEVEL_OPTIONS, { value: taxLevel, label: `Código ${taxLevel}` }]
-                }
+                options={taxLevelSelectOptions}
                 value={taxLevel}
                 onChange={setTaxLevel}
                 searchable={false}
-                placeholder="Selecciona el nivel tributario"
-                ariaLabel="Nivel tributario"
+                placeholder="Selecciona la responsabilidad fiscal"
+                ariaLabel="Responsabilidad fiscal (RUT)"
               />
             </div>
           </div>
