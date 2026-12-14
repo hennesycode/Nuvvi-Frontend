@@ -12,7 +12,6 @@ import {
   ReceiptText,
   Save,
   Search,
-  ShieldCheck,
   Trash2,
   UserRound,
   UserRoundPlus,
@@ -1266,7 +1265,6 @@ export function InvoiceCreatePage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={secondary} onClick={openFiscal}><ShieldCheck size={14} className="mr-1 inline" /> Preparar factura</button>
           <button type="button" className={secondary} disabled={!lines.length && !customer} onClick={() => setPreviewOpen(true)}><Eye size={14} className="mr-1 inline" /> Vista previa</button>
           <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy || save.isPending}>
             {emissionBusy ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <ReceiptText size={14} className="mr-1 inline" />}
