@@ -37,6 +37,7 @@ import type {
   ProductDetailRecord,
   ProductListRow,
   ProductLocationOption,
+  ProductVariantRecord,
   ProductWarehouseOption,
   SignedImageUrls,
 } from "../products/productTypes";
@@ -318,9 +319,8 @@ export function InvoiceCreatePage() {
   const [payments, setPayments] = useState<PaymentDraft[]>([]);
   const [productSearch, setProductSearch] = useState("");
   const productQuery = useDebouncedValue(productSearch.trim(), 300);
-  const [addProduct, setAddProduct] = useState("");
-  const [addVariant, setAddVariant] = useState("");
-  const [addQuantity, setAddQuantity] = useState("1");
+  const [pendingProduct, setPendingProduct] = useState<ProductDetailRecord | null>(null);
+  const [addingProductId, setAddingProductId] = useState<number | null>(null);
   const [productWizardOpen, setProductWizardOpen] = useState(false);
   const [discountKey, setDiscountKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -451,29 +451,14 @@ export function InvoiceCreatePage() {
       ).data,
   });
 
-  const detail = useQuery({
-    queryKey: ["invoice-product-detail", companyId, addProduct],
-    enabled: Boolean(companyId && addProduct),
-    retry: false,
-    queryFn: async () =>
-      (await apiClient.get<ProductDetailRecord>(`/inventory/products/${addProduct}/`, { params: { company_id: companyId } })).data,
-  });
-  const variants = (detail.data?.variants || []).filter((variant) => variant.is_active !== false);
-  const singleVariantId = variants.length === 1 ? variants[0].id : null;
-  const variantOptions = variants.map((variant) => ({
-    value: String(variant.id),
-    label: [variant.sku, ...(variant.labels || [])].filter(Boolean).join(" · ") || `Variante ${variant.id}`,
-  }));
-  useEffect(() => {
-    setAddVariant(singleVariantId ? String(singleVariantId) : "");
-  }, [detail.data?.id, singleVariantId]);
-
   const availability = useLocationStock(companyId, [location], Boolean(location));
   const availableFor = (variantId: number) => (availability.data ? availability.data.get(stockKey(variantId, location)) ?? 0 : null);
 
-  const warehouses = (options.data?.warehouses || []).filter((item) => item.is_active);
   const locations = activeStockLocations(options.data?.locations || [], options.data?.warehouses || []);
-  const locationOptions = locations.filter((item) => !warehouse || String(item.warehouse) === warehouse);
+  const selectedLocationInfo = useMemo(
+    () => locations.find((item) => String(item.id) === location) || null,
+    [locations, location]
+  );
 
   const money = useMemo(() => {
     try {
@@ -760,8 +745,8 @@ export function InvoiceCreatePage() {
     retry: false,
     mutationFn: async () => {
       if (!customer) throw new Error("Selecciona un cliente o usa Consumidor final.");
-      if (!location) throw new Error("Selecciona el almacén y la ubicación.");
       if (!lines.length) throw new Error("Agrega al menos un producto a la factura.");
+      if (!location) throw new Error("Agrega un producto con ubicación de inventario.");
       if (money.error) throw new Error(money.error);
       if (stockErrors.size) throw new Error("Corrige las cantidades que superan el stock disponible.");
       if (paymentsTotal > draftTotal + 0.001) throw new Error("Los pagos superan el total. Ajusta los medios de pago.");
@@ -859,46 +844,85 @@ export function InvoiceCreatePage() {
     onError: (error: any) => inventoryToast.error("No se pudo eliminar", safeErrorMessage(error, "No se pudo eliminar el borrador.")),
   });
 
-  const addLine = () => {
+  const addVariantDirectly = async (detailData: ProductDetailRecord, variant: ProductVariantRecord) => {
     setMessage("");
-    if (!detail.data || !addVariant || !addQuantity) {
-      setMessage("Selecciona producto, variante y cantidad.");
-      return;
-    }
-    const variant = variants.find((item) => String(item.id) === addVariant);
-    if (!variant) return;
-    const quantity = toNumber(addQuantity);
-    if (quantity <= 0) {
-      setMessage("La cantidad debe ser positiva.");
-      return;
-    }
-    if (location) {
-      const available = availableFor(variant.id);
-      if (available !== null && quantity > available) {
-        setMessage(`Solo hay ${available.toLocaleString("es-CO", { maximumFractionDigits: 3 })} unidades disponibles.`);
-        return;
+    let targetLocationId = location;
+    let availableInTarget: number | null = location ? availableFor(variant.id) : null;
+
+    if (!targetLocationId || availableInTarget === null) {
+      const balancesPage = await apiClient.get<InventoryPage<{ variant: number; location: number; quantity: string }>>(
+        "/inventory/stock/balances/",
+        { params: { company_id: companyId, variant: variant.id, page_size: 100 } }
+      );
+      const balanceRows = (balancesPage.data?.results || []).filter((row) =>
+        locations.some((loc) => loc.id === row.location)
+      );
+
+      if (!targetLocationId) {
+        const preferredLocId = detailData.stock_policy?.preferred_location;
+        const preferredWithStock = preferredLocId
+          ? balanceRows.find((row) => row.location === preferredLocId && Number(row.quantity) > 0)
+          : undefined;
+        const bestWithStock = [...balanceRows]
+          .filter((row) => Number(row.quantity) > 0)
+          .sort((a, b) => Number(b.quantity) - Number(a.quantity))[0];
+        const preferredActiveLoc = preferredLocId ? locations.find((loc) => loc.id === preferredLocId) : undefined;
+        const fallbackLoc = locations[0];
+
+        const chosenLocId =
+          preferredWithStock?.location ??
+          bestWithStock?.location ??
+          preferredActiveLoc?.id ??
+          fallbackLoc?.id;
+
+        if (!chosenLocId) {
+          const msg = "No hay almacenes ni ubicaciones activas configuradas en inventario.";
+          setMessage(msg);
+          inventoryToast.warning("Sin ubicación activa", msg);
+          return;
+        }
+        const locObj = locations.find((loc) => loc.id === chosenLocId);
+        targetLocationId = String(chosenLocId);
+        setLocation(targetLocationId);
+        if (locObj?.warehouse) setWarehouse(String(locObj.warehouse));
+        const matchedRow = balanceRows.find((row) => row.location === chosenLocId);
+        availableInTarget = matchedRow ? Number(matchedRow.quantity) : 0;
+      } else {
+        const matchedRow = balanceRows.find((row) => String(row.location) === targetLocationId);
+        availableInTarget = matchedRow ? Number(matchedRow.quantity) : 0;
       }
     }
+
+    if (availableInTarget <= 0) {
+      const msg = `«${detailData.name}» no tiene existencias disponibles en la ubicación seleccionada.`;
+      setMessage(msg);
+      inventoryToast.warning("Sin existencias", msg);
+      return;
+    }
+
     const price = String(toNumber(variant.final_price ?? variant.base_price ?? 0));
-    const taxes: MoneyTax[] = (detail.data.taxes || []).map((tax) => ({
+    const taxes: MoneyTax[] = (detailData.taxes || []).map((tax) => ({
       tax_id: String(tax.tax_id),
       code: tax.code || "",
       name: tax.name,
       rate: toNumber(tax.rate),
       fixed_amount: toNumber(tax.fixed_amount),
     }));
+
+    let exceeded = false;
     setLines((current) => {
       const existing = current.find(
-        (line) => line.variant_id === variant.id && line.unit_price === price && line.discount_type === "" && line.price_includes_tax === Boolean(variant.price_includes_tax)
+        (line) =>
+          line.variant_id === variant.id &&
+          line.unit_price === price &&
+          line.discount_type === "" &&
+          line.price_includes_tax === Boolean(variant.price_includes_tax)
       );
       if (existing) {
-        const next = toNumber(existing.quantity) + quantity;
-        if (location) {
-          const available = availableFor(variant.id);
-          if (available !== null && next > available) {
-            setMessage("La cantidad acumulada supera las existencias disponibles.");
-            return current;
-          }
+        const next = toNumber(existing.quantity) + 1;
+        if (next > availableInTarget!) {
+          exceeded = true;
+          return current;
         }
         return current.map((line) => (line.key === existing.key ? { ...line, quantity: String(next) } : line));
       }
@@ -907,28 +931,65 @@ export function InvoiceCreatePage() {
         {
           key: newKey(),
           variant_id: variant.id,
-          product_id: detail.data!.id,
-          product_name: detail.data!.name,
+          product_id: detailData.id,
+          product_name: detailData.name,
           variant_sku: variant.sku || "",
           variant_label: (variant.labels || []).join(" · ") || "",
-          unit_name: detail.data!.unit_name || "",
-          quantity: String(quantity),
+          unit_name: detailData.unit_name || "",
+          quantity: "1",
           unit_price: price,
           price_includes_tax: Boolean(variant.price_includes_tax),
           taxes,
-          tax_behavior: detail.data!.tax_behavior || "taxed",
+          tax_behavior: detailData.tax_behavior || "taxed",
           discount_type: "",
           discount_value: "0",
           discount_reason: "",
-          image_id: detail.data!.primary_image_id,
-          image_urls: detail.data!.primary_image_urls,
+          image_id: detailData.primary_image_id,
+          image_urls: detailData.primary_image_urls,
         },
       ];
     });
+
+    if (exceeded) {
+      const msg = `Solo hay ${availableInTarget.toLocaleString("es-CO", { maximumFractionDigits: 3 })} unidades disponibles.`;
+      setMessage(msg);
+      inventoryToast.warning("Stock insuficiente", msg);
+      return;
+    }
+
     setProductSearch("");
-    setAddProduct("");
-    setAddVariant("");
-    setAddQuantity("1");
+    setPendingProduct(null);
+  };
+
+  const handlePickProduct = async (product: ProductListRow) => {
+    setMessage("");
+    setAddingProductId(product.id);
+    try {
+      const detailData = await queryClient.fetchQuery({
+        queryKey: ["invoice-product-detail", companyId, String(product.id)],
+        queryFn: async () =>
+          (
+            await apiClient.get<ProductDetailRecord>(`/inventory/products/${product.id}/`, {
+              params: { company_id: companyId },
+            })
+          ).data,
+      });
+      const activeVariants = (detailData.variants || []).filter((variant) => variant.is_active !== false);
+      if (activeVariants.length === 0) {
+        setMessage("Este producto no tiene variantes activas.");
+        return;
+      }
+      if (activeVariants.length === 1) {
+        await addVariantDirectly(detailData, activeVariants[0]);
+      } else {
+        setPendingProduct(detailData);
+        setProductSearch("");
+      }
+    } catch (error: any) {
+      setMessage(safeErrorMessage(error, "No se pudo cargar el producto."));
+    } finally {
+      setAddingProductId(null);
+    }
   };
 
   const removeLine = (key: string) => setLines((current) => current.filter((line) => line.key !== key));
@@ -942,7 +1003,7 @@ export function InvoiceCreatePage() {
     setMessage("");
     if (!lines.length) { setMessage("Agrega al menos un producto a la factura."); return; }
     if (!customer) { setMessage("Selecciona un cliente o usa Consumidor final."); return; }
-    if (!location) { setMessage("Selecciona el almacén y la ubicación."); return; }
+    if (!location) { setMessage("Agrega un producto con ubicación de inventario."); return; }
     if (money.error || !money.result) { setMessage(money.error || "Revisa los importes de la factura."); return; }
     if (stockErrors.size) { setMessage("Corrige las cantidades que superan el stock disponible."); return; }
     if (paymentsTotal > (money.result.total + 0.001)) { setMessage("Los pagos superan el total. Ajusta los medios de pago."); return; }
@@ -1190,33 +1251,18 @@ export function InvoiceCreatePage() {
             )}
           </section>
 
-          <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="sm:col-span-2 xl:col-span-1">
-              <h2 className="text-sm font-extrabold text-[#102F4B]">Información general</h2>
-              <p className="mt-1 text-xs text-[#526E85]">La numeración fiscal se asigna al emitir.</p>
-            </div>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Fecha
-              <input className={field} value={new Date().toLocaleDateString("es-CO")} readOnly />
-            </label>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Almacén *
-              <select className={field} value={warehouse} onChange={(event) => { setWarehouse(event.target.value); setLocation(""); }}>
-                <option value="">Selecciona</option>
-                {warehouses.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
-              </select>
-            </label>
-            <label className="space-y-1 text-xs font-semibold text-[#39566F]">Ubicación *
-              <select className={field} value={location} onChange={(event) => setLocation(event.target.value)} disabled={!warehouse}>
-                <option value="">Selecciona</option>
-                {locationOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.path || item.name}</option>)}
-              </select>
-            </label>
-          </section>
-
           <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-[#102F4B]">Productos</h2>
-                <p className="text-xs text-[#526E85]">Precios y existencias reales. El IVA se calcula sobre la base después del descuento.</p>
+                <p className="text-xs text-[#526E85]">
+                  Busca un producto y presiona para agregarlo directamente.
+                  {selectedLocationInfo && (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-[#EEF6FF] px-2 py-0.5 text-[10px] font-bold text-[#246FC1]">
+                      Bodega: {selectedLocationInfo.path || selectedLocationInfo.name}
+                    </span>
+                  )}
+                </p>
               </div>
               <button type="button" className={secondary} onClick={() => setProductWizardOpen(true)}><Plus size={14} className="mr-1 inline" /> Crear producto</button>
             </div>
@@ -1234,36 +1280,45 @@ export function InvoiceCreatePage() {
               {productQuery.length >= 2 && (
                 <div className="max-h-48 overflow-y-auto rounded-xl border border-[#D9ECFA] bg-white">
                   {products.isLoading ? <p className="p-3 text-xs text-[#6C8398]">Buscando…</p> : !products.data?.results.length ? <p className="p-3 text-xs text-[#6C8398]">Sin productos.</p> : products.data.results.map((product) => (
-                    <button key={product.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-[#F1F8FF] p-3 text-left last:border-0 hover:bg-[#F8FCFF]" onClick={() => { setAddProduct(String(product.id)); setProductSearch(""); }}>
+                    <button
+                      key={product.id}
+                      type="button"
+                      disabled={addingProductId === product.id}
+                      className="flex w-full items-center justify-between gap-3 border-b border-[#F1F8FF] p-3 text-left last:border-0 hover:bg-[#F8FCFF] disabled:opacity-60"
+                      onClick={() => handlePickProduct(product)}
+                    >
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-bold text-[#102F4B]">{product.name}</span>
                         <span className="block text-xs text-[#526E85]">{product.sku || "Sin SKU"} · {Number(product.total_stock || 0).toLocaleString("es-CO")} disponibles</span>
                       </span>
-                      <span className="shrink-0 text-xs font-bold text-[#246FC1]">{formatMoneyCOP(product.final_price ?? product.base_price)}</span>
+                      <span className="flex shrink-0 items-center gap-2 text-xs font-bold text-[#246FC1]">
+                        {addingProductId === product.id && <Loader2 size={13} className="animate-spin" />}
+                        {formatMoneyCOP(product.final_price ?? product.base_price)}
+                      </span>
                     </button>
                   ))}
                 </div>
               )}
-              {detail.data && (
-                <div className="grid gap-3 rounded-xl bg-[#F8FCFF] p-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <div className="xl:col-span-2">
-                    <p className="text-xs font-bold text-[#102F4B]">{detail.data.name}</p>
-                    <p className="text-[11px] text-[#526E85]">{taxLabel((detail.data.taxes || []).map((tax) => ({ tax_id: tax.tax_id, name: tax.name, rate: tax.rate, fixed_amount: tax.fixed_amount })), detail.data.tax_behavior || "taxed")}</p>
+              {pendingProduct && (
+                <div className="rounded-xl border border-[#CFE3F7] bg-[#F8FCFF] p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#102F4B]">Selecciona la variante de {pendingProduct.name}</p>
+                    <button type="button" className="text-[11px] font-semibold text-[#526E85] hover:underline" onClick={() => setPendingProduct(null)}>Cerrar</button>
                   </div>
-                  <div>
-                    <span className="mb-1 block text-xs font-semibold text-[#39566F]">Variante</span>
-                    {variants.length === 1 ? <p className="h-10 rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm">{variantOptions[0]?.label}</p> : <SearchableSelect ariaLabel="Variante de la factura" options={variantOptions} value={addVariant} onChange={setAddVariant} placeholder="Selecciona" />}
-                  </div>
-                  <label className="space-y-1 text-xs font-semibold text-[#39566F]">Cantidad
-                    <input className={field} type="number" min="0.001" step="0.001" value={addQuantity} onChange={(event) => setAddQuantity(event.target.value)} />
-                  </label>
-                  <div className="flex items-end xl:col-span-4">
-                    <button type="button" className={primary} onClick={addLine} disabled={!addVariant || !addQuantity || !location}>
-                      <Plus size={14} className="mr-1 inline" /> Agregar a la factura
-                    </button>
-                    {addVariant && location && (
-                      <span className="ml-3 text-xs text-[#526E85]">Disponible: <b>{availableFor(Number(addVariant)) === null ? "…" : (availableFor(Number(addVariant)) ?? 0).toLocaleString("es-CO", { maximumFractionDigits: 3 })}</b></span>
-                    )}
+                  <div className="flex flex-wrap gap-2">
+                    {(pendingProduct.variants || [])
+                      .filter((variant) => variant.is_active !== false)
+                      .map((variant) => (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          onClick={() => addVariantDirectly(pendingProduct, variant)}
+                          className="rounded-xl border border-[#D9ECFA] bg-white px-3 py-1.5 text-xs font-bold text-[#102F4B] transition-colors hover:border-[#246FC1] hover:bg-[#EEF6FF] hover:text-[#246FC1]"
+                        >
+                          {[...(variant.labels || []), variant.sku].filter(Boolean).join(" · ") || `Variante ${variant.id}`} ·{" "}
+                          <span className="text-[#246FC1]">{formatMoneyCOP(variant.final_price ?? variant.base_price)}</span>
+                        </button>
+                      ))}
                   </div>
                 </div>
               )}
