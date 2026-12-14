@@ -80,7 +80,7 @@ function FieldInfo({ id, text }: { id: string; text: string }) {
       <span
         id={id}
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-[120] mb-2 w-64 -translate-x-1/2 rounded-xl bg-[#102F4B] px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-[0_10px_28px_rgba(16,47,75,0.28)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        className="pointer-events-none absolute left-0 top-full z-[120] mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-[#102F4B] px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-[0_10px_28px_rgba(16,47,75,0.28)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
       >
         {text}
       </span>
@@ -378,7 +378,6 @@ export function ClientModal({
                 placeholder="Selecciona"
                 searchPlaceholder="Buscar tipo de documento…"
                 ariaLabel="Tipo de documento"
-                invalid={!identityId}
               />
             </div>
             <div className="space-y-1">
