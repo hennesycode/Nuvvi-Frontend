@@ -1321,12 +1321,12 @@ export function InvoiceCreatePage() {
                           </td>
                           <td className="p-2">
                             {canEditPrice ? (
-                              <input
-                                aria-label={`Precio ${index + 1}`}
-                                className={`${field} h-9 w-28`}
-                                inputMode="decimal"
+                              <AmountInput
+                                ariaLabel={`Precio ${index + 1}`}
+                                className="w-32"
+                                decimals={2}
                                 value={line.unit_price}
-                                onChange={(event) => setLines((current) => current.map((item) => (item.key === line.key ? { ...item, unit_price: event.target.value } : item)))}
+                                onChange={(value) => setLines((current) => current.map((item) => (item.key === line.key ? { ...item, unit_price: value } : item)))}
                               />
                             ) : (
                               <span className="tabular-nums text-[#39566F]">{formatMoneyCOP(line.unit_price)}</span>
