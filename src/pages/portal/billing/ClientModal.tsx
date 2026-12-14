@@ -66,6 +66,14 @@ function cityDepartment(item?: CatalogRecord) {
   return String(item?.department?.id ?? (item as any)?.department_id ?? "");
 }
 
+const TAX_LEVEL_OPTIONS: SearchableSelectOption[] = [
+  { value: "5", label: "R-99-PN · No aplica / Otros", sublabel: "Por defecto para personas naturales o sin responsabilidad especial", keywords: "5 r-99-pn no aplica otros" },
+  { value: "1", label: "O-13 · Gran contribuyente", keywords: "1 o-13 gran contribuyente" },
+  { value: "2", label: "O-15 · Autorretenedor", keywords: "2 o-15 autorretenedor" },
+  { value: "3", label: "O-23 · Agente de retención IVA", keywords: "3 o-23 agente retencion iva" },
+  { value: "4", label: "O-47 · Régimen simple de tributación", keywords: "4 o-47 regimen simple" },
+];
+
 function FieldInfo({ id, text }: { id: string; text: string }) {
   return (
     <span className="group relative inline-flex">
@@ -356,7 +364,7 @@ export function ClientModal({
       <form id="client-form" noValidate className="space-y-5" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
         {catalogsQuery.isError && (
           <p role="alert" className="rounded-xl border border-[#E3A6AE] bg-[#FFF6F7] p-3 text-xs text-[#9B2C3F]">
-            No se pudieron cargar los catálogos fiscales. Verifica la conexión MATIAS antes de crear clientes.
+            No se pudieron cargar los catálogos fiscales. Verifica la conexión antes de crear clientes.
           </p>
         )}
 
@@ -519,22 +527,22 @@ export function ClientModal({
                 <label htmlFor="client-tax-level" className="text-xs font-semibold text-[#39566F]">Nivel tributario</label>
                 <FieldInfo
                   id="client-tax-level-help"
-                  text="Nivel tributario (tax_level_id) que MATIAS usa para clasificar al adquiriente. Debe ser un número entero del catálogo /tax-level; 5 corresponde a R-99-PN (No aplica) por defecto. Confírmalo con tu responsable fiscal."
+                  text="Responsabilidad tributaria del cliente ante la DIAN. La encuentras en la casilla 53 («Responsabilidades, calidades y atributos») de su RUT. Si no tiene responsabilidades especiales, deja «R-99-PN · No aplica»."
                 />
               </div>
-              <input
+              <SearchableSelect
                 id="client-tax-level"
-                className={`${field} ${!taxLevelValid ? invalidField : ""}`}
+                options={
+                  TAX_LEVEL_OPTIONS.some((item) => item.value === taxLevel)
+                    ? TAX_LEVEL_OPTIONS
+                    : [...TAX_LEVEL_OPTIONS, { value: taxLevel, label: `Código ${taxLevel}` }]
+                }
                 value={taxLevel}
-                onChange={(event) => setTaxLevel(event.target.value.replace(/\D/g, "").slice(0, 2))}
-                inputMode="numeric"
-                maxLength={2}
-                aria-invalid={!taxLevelValid}
-                aria-describedby="client-tax-level-help"
+                onChange={setTaxLevel}
+                searchable={false}
+                placeholder="Selecciona el nivel tributario"
+                ariaLabel="Nivel tributario"
               />
-              {!taxLevelValid && (
-                <p role="alert" className="text-[11px] font-medium text-[#C94455]">Ingresa un nivel tributario numérico entre 1 y 99. Por defecto 5.</p>
-              )}
             </div>
           </div>
         </details>
