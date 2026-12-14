@@ -41,6 +41,8 @@ import type {
 } from "../products/productTypes";
 import { ClientModal } from "./ClientModal";
 import { FiscalPreparationModal } from "./FiscalPreparationModal";
+import { EmissionConfirmModal, EmissionProgressModal, EmissionResultModal } from "./EmissionModals";
+import type { EmissionResolution, EmissionState, EmissionSummary } from "./EmissionModals";
 import type { CatalogRecord, ContactRow, InvoiceRow } from "./billingTypes";
 import { MoneyError, computeMoney, formatMoneyCOP, toNumber } from "./money";
 import type { MoneyLineInput, MoneyTax } from "./money";
@@ -236,6 +238,24 @@ export function InvoiceCreatePage() {
   const [paymentKey, setPaymentKey] = useState<string | "new" | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [fiscalOpen, setFiscalOpen] = useState(false);
+  const [confirmData, setConfirmData] = useState<{ invoiceId: string; summary: EmissionSummary; resolutions: EmissionResolution[] } | null>(null);
+  const [emissionInvoiceId, setEmissionInvoiceId] = useState("");
+  const [emissionTotal, setEmissionTotal] = useState(0);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false);
+  const [emissionState, setEmissionState] = useState<EmissionState>({
+    invoiceStatus: "prepared",
+    attemptStatus: "queued",
+    fiscalNumber: "",
+    cufe: "",
+    inventoryState: "",
+    quotaState: "",
+    lastError: "",
+    rejectionReason: "",
+    simulated: false,
+  });
+  const [emissionBusy, setEmissionBusy] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -244,6 +264,8 @@ export function InvoiceCreatePage() {
   const [savedSnapshot, setSavedSnapshot] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState<string>("");
   const loadedDraft = useRef<string>("");
+  const settledEmission = useRef<string>("");
+  const settlementTimer = useRef<number | null>(null);
 
   const dirtySnapshot = useMemo(
     () =>
@@ -412,6 +434,77 @@ export function InvoiceCreatePage() {
     queryFn: async () =>
       (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${draftId}/preparation/`, { params: { company_id: companyId } })).data,
   });
+
+  const emissionConfig = useQuery({
+    queryKey: ["emission-config", companyId],
+    enabled: Boolean(companyId),
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => (await apiClient.get<{ simulator_enabled: boolean; real_emission_enabled: boolean; environment: string }>("/invoicing/emission-config/", { params: { company_id: companyId } })).data,
+  });
+
+  const emissionQuery = useQuery({
+    queryKey: ["invoice-emission", companyId, emissionInvoiceId],
+    enabled: Boolean(companyId && emissionInvoiceId && progressOpen),
+    retry: false,
+    queryFn: async () => (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${emissionInvoiceId}/emission/`, { params: { company_id: companyId } })).data,
+    refetchInterval: (query) => {
+      const data = query.state.data as Record<string, any> | undefined;
+      if (!data) return 2000;
+      const attemptStatus = data.attempt?.status;
+      const terminal = ["validated", "rejected", "uncertain", "failed"].includes(attemptStatus) || ["validated", "rejected", "uncertain"].includes(data.invoice_status);
+      return terminal ? false : 2000;
+    },
+  });
+
+  const emissionData = emissionQuery.data;
+  const refetchEmission = emissionQuery.refetch;
+
+  useEffect(() => {
+    const data = emissionData as Record<string, any> | undefined;
+    if (!data) return;
+    const attempt = data.attempt || {};
+    const next: EmissionState = {
+      invoiceStatus: data.invoice_status || "",
+      attemptStatus: attempt.status || "",
+      fiscalNumber: data.fiscal_number || attempt.fiscal_number || "",
+      cufe: data.cufe || "",
+      inventoryState: data.inventory_state || "",
+      quotaState: data.quota_state || "",
+      lastError: data.last_error || "",
+      rejectionReason: data.rejection_reason || attempt.message || "",
+      simulated: Boolean(attempt.simulated),
+      validatedAt: data.validated_at,
+    };
+    setEmissionState(next);
+    const terminal = ["validated", "rejected", "uncertain", "failed"].includes(next.attemptStatus) || ["validated", "rejected", "uncertain"].includes(next.invoiceStatus);
+    if (!terminal) return;
+    setProgressOpen(false);
+    if (settledEmission.current === emissionInvoiceId) {
+      setResultOpen(true);
+      return;
+    }
+    if (settlementTimer.current) return;
+    // Una lectura final para reflejar inventario/cupo ya confirmados tras la aceptación.
+    settlementTimer.current = window.setTimeout(async () => {
+      settlementTimer.current = null;
+      settledEmission.current = emissionInvoiceId;
+      queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
+      queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+      queryClient.invalidateQueries({ queryKey: ["invoice-products", companyId] });
+      queryClient.invalidateQueries({ queryKey: ["stock-location-balances", companyId] });
+      queryClient.invalidateQueries({ queryKey: ["invoice-preparation", companyId, emissionInvoiceId] });
+      await refetchEmission();
+      setResultOpen(true);
+    }, 900);
+  }, [emissionData, refetchEmission, companyId, emissionInvoiceId, queryClient]);
+
+  useEffect(
+    () => () => {
+      if (settlementTimer.current) window.clearTimeout(settlementTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!draftId || !draftQuery.data || loadedDraft.current === draftId) return;
@@ -692,6 +785,108 @@ export function InvoiceCreatePage() {
     setPaymentKey(null);
   };
 
+  const handleFacturar = async () => {
+    setMessage("");
+    if (!customer) { setMessage("Selecciona un cliente o usa Consumidor final."); return; }
+    if (!lines.length) { setMessage("Agrega al menos un producto."); return; }
+    if (!location) { setMessage("Selecciona el almacén y la ubicación."); return; }
+    if (money.error || !money.result) { setMessage(money.error || "Revisa los importes de la factura."); return; }
+    if (stockErrors.size) { setMessage("Corrige las cantidades que superan el stock disponible."); return; }
+    if (paymentsTotal > (money.result.total + 0.001)) { setMessage("Los pagos superan el total. Ajusta los medios de pago."); return; }
+    setEmissionBusy(true);
+    try {
+      let invoiceId = draftId;
+      if (dirty || !invoiceId) {
+        const saved = await save.mutateAsync();
+        invoiceId = saved.id;
+      }
+      const ranges = (await apiClient.get<{ resolutions: EmissionResolution[]; warnings: string[] }>("/invoicing/numbering-ranges/", { params: { company_id: companyId, sync: 0 } })).data;
+      if (!ranges.resolutions.length) {
+        setMessage(ranges.warnings?.[0] || "No hay resoluciones disponibles. Revisa la configuración fiscal.");
+        setFiscalOpen(true);
+        return;
+      }
+      const summary: EmissionSummary = {
+        customerName: customer.company_name,
+        customerDni: customer.dni,
+        references: lines.length,
+        subtotal: money.result.subtotal_gross,
+        discounts: money.result.line_discount_total + money.result.global_discount_total,
+        taxes: money.result.tax_total,
+        total: money.result.total,
+        paymentLabel: payments.some((payment) => payment.payment_method_id === 2) ? "Crédito" : "Contado",
+        environment: company?.environment || "sandbox",
+      };
+      setConfirmData({ invoiceId, summary, resolutions: ranges.resolutions });
+      setEmissionTotal(money.result.total);
+    } catch (error: any) {
+      const detail = safeErrorMessage(error, "No se pudo guardar la factura.");
+      setMessage(detail);
+      inventoryToast.error("No se pudo iniciar la facturación", detail);
+    } finally {
+      setEmissionBusy(false);
+    }
+  };
+
+  const confirmEmission = async (resolutionId: string, simulate: boolean, scenario: string) => {
+    if (!confirmData) return;
+    settledEmission.current = "";
+    setEmissionBusy(true);
+    setMessage("");
+    try {
+      const existing = (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${confirmData.invoiceId}/preparation/`, { params: { company_id: companyId } })).data;
+      const resolution = confirmData.resolutions.find((item) => item.id === resolutionId);
+      const matches = existing.prepared && (!resolution || existing.resolution_number === resolution.resolution_number);
+      if (!matches) {
+        const prepared = (await apiClient.post<Record<string, any>>(`/invoicing/invoices/${confirmData.invoiceId}/prepare/`, { resolution_id: resolutionId, graphic_representation: true, send_email: false }, { params: { company_id: companyId } })).data;
+        if (!prepared.prepared) {
+          setConfirmData(null);
+          setMessage(prepared.blocking?.[0] || "Revisa la preparación fiscal de la factura.");
+          inventoryToast.error("Preparación bloqueada", prepared.blocking?.[0] || "Corrige los datos fiscales.");
+          setFiscalOpen(true);
+          return;
+        }
+      }
+      const issued = (await apiClient.post<Record<string, any>>(`/invoicing/invoices/${confirmData.invoiceId}/issue/`, { simulate, simulation_scenario: scenario }, { params: { company_id: companyId } })).data;
+      setEmissionInvoiceId(confirmData.invoiceId);
+      setEmissionState({
+        invoiceStatus: "prepared",
+        attemptStatus: issued.status || "queued",
+        fiscalNumber: "",
+        cufe: "",
+        inventoryState: "reserved",
+        quotaState: "reserved",
+        lastError: "",
+        rejectionReason: "",
+        simulated: Boolean(issued.simulated),
+      });
+      setConfirmData(null);
+      setResultOpen(false);
+      setProgressOpen(true);
+      await queryClient.invalidateQueries({ queryKey: ["invoice-emission", companyId, confirmData.invoiceId] });
+    } catch (error: any) {
+      const detail = safeErrorMessage(error, "No se pudo emitir la factura.");
+      setMessage(detail);
+      inventoryToast.error("No se pudo emitir", detail);
+    } finally {
+      setEmissionBusy(false);
+    }
+  };
+
+  const reconcileEmission = async () => {
+    if (!emissionInvoiceId) return;
+    setReconciling(true);
+    try {
+      await apiClient.post(`/invoicing/invoices/${emissionInvoiceId}/reconcile/`, {}, { params: { company_id: companyId } });
+      await emissionQuery.refetch();
+      inventoryToast.info("Consulta realizada", "Revisa el estado fiscal actualizado.");
+    } catch (error: any) {
+      inventoryToast.error("No se pudo consultar", safeErrorMessage(error, "Intenta de nuevo más tarde."));
+    } finally {
+      setReconciling(false);
+    }
+  };
+
   const leave = () => navigate("/app/facturacion");
   const openFiscal = () => {
     if (!draftId) {
@@ -749,7 +944,11 @@ export function InvoiceCreatePage() {
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={secondary} onClick={openFiscal}><ShieldCheck size={14} className="mr-1 inline" /> Preparar factura</button>
           <button type="button" className={secondary} disabled={!lines.length && !customer} onClick={() => setPreviewOpen(true)}><Eye size={14} className="mr-1 inline" /> Vista previa</button>
-          <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
+          <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy || save.isPending || !customer || !lines.length}>
+            {emissionBusy ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <ReceiptText size={14} className="mr-1 inline" />}
+            Facturar
+          </button>
+          <button type="button" className={secondary} onClick={() => save.mutate()} disabled={savingDisabled}>
             {save.isPending ? <Loader2 size={14} className="mr-1 inline animate-spin" /> : <Save size={14} className="mr-1 inline" />}
             {save.isPending ? "Guardando…" : draftId ? "Guardar cambios" : "Guardar borrador"}
           </button>
@@ -1119,8 +1318,8 @@ export function InvoiceCreatePage() {
           <button type="button" className={secondary} onClick={requestClose}>Cancelar</button>
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className={secondary} onClick={() => setPreviewOpen(true)} disabled={!lines.length && !customer}>Vista previa</button>
-            <button type="button" className={`${secondary} hidden sm:inline-block`} onClick={openFiscal} title="Validar y preparar la factura">Preparar</button>
-            <button type="button" className={`${secondary} hidden sm:inline-block`} disabled title="La emisión se habilita en una fase posterior">Facturar</button>
+            <button type="button" className={secondary} onClick={openFiscal} title="Validar y preparar la factura">Preparar</button>
+            <button type="button" className={primary} onClick={handleFacturar} disabled={emissionBusy || !customer || !lines.length}>Facturar</button>
             <button type="button" className={primary} onClick={() => save.mutate()} disabled={savingDisabled}>
               {save.isPending ? "Guardando…" : draftId ? "Guardar cambios" : "Guardar borrador"}
             </button>
@@ -1147,6 +1346,38 @@ export function InvoiceCreatePage() {
           onApply={applyPayment}
         />
       )}
+
+      {confirmData && (
+        <EmissionConfirmModal
+          open
+          summary={confirmData.summary}
+          resolutions={confirmData.resolutions}
+          environment={company?.environment || "sandbox"}
+          simulatorEnabled={Boolean(emissionConfig.data?.simulator_enabled)}
+          busy={emissionBusy}
+          onCancel={() => setConfirmData(null)}
+          onConfirm={confirmEmission}
+        />
+      )}
+
+      <EmissionProgressModal
+        open={progressOpen}
+        state={emissionState}
+        onClose={() => setProgressOpen(false)}
+        onReconcile={reconcileEmission}
+        reconciling={reconciling}
+      />
+
+      <EmissionResultModal
+        open={resultOpen}
+        state={emissionState}
+        total={emissionTotal}
+        onClose={() => setResultOpen(false)}
+        onView={() => { setResultOpen(false); navigate("/app/facturacion"); }}
+        onNew={() => { window.location.assign("/app/facturacion/nueva"); }}
+        onReconcile={reconcileEmission}
+        reconciling={reconciling}
+      />
 
       {fiscalOpen && (
         <FiscalPreparationModal
