@@ -86,6 +86,14 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
     queryFn: async () => (await apiClient.get<InvoiceSummary>("/invoicing/summary/", { params: { company_id: companyId } })).data,
   });
 
+  const membership = useQuery({
+    queryKey: ["membership-summary", companyId],
+    enabled: Boolean(companyId),
+    retry: false,
+    staleTime: 120_000,
+    queryFn: async () => (await apiClient.get<{ available: boolean; summary?: Record<string, any>; error?: string }>("/invoicing/membership-summary/", { params: { company_id: companyId } })).data,
+  });
+
   const list = useQuery({
     queryKey: ["invoices", companyId, mode, search, status, dateFrom, dateTo, page],
     enabled: Boolean(companyId),
@@ -167,6 +175,17 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
           </article>
         ))}
       </section>
+
+      {(Boolean(summary.data?.simulated_validated) || membership.data?.available) && (
+        <section aria-label="Indicadores de prueba y consumo" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-[#EEF6FC] bg-[#FBFDFF] px-4 py-3 text-xs text-[#526E85]">
+          {summary.data?.simulated_validated ? (
+            <span><strong className="text-[#8A5A12]">Simuladas:</strong> {summary.data.simulated_validated} · {formatMoney(summary.data.simulated_total)} — no cuentan como facturación real.</span>
+          ) : null}
+          {membership.data?.available ? (
+            <span><strong className="text-[#102F4B]">Consumo MATIAS:</strong> {String(membership.data.summary?.consumed ?? 0)}{membership.data.summary?.is_unlimited ? " / ∞" : membership.data.summary?.limit != null ? ` / ${membership.data.summary.limit}` : ""} {membership.data.summary?.plan_name ? `· ${membership.data.summary.plan_name}` : ""}</span>
+          ) : null}
+        </section>
+      )}
 
       <section aria-label="Filtros de facturación" className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
         <div>

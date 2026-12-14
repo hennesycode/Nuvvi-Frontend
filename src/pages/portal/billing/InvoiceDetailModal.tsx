@@ -21,6 +21,7 @@ import { API_URL } from "@/config/env";
 import { inventoryApiError } from "../inventoryValidation";
 import { inventoryToast } from "../inventoryToast";
 import { formatMoneyCOP } from "./money";
+import { PdfViewer } from "./PdfViewer";
 
 type Tab = "summary" | "invoice" | "documents" | "emails" | "activity";
 
@@ -339,9 +340,7 @@ export function InvoiceDetailModal({
               <p className="flex items-start gap-2 rounded-xl bg-[#FFF8E8] p-3 text-xs text-[#8A5A12]"><AlertTriangle size={15} className="mt-0.5" /> Documento simulado: no existe una representación gráfica fiscal real.</p>
             )}
             {pdf ? (
-              <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-[#F4F9FD]">
-                <iframe title="Representación gráfica de la factura" src={signedUrl(pdf.signed_path, true)} className="h-[65vh] w-full bg-white" />
-              </div>
+              <PdfViewer url={signedUrl(pdf.signed_path, true)} fileName={pdf.name} />
             ) : (
               <div className="rounded-2xl border border-dashed border-[#D9ECFA] bg-[#FBFDFF] p-8 text-center text-sm text-[#526E85]">
                 {simulated ? <ShieldCheck className="mx-auto mb-2 text-[#8AA0B3]" size={28} /> : <Loader2 className="mx-auto mb-2 animate-spin text-[#246FC1]" size={26} />}

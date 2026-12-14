@@ -15,6 +15,7 @@ import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
 import { AdminProfilePage } from "@/pages/admin/AdminProfilePage";
 import { AdminActivityPage } from "@/pages/admin/AdminActivityPage";
 import { ProviderConnectionPage } from "@/pages/admin/ProviderConnectionPage";
+import { AdminBrandingPage } from "@/pages/admin/AdminBrandingPage";
 import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
 import { AdminSubscriptionsPage } from "@/pages/admin/AdminSubscriptionsPage";
 import { PortalDashboardPage } from "@/pages/portal/PortalDashboardPage";
@@ -79,6 +80,7 @@ export function AppRoutes() {
         <Route path="/admin/cobros-pagos" element={<Navigate to="/admin/suscripciones?tab=cobros" replace />} />
         <Route path="/admin/perfil" element={<AdminProfilePage />} />
         <Route path="/admin/conexion-proveedor" element={<ProviderConnectionPage />} />
+        <Route path="/admin/marca-facturacion" element={<AdminBrandingPage />} />
         <Route path="/admin/actividad" element={<AdminActivityPage />} />
       </Route>
       <Route

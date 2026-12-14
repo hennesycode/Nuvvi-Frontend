@@ -5,6 +5,9 @@ export interface InvoiceSummary {
   pending: number;
   rejected: number;
   validated_total: number;
+  real_validated?: number;
+  simulated_validated?: number;
+  simulated_total?: string;
   currency: string;
   generated_at: string;
 }
