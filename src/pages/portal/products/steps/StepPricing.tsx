@@ -16,7 +16,7 @@ import { computePricing, formatCOP, formatPercent, normalizeDecimalText } from "
 import { PRICE_MODE_OPTIONS } from "../productTypes";
 import type { StepPricingProps } from "../stepTypes";
 import type { VariantDraft } from "../productTypes";
-import { Field, FormSection, InlineAlert, Switch, TextInput } from "../wizardFields";
+import { Field, FormSection, InlineAlert, MoneyInput, Switch, TextInput } from "../wizardFields";
 
 const BEHAVIOR_OPTIONS = [
   { value: "taxed", label: "Gravado", description: "Aplica los impuestos seleccionados.", icon: ReceiptText },
@@ -195,12 +195,10 @@ export function StepPricing({
                         </div>
                         <div className="w-[130px]">
                           <Field label="Valor fijo" htmlFor={`tax-${index}-fixed`} error={showError(`tax-${index}-fixed`)}>
-                            <TextInput
+                            <MoneyInput
                               id={`tax-${index}-fixed`}
                               value={tax.fixedAmount}
                               onChange={(value) => patchTax(index, { fixedAmount: value })}
-                              inputMode="decimal"
-                              prefix="$"
                               invalid={Boolean(showError(`tax-${index}-fixed`))}
                               ariaLabel={`Valor fijo del impuesto ${index + 1}`}
                             />
@@ -265,12 +263,10 @@ export function StepPricing({
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Costo" htmlFor="pricing-cost" hint="Costo unitario de esta presentación. Es opcional si tu rol no gestiona costos.">
-                <TextInput
+                <MoneyInput
                   id="pricing-cost"
                   value={selected?.cost || ""}
                   onChange={(value) => patchVariant(variantIndex, { cost: value })}
-                  inputMode="decimal"
-                  prefix="$"
                   placeholder="0"
                   ariaLabel="Costo de la presentación"
                 />
@@ -304,25 +300,37 @@ export function StepPricing({
                     : "Precio que verá el cliente."
                 }
               >
-                <TextInput
-                  id="pricing-value"
-                  value={selected?.priceValue || ""}
-                  onChange={(value) => patchVariant(variantIndex, { priceValue: value })}
-                  inputMode="decimal"
-                  prefix={selected?.priceMode === "direct" ? "$" : undefined}
-                  suffix={selected?.priceMode === "direct" ? undefined : "%"}
-                  placeholder="0"
-                  invalid={Boolean(showError(`variant-${variantIndex}-pricing`))}
-                  ariaLabel="Valor del precio o porcentaje"
-                />
+                {selected?.priceMode === "direct" ? (
+                  <MoneyInput
+                    id="pricing-value"
+                    value={selected?.priceValue || ""}
+                    onChange={(value) => patchVariant(variantIndex, { priceValue: value })}
+                    placeholder="0"
+                    invalid={Boolean(showError(`variant-${variantIndex}-pricing`))}
+                    ariaLabel="Precio de venta"
+                  />
+                ) : (
+                  <TextInput
+                    id="pricing-value"
+                    value={selected?.priceValue || ""}
+                    onChange={(value) => patchVariant(variantIndex, { priceValue: value })}
+                    inputMode="decimal"
+                    suffix="%"
+                    placeholder="0"
+                    invalid={Boolean(showError(`variant-${variantIndex}-pricing`))}
+                    ariaLabel="Porcentaje de recargo o margen"
+                  />
+                )}
               </Field>
               <div className="flex items-end">
                 <div className="w-full">
                   <Switch
-                    checked={Boolean(selected?.priceIncludesTax)}
+                    checked={selected?.priceMode === "direct" ? Boolean(selected?.priceIncludesTax) : false}
                     onChange={(next) => patchVariant(variantIndex, { priceIncludesTax: next })}
                     label="El precio incluye impuestos"
                     description="Si está activo, el precio ingresado es el valor final con impuestos."
+                    disabled={selected?.priceMode !== "direct"}
+                    disabledNote="En recargo o margen, el porcentaje define la base y los impuestos se suman al final."
                   />
                 </div>
               </div>

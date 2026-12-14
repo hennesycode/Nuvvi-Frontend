@@ -1,8 +1,10 @@
 import { useMemo } from "react";
-import { Boxes, CalendarClock, Hash, MapPin, ShieldAlert, Warehouse } from "lucide-react";
+import { Boxes, Info, MapPin, Warehouse } from "lucide-react";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import type { StepInventoryProps } from "../stepTypes";
-import { Field, FormSection, InlineAlert, Switch, TextInput } from "../wizardFields";
+import { Field, FormSection, TextInput } from "../wizardFields";
+
+const digitsOnly = (value: string) => value.replace(/\D/g, "");
 
 export function StepInventory({
   state,
@@ -11,6 +13,7 @@ export function StepInventory({
   related,
   relatedLoading,
   patch,
+  editing = false,
 }: StepInventoryProps) {
   const showError = (key: string) => (showErrors ? errors[key] : null);
 
@@ -47,81 +50,87 @@ export function StepInventory({
   );
 
   const patchStock = (partial: Partial<typeof state.stock>) => patch({ stock: { ...state.stock, ...partial } });
+  const initialQty = Number(state.stock.initialStock || 0);
+  const requiresLocation = !editing && initialQty > 0;
 
   return (
     <div className="space-y-4">
       <FormSection
         icon={<Boxes size={16} />}
-        title="Política de inventario por producto"
-        description="Define mínimos y puntos de reposición. Las existencias no se editan aquí."
+        title="Existencias y reposición"
+        description={
+          editing
+            ? "Consulta las existencias actuales y define el punto de reposición del producto."
+            : "Define el stock inicial con el que arranca el producto y su punto de reposición."
+        }
       >
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Stock mínimo"
-            htmlFor="stock-min"
-            required
-            error={showError("minStock")}
-            hint="Cantidad mínima que debe permanecer disponible."
+            label="Stock actual"
+            htmlFor="stock-initial"
+            error={editing ? null : showError("initialStock")}
+            hint={
+              editing
+                ? "En edición, las existencias se ajustan desde Movimientos de stock."
+                : "Solo números enteros sin decimales. Si es mayor a 0, se creará automáticamente el movimiento de entrada."
+            }
           >
             <TextInput
-              id="stock-min"
-              value={state.stock.minStock}
-              onChange={(value) => patchStock({ minStock: value })}
-              inputMode="decimal"
+              id="stock-initial"
+              value={state.stock.initialStock}
+              onChange={(value) => patchStock({ initialStock: digitsOnly(value) })}
+              inputMode="numeric"
               placeholder="0"
-              invalid={Boolean(showError("minStock"))}
-            />
-          </Field>
-          <Field
-            label="Stock máximo"
-            htmlFor="stock-max"
-            error={showError("maxStock")}
-            hint="Opcional. Límite superior recomendado."
-          >
-            <TextInput
-              id="stock-max"
-              value={state.stock.maxStock}
-              onChange={(value) => patchStock({ maxStock: value })}
-              inputMode="decimal"
-              placeholder="Sin límite"
-              invalid={Boolean(showError("maxStock"))}
+              disabled={editing}
+              readOnly={editing}
+              invalid={!editing && Boolean(showError("initialStock"))}
             />
           </Field>
           <Field
             label="Punto de reposición"
             htmlFor="stock-reorder"
             error={showError("reorderPoint")}
-            hint="Opcional. Se usa para generar alertas de reabastecimiento."
+            hint="Opcional. Solo números enteros sin decimales para alertas de reabastecimiento."
           >
             <TextInput
               id="stock-reorder"
               value={state.stock.reorderPoint}
-              onChange={(value) => patchStock({ reorderPoint: value })}
-              inputMode="decimal"
+              onChange={(value) => patchStock({ reorderPoint: digitsOnly(value) })}
+              inputMode="numeric"
               placeholder="Sin configurar"
               invalid={Boolean(showError("reorderPoint"))}
             />
           </Field>
         </div>
-        {showError("range") && (
-          <p role="alert" className="mt-2 text-xs font-medium text-[#B23A48]">
-            {showError("range")}
-          </p>
+        {!editing && initialQty > 0 && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#CFE3F7] bg-[#EEF6FF] p-3 text-[11px] text-[#1D4F86]">
+            <Info size={14} className="mt-0.5 shrink-0" />
+            <span>
+              Al crear el producto se registrará automáticamente un movimiento de entrada confirmado por{" "}
+              <strong>{initialQty}</strong> unidad(es){state.productType === "variant" ? " por variante activa" : ""} en
+              la ubicación preferida seleccionada.
+            </span>
+          </div>
         )}
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#EAF3FB] bg-[#FBFDFF] p-3 text-[11px] text-[#526E85]">
-          <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[#6C8398]" />
-          Las existencias iniciales y los movimientos se gestionan en una fase posterior. Esta política se aplica por
-          producto en la empresa activa.
-        </div>
       </FormSection>
 
       <FormSection
         icon={<Warehouse size={16} />}
         title="Almacenamiento preferido"
-        description="Se usa como destino sugerido al recibir o reponer el producto."
+        description={
+          requiresLocation
+            ? "Obligatorio para registrar la entrada inicial de existencias."
+            : "Se usa como destino sugerido al recibir o reponer el producto."
+        }
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Almacén preferido" htmlFor="stock-warehouse" hint="Solo almacenes activos de la empresa.">
+          <Field
+            label="Almacén preferido"
+            htmlFor="stock-warehouse"
+            required={requiresLocation}
+            error={showError("warehouse")}
+            hint="Solo almacenes activos de la empresa."
+          >
             <SearchableSelect
               id="stock-warehouse"
               options={warehouseOptions}
@@ -132,11 +141,13 @@ export function StepInventory({
               emptyText="No hay almacenes activos"
               loading={relatedLoading}
               clearable={Boolean(state.stock.warehouse)}
+              invalid={Boolean(showError("warehouse"))}
             />
           </Field>
           <Field
             label="Ubicación preferida"
             htmlFor="stock-location"
+            required={requiresLocation}
             error={showError("location")}
             hint={state.stock.warehouse ? "Ubicaciones del almacén seleccionado." : "Selecciona primero un almacén."}
           >
@@ -151,6 +162,7 @@ export function StepInventory({
               loading={relatedLoading}
               disabled={!state.stock.warehouse}
               clearable={Boolean(state.stock.location)}
+              invalid={Boolean(showError("location"))}
             />
           </Field>
         </div>
@@ -160,46 +172,6 @@ export function StepInventory({
             El almacén seleccionado no tiene ubicaciones activas. Puedes crearlas en Inventario → Configuración.
           </div>
         )}
-      </FormSection>
-
-      <FormSection
-        icon={<Hash size={16} />}
-        title="Controles avanzados"
-        description="Estos controles se habilitarán cuando el módulo de existencias esté disponible."
-      >
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          <Switch
-            checked={false}
-            onChange={() => undefined}
-            label="Controlar lotes"
-            description="Trazabilidad por lote de producción."
-            disabled
-            disabledNote="Disponible en fase posterior"
-          />
-          <Switch
-            checked={false}
-            onChange={() => undefined}
-            label="Controlar series"
-            description="Identifica unidades individuales."
-            disabled
-            disabledNote="Disponible en fase posterior"
-          />
-          <Switch
-            checked={false}
-            onChange={() => undefined}
-            label="Controlar vencimiento"
-            description="Alertas por fecha de caducidad."
-            disabled
-            disabledNote="Disponible en fase posterior"
-          />
-        </div>
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#CFE3F7] bg-[#EEF6FF] p-3 text-[11px] text-[#1D4F86]">
-          <CalendarClock size={14} className="mt-0.5 shrink-0" />
-          Lotes, series y vencimiento requieren el módulo de existencias. La política de stock sí se guarda desde ahora.
-        </div>
-        <InlineAlert tone="info">
-          El stock disponible se calculará con los movimientos de inventario en la siguiente fase.
-        </InlineAlert>
       </FormSection>
     </div>
   );

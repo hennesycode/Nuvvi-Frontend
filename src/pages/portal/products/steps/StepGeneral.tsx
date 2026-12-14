@@ -107,8 +107,8 @@ export function StepGeneral({
               <TextInput
                 id="product-name"
                 value={state.name}
-                onChange={(value) => patch({ name: value })}
-                placeholder="Ej. Camiseta algodón manga corta"
+                onChange={(value) => patch({ name: value.toUpperCase() })}
+                placeholder="EJ. CAMISETA ALGODÓN MANGA CORTA"
                 maxLength={200}
                 invalid={Boolean(showError("name"))}
               />
@@ -176,8 +176,8 @@ export function StepGeneral({
             <TextInput
               id="product-reference"
               value={state.commercialReference}
-              onChange={(value) => patch({ commercialReference: value })}
-              placeholder="Ej. REF-2026"
+              onChange={(value) => patch({ commercialReference: value.toUpperCase() })}
+              placeholder="EJ. REF-2026"
               maxLength={80}
             />
           </Field>
@@ -185,8 +185,8 @@ export function StepGeneral({
             <TextInput
               id="product-model"
               value={state.modelName}
-              onChange={(value) => patch({ modelName: value })}
-              placeholder="Ej. Classic Fit"
+              onChange={(value) => patch({ modelName: value.toUpperCase() })}
+              placeholder="EJ. CLASSIC FIT"
               maxLength={120}
             />
           </Field>
@@ -200,11 +200,11 @@ export function StepGeneral({
               <textarea
                 id="product-description"
                 value={state.description}
-                onChange={(event) => patch({ description: event.target.value })}
+                onChange={(event) => patch({ description: event.target.value.toUpperCase() })}
                 maxLength={DESCRIPTION_MAX}
                 rows={3}
-                placeholder="Describe el producto, materiales o características relevantes"
-                className="min-h-[84px] w-full resize-y rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B] outline-none transition-all placeholder:text-[#8AA0B3] focus:border-[#246FC1] focus:ring-2 focus:ring-[#4F9FF0]/25"
+                placeholder="DESCRIBE EL PRODUCTO, MATERIALES O CARACTERÍSTICAS RELEVANTES"
+                className="min-h-[84px] w-full resize-y rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B] uppercase outline-none transition-all placeholder:normal-case placeholder:text-[#8AA0B3] focus:border-[#246FC1] focus:ring-2 focus:ring-[#4F9FF0]/25"
               />
             </Field>
           </div>

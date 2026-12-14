@@ -326,6 +326,7 @@ export interface ImageDraft {
 }
 
 export interface StockDraft {
+  initialStock: string;
   minStock: string;
   maxStock: string;
   reorderPoint: string;

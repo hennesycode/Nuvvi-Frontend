@@ -218,7 +218,7 @@ export function computePricing(input: PricingInput): PricingPreview {
 
   const { rateSum, fixedSum } = taxes;
   let basePrice = price;
-  if (input.priceIncludesTax) {
+  if (mode === "direct" && input.priceIncludesTax) {
     const denominator = BigInt(1000000) + rateSum;
     basePrice = denominator === BigInt(0) ? BigInt(0) : roundDiv((price - fixedSum) * BigInt(1000000), denominator);
   }

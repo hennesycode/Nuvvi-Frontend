@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   BadgeCheck,
   Boxes,
-  CalendarClock,
   Copy,
   History,
   Loader2,
@@ -485,9 +484,15 @@ export function ProductDetailModal({
             {tab === "inventory" && (
               <div className="space-y-3">
                 <dl className="grid gap-2 sm:grid-cols-2">
-                  <Definition label="Stock mínimo" value={String(detail.stock_policy?.min_stock ?? "0")} />
-                  <Definition label="Stock máximo" value={detail.stock_policy?.max_stock ? String(detail.stock_policy.max_stock) : "Sin límite"} />
-                  <Definition label="Punto de reposición" value={detail.stock_policy?.reorder_point ? String(detail.stock_policy.reorder_point) : "Sin configurar"} />
+                  <Definition label="Stock actual" value={String(Math.trunc(Number(detail.total_stock || 0)))} />
+                  <Definition
+                    label="Punto de reposición"
+                    value={
+                      detail.stock_policy?.reorder_point
+                        ? String(Math.trunc(Number(detail.stock_policy.reorder_point)))
+                        : "Sin configurar"
+                    }
+                  />
                   <Definition
                     label="Almacén preferido"
                     value={
@@ -507,32 +512,6 @@ export function ProductDetailModal({
                     }
                   />
                 </dl>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {[
-                    ["Lotes", Boolean(detail.stock_policy?.control_lots)],
-                    ["Series", Boolean(detail.stock_policy?.control_serial_numbers)],
-                    ["Vencimiento", Boolean(detail.stock_policy?.control_expiry)],
-                  ].map(([label, active]) => (
-                    <div key={String(label)} className="flex items-center justify-between gap-2 rounded-xl border border-[#EAF3FB] bg-white px-3 py-2">
-                      <span className="text-[11px] font-bold text-[#39566F]">{label}</span>
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold",
-                          active
-                            ? "border-[#B9E6D6] bg-[#ECFAF4] text-[#178C68]"
-                            : "border-[#E3EBF2] bg-[#F4F7FA] text-[#6C8398]"
-                        )}
-                      >
-                        {active ? "Activo" : "Inactivo"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex items-start gap-2 rounded-xl border border-[#CFE3F7] bg-[#EEF6FF] p-3 text-[11px] text-[#1D4F86]">
-                  <CalendarClock size={14} className="mt-0.5 shrink-0" />
-                  Las existencias y los movimientos se gestionan en una fase posterior. Esta configuración define solo la
-                  política del producto.
-                </div>
               </div>
             )}
 

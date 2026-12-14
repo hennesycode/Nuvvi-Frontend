@@ -5,10 +5,10 @@ import {
   duplicateValueError,
   hasErrors,
   imagesError,
+  integerStockError,
   percentError,
   productNameError,
   skuError,
-  stockValueError,
   taxFixedError,
   taxRateError,
 } from "./productValidation";
@@ -73,7 +73,7 @@ export function emptyFormState(): ProductFormState {
     attributes: [],
     variants: [emptyVariantDraft()],
     taxes: [],
-    stock: { minStock: "0", maxStock: "", reorderPoint: "", warehouse: "", location: "" },
+    stock: { initialStock: "0", minStock: "0", maxStock: "", reorderPoint: "", warehouse: "", location: "" },
     images: [],
     confirmed: false,
   };
@@ -213,11 +213,12 @@ export function formStateFromDetail(
     urls: image.urls,
   }));
   const productType = detail.product_type === "variant" ? "variant" : "simple";
+  const currentTotalStock = detail.total_stock ? String(Math.trunc(Number(detail.total_stock) || 0)) : "0";
   return {
-    name: detail.name || "",
-    description: detail.description || "",
-    commercialReference: detail.commercial_reference || "",
-    modelName: detail.model_name || "",
+    name: (detail.name || "").toUpperCase(),
+    description: (detail.description || "").toUpperCase(),
+    commercialReference: (detail.commercial_reference || "").toUpperCase(),
+    modelName: (detail.model_name || "").toUpperCase(),
     category: detail.category ? String(detail.category) : "",
     brand: detail.brand ? String(detail.brand) : "",
     unit: detail.unit ? String(detail.unit) : "",
@@ -232,9 +233,10 @@ export function formStateFromDetail(
     variants: mappedVariants,
     taxes,
     stock: {
+      initialStock: currentTotalStock,
       minStock: decimalText(stock?.min_stock) || "0",
       maxStock: decimalText(stock?.max_stock),
-      reorderPoint: decimalText(stock?.reorder_point),
+      reorderPoint: stock?.reorder_point ? String(Math.trunc(Number(stock.reorder_point) || 0)) : "",
       warehouse: stock?.preferred_warehouse ? String(stock.preferred_warehouse) : "",
       location: stock?.preferred_location ? String(stock.preferred_location) : "",
     },
@@ -243,7 +245,7 @@ export function formStateFromDetail(
   };
 }
 
-export function buildProductPayload(state: ProductFormState): Record<string, unknown> {
+export function buildProductPayload(state: ProductFormState, editing = false): Record<string, unknown> {
   const isVariant = state.productType === "variant";
   const variants = isVariant
     ? state.variants
@@ -256,11 +258,12 @@ export function buildProductPayload(state: ProductFormState): Record<string, unk
         },
       ];
   const stock: StockDraft = state.stock;
+  const initialStockNum = Number(stock.initialStock || 0);
   return {
-    name: state.name.trim(),
-    description: state.description.trim(),
-    commercial_reference: state.commercialReference.trim(),
-    model_name: state.modelName.trim(),
+    name: state.name.trim().toUpperCase(),
+    description: state.description.trim().toUpperCase(),
+    commercial_reference: state.commercialReference.trim().toUpperCase(),
+    model_name: state.modelName.trim().toUpperCase(),
     category: state.category ? Number(state.category) : null,
     brand: state.brand ? Number(state.brand) : null,
     unit: state.unit ? Number(state.unit) : null,
@@ -296,12 +299,13 @@ export function buildProductPayload(state: ProductFormState): Record<string, unk
       };
     }),
     stock_policy: {
-      min_stock: normalizeDecimalText(stock.minStock) ?? "0",
-      max_stock: normalizeDecimalText(stock.maxStock),
-      reorder_point: normalizeDecimalText(stock.reorderPoint),
+      min_stock: "0",
+      max_stock: null,
+      reorder_point: stock.reorderPoint ? String(Math.trunc(Number(stock.reorderPoint))) : null,
       preferred_warehouse: stock.warehouse ? Number(stock.warehouse) : null,
       preferred_location: stock.location ? Number(stock.location) : null,
     },
+    ...(!editing ? { initial_stock: Number.isFinite(initialStockNum) && initialStockNum > 0 ? Math.trunc(initialStockNum) : 0 } : {}),
   };
 }
 
@@ -324,9 +328,10 @@ export function validateProductForm(
     skuAvailability?: AvailabilitySnapshot;
     barcodeAvailability?: AvailabilitySnapshot;
     attributesDirty?: boolean;
+    editing?: boolean;
   } = {}
 ): ProductFormValidation {
-  const { skuAvailability, barcodeAvailability, attributesDirty = false } = options;
+  const { skuAvailability, barcodeAvailability, attributesDirty = false, editing = false } = options;
   const isVariant = state.productType === "variant";
   const general: Record<string, string | null> = {};
   const variants: Record<string, string | null> = {};
@@ -395,21 +400,19 @@ export function validateProductForm(
   });
   if (!state.variants.length) pricing.variants = "Agrega al menos una presentación con precio.";
 
-  stock.minStock = stockValueError(state.stock.minStock, "El stock mínimo", true);
-  stock.maxStock = stockValueError(state.stock.maxStock, "El stock máximo");
-  stock.reorderPoint = stockValueError(state.stock.reorderPoint, "El punto de reposición");
-  if (!stock.minStock && !stock.maxStock && !stock.reorderPoint) {
-    const min = Number(normalizeDecimalText(state.stock.minStock) ?? 0);
-    const max = state.stock.maxStock ? Number(normalizeDecimalText(state.stock.maxStock) ?? 0) : null;
-    const reorder = state.stock.reorderPoint ? Number(normalizeDecimalText(state.stock.reorderPoint) ?? 0) : null;
-    if (max !== null && max < min) stock.range = "El stock máximo no puede ser menor que el stock mínimo.";
-    else if (max !== null && reorder !== null && reorder > max) {
-      stock.range = "El punto de reposición no puede superar el stock máximo.";
-    }
+  if (!editing) {
+    stock.initialStock = integerStockError(state.stock.initialStock, "El stock actual");
   }
-  stock.location = state.stock.location && !state.stock.warehouse
-    ? "Selecciona un almacén antes de la ubicación."
-    : null;
+  stock.reorderPoint = integerStockError(state.stock.reorderPoint, "El punto de reposición");
+  const initialQty = !editing && !stock.initialStock ? Number(state.stock.initialStock || 0) : 0;
+  if (initialQty > 0 && !state.stock.warehouse) {
+    stock.warehouse = "Selecciona un almacén para registrar el stock inicial.";
+  }
+  if (state.stock.location && !state.stock.warehouse) {
+    stock.location = "Selecciona un almacén antes de la ubicación.";
+  } else if (initialQty > 0 && !state.stock.location) {
+    stock.location = "Selecciona una ubicación preferida para registrar el stock inicial.";
+  }
 
   review.confirmed = state.confirmed ? null : "Confirma que revisaste la información antes de guardar.";
 
@@ -473,6 +476,7 @@ export function buildProductBlockers(
     skuAvailability?: AvailabilitySnapshot;
     barcodeAvailability?: AvailabilitySnapshot;
     attributesDirty?: boolean;
+    editing?: boolean;
   } = {}
 ): string[] {
   const validation = validateProductForm(state, options);

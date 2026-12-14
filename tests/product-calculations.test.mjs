@@ -63,6 +63,18 @@ test("markup and desired margin derive prices from cost", () => {
   assert.equal(markup.basePrice, "130000");
   assert.equal(markup.finalPrice, "130000");
 
+  const markupWithTax = computePricing({
+    cost: "20000",
+    priceMode: "markup",
+    priceValue: "20",
+    priceIncludesTax: true,
+    taxes: [{ rate: "19", fixedAmount: "0" }],
+  });
+  assert.equal(markupWithTax.basePrice, "24000");
+  assert.equal(markupWithTax.taxAmount, "4560");
+  assert.equal(markupWithTax.finalPrice, "28560");
+  assert.equal(markupWithTax.markupPercent, "20");
+
   const margin = computePricing({ cost: "100000", priceMode: "margin", priceValue: "30" });
   assert.equal(margin.basePrice, "142857.1429");
   assert.equal(margin.marginPercent, "30");

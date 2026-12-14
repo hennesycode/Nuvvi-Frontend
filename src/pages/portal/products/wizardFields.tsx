@@ -173,6 +173,81 @@ export function TextInput({
   );
 }
 
+export function MoneyInput({
+  id,
+  value,
+  onChange,
+  onBlur,
+  placeholder = "0",
+  invalid = false,
+  disabled = false,
+  readOnly = false,
+  describedBy,
+  ariaLabel,
+}: {
+  id: string;
+  value: string;
+  onChange: (rawValue: string) => void;
+  onBlur?: () => void;
+  placeholder?: string;
+  invalid?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+  describedBy?: string;
+  ariaLabel?: string;
+}) {
+  const formatThousands = (raw: string): string => {
+    if (!raw) return "";
+    const cleaned = String(raw).replace(/[^\d.]/g, "");
+    if (!cleaned) return "";
+    const [intPart, decPart] = cleaned.split(".");
+    const formattedInt = (intPart || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return decPart !== undefined ? `${formattedInt},${decPart}` : formattedInt;
+  };
+
+  const normalizeInput = (text: string): string => {
+    const cleaned = text.replace(/\./g, "").replace(/[^\d,]/g, "");
+    if (!cleaned) return "";
+    const [intPart, ...rest] = cleaned.split(",");
+    const digits = intPart.replace(/^0+(?=\d)/, "");
+    if (rest.length > 0) {
+      const dec = rest.join("").slice(0, 4);
+      return `${digits || "0"}.${dec}`;
+    }
+    return digits;
+  };
+
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6C8398]">
+        $
+      </span>
+      <input
+        id={id}
+        name={id}
+        type="text"
+        inputMode="numeric"
+        value={formatThousands(value)}
+        onChange={(event) => onChange(normalizeInput(event.target.value))}
+        onBlur={onBlur}
+        placeholder={placeholder}
+        disabled={disabled}
+        readOnly={readOnly}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        aria-label={ariaLabel}
+        className={cn(
+          INPUT,
+          invalid ? INPUT_ERROR : INPUT_OK,
+          "pl-7",
+          disabled && "cursor-not-allowed bg-[#F8FCFF] text-[#8AA0B3]",
+          readOnly && "bg-[#F8FCFF]"
+        )}
+      />
+    </div>
+  );
+}
+
 export function Switch({
   checked,
   onChange,
@@ -200,13 +275,14 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1] disabled:cursor-not-allowed disabled:opacity-60",
+        "relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1] disabled:cursor-not-allowed disabled:opacity-60",
+        !compact && "mt-0.5",
         checked ? "bg-[#246FC1]" : "bg-[#CBDDEB]"
       )}
     >
       <span
         className={cn(
-          "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform",
+          "absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform",
           checked ? "translate-x-[22px]" : "translate-x-0.5"
         )}
       />

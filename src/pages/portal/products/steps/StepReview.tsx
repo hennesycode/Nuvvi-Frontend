@@ -14,6 +14,7 @@ export function StepReview({
   showErrors,
   related,
   patch,
+  editing = false,
   warnings,
   blockers,
 }: StepReviewProps) {
@@ -41,8 +42,7 @@ export function StepReview({
   ];
 
   const stockRows: Array<[string, string]> = [
-    ["Stock mínimo", state.stock.minStock || "0"],
-    ["Stock máximo", state.stock.maxStock || "Sin límite"],
+    [editing ? "Stock actual" : "Stock inicial", state.stock.initialStock || "0"],
     ["Punto de reposición", state.stock.reorderPoint || "Sin configurar"],
     ["Almacén preferido", warehouse ? `${warehouse.code} · ${warehouse.name}` : "Sin preferencia"],
     ["Ubicación preferida", location ? location.path || location.name : "Sin preferencia"],
@@ -201,9 +201,12 @@ export function StepReview({
               </div>
             ))}
           </dl>
-          <p className="mt-2 flex items-start gap-1.5 text-[10px] text-[#8AA0B3]">
-            <CheckCircle2 size={12} className="mt-0.5 shrink-0" /> Lotes, series y vencimiento quedan para una fase posterior.
-          </p>
+          {!editing && Number(state.stock.initialStock || 0) > 0 && (
+            <p className="mt-2 flex items-start gap-1.5 text-[10px] text-[#246FC1]">
+              <CheckCircle2 size={12} className="mt-0.5 shrink-0" /> Se creará automáticamente un movimiento de entrada
+              confirmado con el stock inicial.
+            </p>
+          )}
         </FormSection>
       </div>
 

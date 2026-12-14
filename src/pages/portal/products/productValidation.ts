@@ -79,6 +79,16 @@ export function stockValueError(value: string, label: string, required = false):
   return decimalError(value, { label, required, max: 99999999999 });
 }
 
+export function integerStockError(value: string, label: string, required = false): string | null {
+  const raw = String(value ?? "").trim();
+  if (!raw) return required ? `${label} es obligatorio.` : null;
+  if (!/^\d+$/.test(raw)) return `${label} debe ser un número entero sin decimales.`;
+  const numeric = Number(raw);
+  if (!Number.isSafeInteger(numeric) || numeric < 0) return `${label} debe ser un entero válido.`;
+  if (numeric > 999999999) return `${label} es demasiado alto.`;
+  return null;
+}
+
 export function duplicateValueError(values: string[], label: string): string | null {
   const seen = new Map<string, number>();
   values.forEach((raw) => {

@@ -187,8 +187,8 @@ export function ProductWizard({
     isVariant && state.attributes.length > 0 && generatedSignature !== "" && generatedSignature !== currentSignature;
 
   const validationOptions = useMemo(
-    () => ({ skuAvailability, barcodeAvailability, attributesDirty }),
-    [skuAvailability, barcodeAvailability, attributesDirty]
+    () => ({ skuAvailability, barcodeAvailability, attributesDirty, editing }),
+    [skuAvailability, barcodeAvailability, attributesDirty, editing]
   );
   const validation = useMemo(() => validateProductForm(state, validationOptions), [state, validationOptions]);
   const warnings = useMemo(() => buildProductWarnings(state, related), [state, related]);
@@ -474,7 +474,7 @@ export function ProductWizard({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const payload = buildProductPayload(state);
+      const payload = buildProductPayload(state, editing);
       let id = productId ?? savedProductIdRef.current ?? undefined;
       if (id) {
         await apiClient.patch(`/inventory/products/${id}/`, payload, { params: { company_id: companyId } });
@@ -514,6 +514,8 @@ export function ProductWizard({
         queryClient.invalidateQueries({ queryKey: ["products-stats", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["product-detail", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["product-detail", companyId, id] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-stock", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-options", companyId] }),
       ]);
       inventoryToast.success(
         editing ? "Producto actualizado" : "Producto creado",
@@ -765,6 +767,7 @@ export function ProductWizard({
               relatedError={relatedQuery.isError}
               onRetryRelated={() => relatedQuery.refetch()}
               patch={patch}
+              editing={editing}
             />
           )}
 
@@ -778,6 +781,7 @@ export function ProductWizard({
               relatedError={relatedQuery.isError}
               onRetryRelated={() => relatedQuery.refetch()}
               patch={patch}
+              editing={editing}
               warnings={warnings}
               blockers={blockers}
             />

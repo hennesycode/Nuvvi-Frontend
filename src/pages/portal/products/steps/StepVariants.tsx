@@ -13,7 +13,7 @@ import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/S
 import { expectedCombinationCount, formatCOP } from "../productCalculations";
 import type { ProductAttributeRecord, VariantDraft } from "../productTypes";
 import type { StepVariantsProps } from "../stepTypes";
-import { Field, FormSection, InlineAlert, Switch, TextInput } from "../wizardFields";
+import { Field, FormSection, InlineAlert, MoneyInput, Switch, TextInput } from "../wizardFields";
 
 const PRICE_MODE_SELECT_OPTIONS = [
   { value: "direct", label: "Precio directo", keywords: "precio" },
@@ -319,10 +319,6 @@ export function StepVariants({
   );
 }
 
-function priceSuffix(mode: VariantDraft["priceMode"]) {
-  return mode === "direct" ? "$" : "%";
-}
-
 function priceLabel(mode: VariantDraft["priceMode"]) {
   if (mode === "markup") return "Recargo";
   if (mode === "margin") return "Margen";
@@ -383,13 +379,11 @@ function VariantRow({
         )}
       </td>
       <td className="px-2 py-2.5">
-        <TextInput
+        <MoneyInput
           id={`variant-${index}-cost`}
           value={variant.cost}
           onChange={(value) => onPatch({ cost: value })}
           placeholder="0"
-          inputMode="decimal"
-          prefix="$"
           ariaLabel={`Costo de la variante ${index + 1}`}
           invalid={Boolean(errors[`variant-${index}-pricing`])}
         />
@@ -405,16 +399,27 @@ function VariantRow({
         />
       </td>
       <td className="px-2 py-2.5">
-        <TextInput
-          id={`variant-${index}-price`}
-          value={variant.priceValue}
-          onChange={(value) => onPatch({ priceValue: value })}
-          placeholder="0"
-          inputMode="decimal"
-          suffix={priceSuffix(variant.priceMode)}
-          ariaLabel={`${priceLabel(variant.priceMode)} de la variante ${index + 1}`}
-          invalid={Boolean(errors[`variant-${index}-pricing`])}
-        />
+        {variant.priceMode === "direct" ? (
+          <MoneyInput
+            id={`variant-${index}-price`}
+            value={variant.priceValue}
+            onChange={(value) => onPatch({ priceValue: value })}
+            placeholder="0"
+            ariaLabel={`${priceLabel(variant.priceMode)} de la variante ${index + 1}`}
+            invalid={Boolean(errors[`variant-${index}-pricing`])}
+          />
+        ) : (
+          <TextInput
+            id={`variant-${index}-price`}
+            value={variant.priceValue}
+            onChange={(value) => onPatch({ priceValue: value })}
+            placeholder="0"
+            inputMode="decimal"
+            suffix="%"
+            ariaLabel={`${priceLabel(variant.priceMode)} de la variante ${index + 1}`}
+            invalid={Boolean(errors[`variant-${index}-pricing`])}
+          />
+        )}
       </td>
       <td className="px-2 py-2.5">
         <div className="flex items-center gap-1.5">
@@ -510,12 +515,10 @@ function VariantCard({
           />
         </Field>
         <Field label="Costo" htmlFor={`variant-${index}-cost-m`}>
-          <TextInput
+          <MoneyInput
             id={`variant-${index}-cost-m`}
             value={variant.cost}
             onChange={(value) => onPatch({ cost: value })}
-            inputMode="decimal"
-            prefix="$"
             placeholder="0"
             ariaLabel={`Costo de la variante ${index + 1}`}
           />
@@ -532,15 +535,25 @@ function VariantCard({
         </Field>
         <div className="sm:col-span-2">
           <Field label={`${priceLabel(variant.priceMode)}${variant.priceMode === "direct" ? "" : " (%)"}`} htmlFor={`variant-${index}-price-m`} error={errors[`variant-${index}-pricing`]}>
-            <TextInput
-              id={`variant-${index}-price-m`}
-              value={variant.priceValue}
-              onChange={(value) => onPatch({ priceValue: value })}
-              inputMode="decimal"
-              suffix={priceSuffix(variant.priceMode)}
-              placeholder="0"
-              ariaLabel={`${priceLabel(variant.priceMode)} de la variante ${index + 1}`}
-            />
+            {variant.priceMode === "direct" ? (
+              <MoneyInput
+                id={`variant-${index}-price-m`}
+                value={variant.priceValue}
+                onChange={(value) => onPatch({ priceValue: value })}
+                placeholder="0"
+                ariaLabel={`${priceLabel(variant.priceMode)} de la variante ${index + 1}`}
+              />
+            ) : (
+              <TextInput
+                id={`variant-${index}-price-m`}
+                value={variant.priceValue}
+                onChange={(value) => onPatch({ priceValue: value })}
+                inputMode="decimal"
+                suffix="%"
+                placeholder="0"
+                ariaLabel={`${priceLabel(variant.priceMode)} de la variante ${index + 1}`}
+              />
+            )}
           </Field>
         </div>
       </div>
