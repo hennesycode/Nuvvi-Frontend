@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "../portal/inventoryToast";
 import { inventoryApiError } from "../portal/inventoryValidation";
 import type { DianReadiness } from "../portal/CompanyConfigPage";
+import { radianApi } from "@/services/radianApi";
 
 interface OverviewRow {
   company_id: string;
@@ -127,6 +128,11 @@ export function AdminDianPanel() {
   };
 
   const summary = overviewQuery.data?.summary || { operational: 0, habilitating: 0, configuring: 0, attention: 0 };
+  const radianOverviewQuery = useQuery({
+    queryKey: ["admin-radian-overview"],
+    queryFn: () => radianApi.getAdminOverview(),
+  });
+
   const rows = overviewQuery.data?.results || [];
 
   return (
@@ -236,6 +242,22 @@ export function AdminDianPanel() {
           </tbody>
         </table>
       </div>
+
+      <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-extrabold text-[#102F4B]">Supervisión global RADIAN</p>
+            <p className="text-xs text-[#526E85]">Estado agregado de recepción electrónica, buzones y eventos por empresa.</p>
+          </div>
+          {radianOverviewQuery.data && (
+            <div className="flex flex-wrap gap-3 text-xs font-bold text-[#102F4B]">
+              <span>Empresas RADIAN: {radianOverviewQuery.data.totals.configured}</span>
+              <span>Documentos: {radianOverviewQuery.data.totals.total_documents}</span>
+              <span>Eventos pendientes: {radianOverviewQuery.data.totals.pending_events}</span>
+            </div>
+          )}
+        </div>
+      </section>
 
       <Modal
         open={Boolean(selectedId)}

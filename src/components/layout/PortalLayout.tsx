@@ -8,6 +8,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  FileCheck2,
   FileMinus2,
   FilePlus2,
   FileText,
@@ -91,6 +92,7 @@ const portalSections = [
       { to: "/app/facturacion/notas-debito", icon: FilePlus2, label: "Notas débito" },
       { to: "/app/facturacion/borradores", icon: FileText, label: "Borradores" },
       { to: "/app/facturacion/contingencias", icon: ShieldAlert, label: "Contingencias" },
+      { to: "/app/radian", icon: FileCheck2, label: "RADIAN" },
     ],
   },
   {

@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Circle,
   Cpu,
+  FileCheck2,
   FileKey2,
   Hash,
   Loader2,
@@ -26,8 +27,9 @@ import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { inventoryToast } from "./inventoryToast";
 import { inventoryApiError } from "./inventoryValidation";
 import { AppearanceModal } from "./billing/AppearanceModal";
+import { RadianConfigPanel } from "@/components/radian/RadianConfigPanel";
 
-type ConfigTab = "dian" | "company" | "certificate" | "numbering";
+type ConfigTab = "dian" | "company" | "certificate" | "numbering" | "radian";
 
 export interface DianStep {
   key: string;
@@ -126,7 +128,9 @@ const STAGE_LABEL: Record<string, string> = {
 export function CompanyConfigPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get("tab") as ConfigTab) || "dian";
-  const [tab, setTab] = useState<ConfigTab>(["dian", "company", "certificate", "numbering"].includes(initialTab) ? initialTab : "dian");
+  const [tab, setTab] = useState<ConfigTab>(
+    ["dian", "company", "certificate", "numbering", "radian"].includes(initialTab) ? initialTab : "dian"
+  );
   const [guideOpen, setGuideOpen] = useState(false);
   const [softwareModalOpen, setSoftwareModalOpen] = useState(false);
   const [certModalOpen, setCertModalOpen] = useState(false);
@@ -146,7 +150,8 @@ export function CompanyConfigPage() {
   const [certPassword, setCertPassword] = useState("");
   const [certDesc, setCertDesc] = useState("");
 
-  const { active_company: activeCompany } = useOutletContext<PortalContextData>();
+  const { portal } = useOutletContext<{ portal?: PortalContextData }>();
+  const activeCompany = portal?.active_company;
   const companyId = activeCompany?.id || "";
   const queryClient = useQueryClient();
 
@@ -355,6 +360,7 @@ export function CompanyConfigPage() {
           { id: "company" as ConfigTab, label: "Información empresarial", icon: Building2 },
           { id: "certificate" as ConfigTab, label: "Certificado digital", icon: FileKey2 },
           { id: "numbering" as ConfigTab, label: "Numeración y Apariencia", icon: Hash },
+          { id: "radian" as ConfigTab, label: "RADIAN", icon: FileCheck2 },
         ].map((item) => (
           <button
             key={item.id}
@@ -372,7 +378,9 @@ export function CompanyConfigPage() {
         ))}
       </div>
 
-      {readinessQuery.isLoading || !data ? (
+      {tab === "radian" ? (
+        <RadianConfigPanel companyId={companyId} />
+      ) : readinessQuery.isLoading || !data ? (
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-10 text-center text-sm text-[#526E85]">
           <Loader2 size={22} className="mx-auto mb-2 animate-spin text-[#246FC1]" />
           Verificando estado fiscal en tiempo real...
