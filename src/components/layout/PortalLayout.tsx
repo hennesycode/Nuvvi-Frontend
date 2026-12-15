@@ -10,6 +10,7 @@ import {
   ChevronDown,
   FileCheck2,
   FileMinus2,
+  FilePenLine,
   FilePlus2,
   FileText,
   LayoutDashboard,
@@ -21,6 +22,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Truck,
   UserCircle,
   Users,
   X,
@@ -96,8 +98,18 @@ const portalSections = [
     ],
   },
   {
+    title: "Compras y gastos",
+    items: [
+      { to: "/app/compras/documento-soporte", icon: FileText, label: "Documento soporte" },
+      { to: "/app/compras/notas-ajuste", icon: FilePenLine, label: "Notas de ajuste" },
+    ],
+  },
+  {
     title: "Gestión comercial",
-    items: [{ to: "/app/clientes", icon: Users, label: "Clientes" }],
+    items: [
+      { to: "/app/clientes", icon: Users, label: "Clientes" },
+      { to: "/app/proveedores", icon: Truck, label: "Proveedores" },
+    ],
   },
   {
     title: "Inventario",

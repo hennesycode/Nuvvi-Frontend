@@ -32,6 +32,9 @@ import { BillingPage } from "@/pages/portal/BillingPage";
 import { NotesPage } from "@/pages/portal/NotesPage";
 import { ContingenciesPage } from "@/pages/portal/ContingenciesPage";
 import RadianPage from "@/pages/portal/RadianPage";
+import SuppliersPage from "@/pages/portal/SuppliersPage";
+import SupportDocumentsPage from "@/pages/portal/SupportDocumentsPage";
+import AdjustmentNotesPage from "@/pages/portal/AdjustmentNotesPage";
 import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -102,6 +105,9 @@ export function AppRoutes() {
         <Route path="facturacion/borradores" element={<BillingPage mode="drafts" />} />
         <Route path="facturacion/contingencias" element={<ContingenciesPage />} />
         <Route path="radian" element={<RadianPage />} />
+        <Route path="proveedores" element={<SuppliersPage />} />
+        <Route path="compras/documento-soporte" element={<SupportDocumentsPage />} />
+        <Route path="compras/notas-ajuste" element={<AdjustmentNotesPage />} />
         <Route path="facturacion/nueva" element={<InvoiceCreatePage />} />
         <Route path="facturas" element={<Navigate to="/app/facturacion" replace />} />
         <Route path="clientes" element={<PortalClientsPage />} />

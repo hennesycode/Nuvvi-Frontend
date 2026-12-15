@@ -7,6 +7,7 @@ import { inventoryToast } from "../portal/inventoryToast";
 import { inventoryApiError } from "../portal/inventoryValidation";
 import type { DianReadiness } from "../portal/CompanyConfigPage";
 import { radianApi } from "@/services/radianApi";
+import { supportDocsApi } from "@/services/supportDocsApi";
 
 interface OverviewRow {
   company_id: string;
@@ -133,6 +134,11 @@ export function AdminDianPanel() {
     queryFn: () => radianApi.getAdminOverview(),
   });
 
+  const dsOverviewQuery = useQuery({
+    queryKey: ["admin-ds-overview"],
+    queryFn: () => supportDocsApi.getAdminOverview(),
+  });
+
   const rows = overviewQuery.data?.results || [];
 
   return (
@@ -254,6 +260,12 @@ export function AdminDianPanel() {
               <span>Empresas RADIAN: {radianOverviewQuery.data.totals.configured}</span>
               <span>Documentos: {radianOverviewQuery.data.totals.total_documents}</span>
               <span>Eventos pendientes: {radianOverviewQuery.data.totals.pending_events}</span>
+              {dsOverviewQuery.data && (
+                <>
+                  <span>· Doc. Soporte: {dsOverviewQuery.data.totals.support_documents}</span>
+                  <span>Notas ajuste: {dsOverviewQuery.data.totals.adjustment_notes}</span>
+                </>
+              )}
             </div>
           )}
         </div>

@@ -28,6 +28,7 @@ import { inventoryToast } from "./inventoryToast";
 import { inventoryApiError } from "./inventoryValidation";
 import { AppearanceModal } from "./billing/AppearanceModal";
 import { RadianConfigPanel } from "@/components/radian/RadianConfigPanel";
+import { SupportDocConfigSection } from "@/components/support/SupportDocConfigSection";
 
 type ConfigTab = "dian" | "company" | "certificate" | "numbering" | "radian";
 
@@ -502,6 +503,8 @@ export function CompanyConfigPage() {
                     </div>
                   </section>
                 )}
+
+                <SupportDocConfigSection companyId={companyId} />
               </div>
 
               <aside className="space-y-4">
