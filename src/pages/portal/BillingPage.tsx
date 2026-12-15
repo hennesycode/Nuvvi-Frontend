@@ -114,6 +114,13 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
     queryFn: async () => (await apiClient.get<{ available: boolean; summary?: Record<string, any>; error?: string }>("/invoicing/membership-summary/", { params: { company_id: companyId } })).data,
   });
 
+  const dianReadiness = useQuery({
+    queryKey: ["portal-dian-onboarding", companyId],
+    enabled: Boolean(companyId && company?.environment === "production"),
+    staleTime: 60_000,
+    queryFn: async () => (await apiClient.get<{ production_ready: boolean; missing_requirements: string[] }>("/portal/dian-onboarding/", { params: { company_id: companyId } })).data,
+  });
+
   const draftNotesQuery = useQuery({
     queryKey: ["draft-notes", companyId, draftDocType, search, dateFrom, dateTo],
     enabled: Boolean(companyId && isDrafts && draftDocType !== "invoice"),
@@ -341,6 +348,18 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
           {membership.data?.available ? (
             <span><strong className="text-[#102F4B]">Consumo MATIAS:</strong> {String(membership.data.summary?.consumed ?? 0)}{membership.data.summary?.is_unlimited ? " / ∞" : membership.data.summary?.limit != null ? ` / ${membership.data.summary.limit}` : ""} {membership.data.summary?.plan_name ? `· ${membership.data.summary.plan_name}` : ""}</span>
           ) : null}
+        </section>
+      )}
+
+      {company?.environment === "production" && dianReadiness.data && !dianReadiness.data.production_ready && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5D487] bg-[#FFF8E6] px-4 py-3 text-xs text-[#946200]">
+          <div>
+            <p className="font-extrabold">Habilitación DIAN pendiente para emitir en producción</p>
+            <p className="mt-0.5">{dianReadiness.data.missing_requirements?.[0] || "Completa los pasos de habilitación en Configuración."}</p>
+          </div>
+          <button type="button" onClick={() => navigate("/app/configuracion?tab=dian")} className="rounded-xl bg-[#946200] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#7A5000]">
+            Completar habilitación DIAN
+          </button>
         </section>
       )}
 

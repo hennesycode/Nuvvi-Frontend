@@ -10,6 +10,7 @@ import type { Company } from "@/types";
 import { CreateClientWizardModal, emptyClientForm, type ClientFormState, type Environment, type TenantOption as Tenant, type CatalogItem } from "./CreateClientWizardModal";
 import { ClientDetailModal, EditClientModal } from "./ClientDetailAndEditModals";
 import { AssignPlanModal } from "./AssignPlanModal";
+import { AdminDianPanel } from "./AdminDianPanel";
 
 
 
@@ -167,6 +168,7 @@ export function ClientsPage() {
   const [settingsCompany, setSettingsCompany] = useState<Company | null>(null);
   const [dianCompany, setDianCompany] = useState<{ company: Company; resource: DianResource } | null>(null);
   const [assignPlanCompany, setAssignPlanCompany] = useState<Company | null>(null);
+  const [viewMode, setViewMode] = useState<"directory" | "dian">("directory");
   const [form, setForm] = useState<ClientFormState>(emptyClientForm(environment));
   const [checkedIdentity, setCheckedIdentity] = useState({ nit: "", email: "" });
   const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
@@ -327,11 +329,31 @@ export function ClientsPage() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div><h1 className="text-2xl font-extrabold text-[#102F4B] font-manrope">Clientes</h1><p className="mt-1 text-sm text-[#6C8398]">Clientes administrados en NUVVI y vinculados con el proveedor. Cada cliente requerirá su propia configuración DIAN antes de emitir documentos.</p></div>
         <div className="flex flex-wrap gap-2">
+          <div className="inline-flex rounded-xl border border-[#D9ECFA] bg-[#F4F9FD] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("directory")}
+              className={cn("rounded-lg px-3 py-1.5 text-xs font-bold transition", viewMode === "directory" ? "bg-white text-[#246FC1] shadow-sm" : "text-[#526E85]")}
+            >
+              Directorio
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("dian")}
+              className={cn("rounded-lg px-3 py-1.5 text-xs font-bold transition", viewMode === "dian" ? "bg-white text-[#246FC1] shadow-sm" : "text-[#526E85]")}
+            >
+              Habilitación DIAN
+            </button>
+          </div>
           <Button onClick={() => { setForm(emptyForm(environment)); setCreating(true); }} className="h-11 rounded-xl bg-[#4F9FF0] hover:bg-[#246FC1]"><Building2 size={16} className="mr-2" />Crear cliente</Button>
           <Button variant="outline" onClick={() => reconcileMutation.mutate()} disabled={isBusy} className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"><RefreshCw size={16} className={cn("mr-2", reconcileMutation.isPending && "animate-spin")} />Sincronizar</Button>
         </div>
       </div>
 
+      {viewMode === "dian" ? (
+        <AdminDianPanel />
+      ) : (
+      <>
       <section className="grid gap-4 rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_18px_rgba(79,159,240,0.08)] lg:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por razón social, NIT o correo" className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm outline-none" /></div>
         <select value={localStatus} onChange={(event) => setLocalStatus(event.target.value)} className={inputClass}><option value="">Estado local</option><option value="ACTIVE">Activo</option><option value="SUSPENDED">Suspendido</option><option value="ARCHIVED">Archivado</option></select>
@@ -343,6 +365,8 @@ export function ClientsPage() {
       {companiesQuery.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-4 text-sm text-[#A63E4B]"><div><p className="font-bold">No se pudieron consultar los clientes.</p><p className="mt-1">{getApiErrorMessage(companiesQuery.error, "Revisa tu acceso y vuelve a intentarlo.")}</p></div><Button variant="outline" onClick={() => void companiesQuery.refetch()} className="min-h-11 rounded-xl border-[#F2C2C7] bg-white text-[#A63E4B]">Reintentar consulta</Button></div>}
 
       <CompaniesTable companies={companiesQuery.data || []} busy={busy} onView={setSelected} onEdit={setEditing} onAssignPlan={setAssignPlanCompany} onStats={setStatsCompany} onSync={(company) => confirmCompanyAction(company, "sync")} onEnable={(company) => confirmCompanyAction(company, "enable-provider")} onDisable={(company) => confirmCompanyAction(company, "disable-provider")} onArchive={(company) => confirmCompanyAction(company, "archive")} />
+      </>
+      )}
 
       <CreateClientWizardModal
         open={creating}

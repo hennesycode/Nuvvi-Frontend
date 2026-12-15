@@ -27,7 +27,7 @@ import { StockPage } from "@/pages/portal/StockPage";
 import { TransfersPage } from "@/pages/portal/TransfersPage";
 import { KardexPage } from "@/pages/portal/KardexPage";
 import { ProductsPage } from "@/pages/portal/products/ProductsPage";
-import { PortalModulePage } from "@/pages/portal/PortalModulePage";
+import { CompanyConfigPage } from "@/pages/portal/CompanyConfigPage";
 import { BillingPage } from "@/pages/portal/BillingPage";
 import { NotesPage } from "@/pages/portal/NotesPage";
 import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
@@ -113,13 +113,7 @@ export function AppRoutes() {
         <Route path="perfil" element={<AdminProfilePage />} />
         <Route
           path="configuracion"
-          element={
-            <PortalModulePage
-              moduleKey="configuracion"
-              title="Configuración"
-              subtitle="Información de tu empresa activa y perfil de acceso."
-            />
-          }
+          element={<CompanyConfigPage />}
         />
       </Route>
       <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />

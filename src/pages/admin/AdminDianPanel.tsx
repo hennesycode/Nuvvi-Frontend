@@ -1,0 +1,252 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Eye, RefreshCw, Search, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
+import apiClient from "@/api/client";
+import { Modal } from "@/components/ui/Modal";
+import { inventoryToast } from "../portal/inventoryToast";
+import { inventoryApiError } from "../portal/inventoryValidation";
+import type { DianReadiness } from "../portal/CompanyConfigPage";
+
+interface OverviewRow {
+  company_id: string;
+  company_name: string;
+  nit: string;
+  environment: string;
+  matias_linked: boolean;
+  matias_connected: boolean;
+  certificate: { status: string; days_remaining: number | null };
+  software_id: string;
+  onboarding_stage: string;
+  numbering_count: number;
+  quota: { quota: number; available: number };
+  technical_ready: boolean;
+  production_ready: boolean;
+  commercial_production_authorized: boolean;
+  last_synced_at: string | null;
+  overall_status: "operational" | "habilitating" | "configuring" | "attention";
+  progress_done: number;
+  progress_total: number;
+  missing_requirements: string[];
+}
+
+const OVERALL_BADGE: Record<string, { label: string; cls: string }> = {
+  operational: { label: "Operativa", cls: "border-[#B7EBDC] bg-[#EBFBF5] text-[#178C68]" },
+  habilitating: { label: "Habilitación", cls: "border-[#F5D487] bg-[#FFF8E6] text-[#946200]" },
+  configuring: { label: "Configuración", cls: "border-[#D9ECFA] bg-[#F4F9FD] text-[#526E85]" },
+  attention: { label: "Requiere atención", cls: "border-[#F5C6CD] bg-[#FFF5F6] text-[#9B2C3F]" },
+};
+
+const btnPrimary =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1F5FA8] disabled:opacity-50";
+const btnSecondary =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2 text-xs font-bold text-[#246FC1] transition hover:bg-[#F8FCFF] disabled:opacity-40";
+
+export function AdminDianPanel() {
+  const [search, setSearch] = useState("");
+  const [envFilter, setEnvFilter] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [busyAuth, setBusyAuth] = useState(false);
+  const queryClient = useQueryClient();
+
+  const overviewQuery = useQuery({
+    queryKey: ["admin-dian-overview", envFilter, search],
+    queryFn: async () =>
+      (
+        await apiClient.get<{
+          summary: { operational: number; habilitating: number; configuring: number; attention: number };
+          results: OverviewRow[];
+        }>("/admin/companies/dian-overview/", {
+          params: { environment: envFilter || undefined, search: search || undefined },
+        })
+      ).data,
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ["admin-dian-readiness", selectedId],
+    enabled: Boolean(selectedId),
+    queryFn: async () => (await apiClient.get<DianReadiness>(`/admin/companies/${selectedId}/dian-readiness/`)).data,
+  });
+
+  const handleAuthorize = async (companyId: string, authorize: boolean) => {
+    setBusyAuth(true);
+    try {
+      await apiClient.post(`/admin/companies/${companyId}/dian-authorize/`, { authorize });
+      await queryClient.invalidateQueries({ queryKey: ["admin-dian-overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-dian-readiness", companyId] });
+      inventoryToast.success(
+        authorize ? "Producción autorizada" : "Autorización revocada",
+        authorize ? "La empresa quedó operativa para emisión real." : "Se bloqueó la emisión en producción.",
+      );
+    } catch (err: any) {
+      inventoryToast.error("Gate de producción", inventoryApiError(err?.response?.data) || "No se pudo actualizar la autorización.");
+    } finally {
+      setBusyAuth(false);
+    }
+  };
+
+  const summary = overviewQuery.data?.summary || { operational: 0, habilitating: 0, configuring: 0, attention: 0 };
+  const rows = overviewQuery.data?.results || [];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: "Operativas", val: summary.operational, cls: "text-[#178C68]" },
+          { label: "En habilitación", val: summary.habilitating, cls: "text-[#946200]" },
+          { label: "En configuración", val: summary.configuring, cls: "text-[#246FC1]" },
+          { label: "Requieren atención", val: summary.attention, cls: "text-[#9B2C3F]" },
+        ].map((k) => (
+          <div key={k.label} className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
+            <p className="text-[11px] font-bold uppercase text-[#6C8398]">{k.label}</p>
+            <p className={`mt-1 text-2xl font-extrabold ${k.cls}`}>{k.val}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4">
+        <div className="relative min-w-[240px] flex-1">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar empresa o NIT..."
+            className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-white pl-9 pr-3 text-sm text-[#102F4B] focus:border-[#246FC1] focus:outline-none"
+          />
+        </div>
+        <select
+          value={envFilter}
+          onChange={(e) => setEnvFilter(e.target.value)}
+          className="h-10 rounded-xl border border-[#D9ECFA] bg-white px-3 text-xs font-bold text-[#102F4B]"
+        >
+          <option value="">Todos los ambientes</option>
+          <option value="production">Producción</option>
+          <option value="sandbox">Sandbox</option>
+        </select>
+        <button type="button" onClick={() => overviewQuery.refetch()} className={btnSecondary}>
+          <RefreshCw size={14} /> Actualizar
+        </button>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-[#D9ECFA] bg-white">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-[#EEF6FC] bg-[#F8FCFF] text-[10px] font-bold uppercase text-[#6C8398]">
+            <tr>
+              <th className="p-3.5">Empresa</th>
+              <th className="p-3.5">Ambiente</th>
+              <th className="p-3.5">MATIAS</th>
+              <th className="p-3.5">Certificado</th>
+              <th className="p-3.5">Software</th>
+              <th className="p-3.5">Habilitación</th>
+              <th className="p-3.5">Resolución</th>
+              <th className="p-3.5">Cupo</th>
+              <th className="p-3.5">Estado</th>
+              <th className="p-3.5 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#EEF6FC]">
+            {rows.map((r) => {
+              const badge = OVERALL_BADGE[r.overall_status] || OVERALL_BADGE.configuring;
+              return (
+                <tr key={r.company_id} className="hover:bg-[#F8FCFF]">
+                  <td className="p-3.5">
+                    <p className="font-bold text-[#102F4B]">{r.company_name}</p>
+                    <p className="text-[11px] text-[#6C8398]">NIT {r.nit}</p>
+                  </td>
+                  <td className="p-3.5 font-semibold text-[#39566F]">{r.environment}</td>
+                  <td className="p-3.5">{r.matias_linked ? <span className="font-bold text-[#178C68]">Vinculada</span> : <span className="text-[#9B2C3F]">Pendiente</span>}</td>
+                  <td className="p-3.5 text-[#39566F]">{r.certificate.status}</td>
+                  <td className="p-3.5 text-[#39566F]">{r.software_id ? `#${r.software_id}` : "—"}</td>
+                  <td className="p-3.5 font-semibold text-[#102F4B]">{r.progress_done}/{r.progress_total}</td>
+                  <td className="p-3.5 text-[#39566F]">{r.numbering_count > 0 ? `${r.numbering_count} activa(s)` : "Pendiente"}</td>
+                  <td className="p-3.5 text-[#39566F]">{r.quota.available}/{r.quota.quota}</td>
+                  <td className="p-3.5">
+                    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                  </td>
+                  <td className="p-3.5 text-right">
+                    <button type="button" onClick={() => setSelectedId(r.company_id)} className={btnSecondary} title="Ver checklist DIAN">
+                      <Eye size={13} /> Revisar
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+            {!overviewQuery.isLoading && rows.length === 0 && (
+              <tr>
+                <td colSpan={10} className="p-8 text-center text-sm text-[#6C8398]">Sin empresas para los filtros seleccionados.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal
+        open={Boolean(selectedId)}
+        onClose={() => setSelectedId("")}
+        title={detailQuery.data ? `Habilitación DIAN · ${detailQuery.data.company_name}` : "Estado DIAN"}
+        size="lg"
+        footer={
+          detailQuery.data && (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <div>
+                {detailQuery.data.profile.commercial_production_authorized ? (
+                  <button
+                    type="button"
+                    disabled={busyAuth}
+                    onClick={() => handleAuthorize(detailQuery.data!.company_id, false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] px-4 py-2 text-xs font-bold text-[#9B2C3F]"
+                  >
+                    <ShieldOff size={14} /> Revocar producción
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyAuth || !detailQuery.data.technical_ready}
+                    onClick={() => handleAuthorize(detailQuery.data!.company_id, true)}
+                    className={btnPrimary}
+                  >
+                    <ShieldCheck size={14} /> Autorizar producción comercial
+                  </button>
+                )}
+              </div>
+              <button type="button" onClick={() => setSelectedId("")} className={btnSecondary}>Cerrar</button>
+            </div>
+          )
+        }
+      >
+        {detailQuery.isLoading || !detailQuery.data ? (
+          <p className="py-8 text-center text-sm text-[#526E85]">Cargando checklist...</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {detailQuery.data.steps.map((s) => (
+                <div key={s.key} className="flex items-start gap-2.5 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3 text-xs">
+                  {s.status === "done" ? (
+                    <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#178C68]" />
+                  ) : (
+                    <ShieldAlert size={16} className="mt-0.5 shrink-0 text-[#946200]" />
+                  )}
+                  <div>
+                    <p className="font-bold text-[#102F4B]">{s.number}. {s.title}</p>
+                    <p className="text-[#526E85]">{s.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {detailQuery.data.missing_requirements.length > 0 && (
+              <div className="rounded-xl border border-[#F5D487] bg-[#FFF8E6] p-3 text-xs text-[#946200]">
+                <p className="font-bold">Requisitos pendientes para producción:</p>
+                <ul className="mt-1 space-y-0.5">
+                  {detailQuery.data.missing_requirements.map((m, idx) => (
+                    <li key={idx}>• {m}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
