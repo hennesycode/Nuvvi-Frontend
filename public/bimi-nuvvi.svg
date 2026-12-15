@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.2" baseProfile="tiny-ps" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>NUVVI</title>
+  <rect x="0" y="0" width="100" height="100" fill="#FFFFFF"/>
+  <!-- Outer triangular frame of NUVVI mark -->
+  <path d="M 16 32 L 82 15 C 86 14 89 17 88 21 L 61 84 C 59 88 54 88 51 84 L 14 39 C 12 36 13 33 16 32 Z" fill="#EBF4FF" stroke="#246FC1" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Diagonal wing fold -->
+  <path d="M 85 17 L 38 43 L 50 53 L 85 17 Z" fill="#246FC1"/>
+  <!-- Inner prism cut -->
+  <path d="M 16 34 L 46 53 L 57 83 L 57 44 L 84 18" fill="none" stroke="#246FC1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Right facet highlight -->
+  <path d="M 59 45 L 83 22 L 60 79 Z" fill="#4F9FF0"/>
+  <!-- Center negative triangle -->
+  <polygon points="41,44 56,36 56,52" fill="#FFFFFF"/>
+</svg>
