@@ -8,11 +8,18 @@ import { inventoryToast } from "../inventoryToast";
 import { inventoryApiError } from "../inventoryValidation";
 import { formatMoneyCOP } from "./money";
 import type { ElectronicNoteRow } from "./noteTypes";
+import { PdfViewer } from "./PdfViewer";
 
 type NoteTab = "summary" | "document" | "invoice" | "inventory" | "files" | "emails" | "activity";
 
 const btnSecondary = "rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2 text-xs font-bold text-[#246FC1] hover:bg-[#F8FCFF] disabled:opacity-40";
 const btnPrimary = "rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
+
+function buildNoteSignedUrl(path: string, inline = false) {
+  const cleanBase = API_URL.replace(/\/+$/, "");
+  const cleanPath = cleanBase.endsWith("/api") && path.startsWith("/api/") ? path.slice(4) : path;
+  return `${cleanBase}${cleanPath}${inline ? "&inline=1" : ""}`;
+}
 
 const NOTE_STATUS_META: Record<string, { label: string; cls: string }> = {
   draft: { label: "Borrador", cls: "bg-[#F4F9FD] text-[#526E85] border-[#D9ECFA]" },
@@ -78,7 +85,8 @@ export function NoteDetailModal({
 
   const note = detailQuery.data;
   const pdfFile = note?.document_files?.find((d) => d.document_type === "pdf");
-  const pdfUrl = pdfFile ? `${API_URL}${pdfFile.signed_path}` : "";
+  const pdfUrl = pdfFile ? buildNoteSignedUrl(pdfFile.signed_path, false) : "";
+  const pdfInlineUrl = pdfFile ? buildNoteSignedUrl(pdfFile.signed_path, true) : "";
 
   const copyCude = async () => {
     if (!note?.cude) return;
@@ -312,8 +320,8 @@ export function NoteDetailModal({
 
           {tab === "document" && (
             <div className="space-y-3">
-              {pdfUrl ? (
-                <iframe title="Vista PDF" src={`${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`} className="h-[520px] w-full rounded-2xl border border-[#D9ECFA]" />
+              {pdfFile && pdfInlineUrl ? (
+                <PdfViewer url={pdfInlineUrl} fileName={pdfFile.name} />
               ) : (
                 <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-8 text-center">
                   <FileText size={28} className="mx-auto text-[#246FC1]" />
@@ -401,7 +409,7 @@ export function NoteDetailModal({
                     <p className="font-bold text-[#102F4B]">{DOC_TYPE_LABEL[f.document_type] || f.document_type.toUpperCase()}</p>
                     <p className="mt-0.5 text-[#526E85]">{f.name} · {(f.size_bytes / 1024).toFixed(1)} KB</p>
                   </div>
-                  <a href={`${API_URL}${f.signed_path}`} target="_blank" rel="noreferrer" className={btnSecondary}>
+                  <a href={buildNoteSignedUrl(f.signed_path, false)} target="_blank" rel="noreferrer" className={btnSecondary}>
                     <Download size={13} className="mr-1 inline" /> Descargar
                   </a>
                 </div>

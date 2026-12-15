@@ -177,7 +177,9 @@ export function NoteFormModal({
   });
 
   const notePdfDoc = noteDocsQuery.data?.documents?.find((d) => d.document_type === "pdf" && d.status === "available");
-  const notePdfUrl = notePdfDoc ? `${API_URL}${notePdfDoc.signed_path}` : undefined;
+  const cleanApiBase = API_URL.replace(/\/+$/, "");
+  const notePdfPath = notePdfDoc?.signed_path ? (cleanApiBase.endsWith("/api") && notePdfDoc.signed_path.startsWith("/api/") ? notePdfDoc.signed_path.slice(4) : notePdfDoc.signed_path) : "";
+  const notePdfUrl = notePdfPath ? `${cleanApiBase}${notePdfPath}` : undefined;
 
   useEffect(() => {
     const data = emissionQuery.data as Record<string, any> | undefined;
