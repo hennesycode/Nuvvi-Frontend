@@ -31,7 +31,7 @@ export function PdfViewer({ url, fileName = "factura.pdf" }: { url: string; file
       try {
         const pdfjs = await import("pdfjs-dist");
         const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
-        pdfjs.GlobalWorkerOptions.workerSrc = worker;
+        pdfjs.GlobalWorkerOptions.workerSrc = `${worker}${worker.includes("?") ? "&" : "?"}v=2`;
         const response = await fetch(url, { credentials: "omit" });
         if (!response.ok) throw new Error(`No se pudo descargar el documento (HTTP ${response.status}).`);
         const buffer = await response.arrayBuffer();
