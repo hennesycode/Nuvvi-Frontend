@@ -29,6 +29,7 @@ import { KardexPage } from "@/pages/portal/KardexPage";
 import { ProductsPage } from "@/pages/portal/products/ProductsPage";
 import { PortalModulePage } from "@/pages/portal/PortalModulePage";
 import { BillingPage } from "@/pages/portal/BillingPage";
+import { NotesPage } from "@/pages/portal/NotesPage";
 import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -94,6 +95,8 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/app/dashboard" replace />} />
         <Route path="dashboard" element={<PortalDashboardPage />} />
         <Route path="facturacion" element={<BillingPage />} />
+        <Route path="facturacion/notas-credito" element={<NotesPage noteType="credit" />} />
+        <Route path="facturacion/notas-debito" element={<NotesPage noteType="debit" />} />
         <Route path="facturacion/borradores" element={<BillingPage mode="drafts" />} />
         <Route path="facturacion/nueva" element={<InvoiceCreatePage />} />
         <Route path="facturas" element={<Navigate to="/app/facturacion" replace />} />

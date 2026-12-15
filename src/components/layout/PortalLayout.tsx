@@ -8,6 +8,8 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  FileMinus2,
+  FilePlus2,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -84,6 +86,8 @@ const portalSections = [
     items: [
       { to: "/app/facturacion/nueva", icon: Plus, label: "Crear factura" },
       { to: "/app/facturacion", icon: FileText, label: "Facturas de venta", exact: true },
+      { to: "/app/facturacion/notas-credito", icon: FileMinus2, label: "Notas crédito" },
+      { to: "/app/facturacion/notas-debito", icon: FilePlus2, label: "Notas débito" },
       { to: "/app/facturacion/borradores", icon: FileText, label: "Borradores" },
     ],
   },

@@ -21,9 +21,12 @@ import { API_URL } from "@/config/env";
 import { inventoryApiError } from "../inventoryValidation";
 import { inventoryToast } from "../inventoryToast";
 import { formatMoneyCOP } from "./money";
+import { NoteDetailModal } from "./NoteDetailModal";
+import { NoteFormModal } from "./NoteFormModal";
+import type { AdjustmentKind, InvoiceCommercialSummary, NoteType } from "./noteTypes";
 import { PdfViewer } from "./PdfViewer";
 
-type Tab = "summary" | "invoice" | "documents" | "emails" | "activity";
+type Tab = "summary" | "invoice" | "documents" | "related" | "emails" | "activity";
 
 type DocumentEntry = {
   id: string;
@@ -98,12 +101,28 @@ type InvoiceDetail = {
   deliveries: Delivery[];
   activity: Activity[];
   attempt: { status: string; simulated: boolean; message: string; dian_status_code: string } | null;
+  commercial_summary?: InvoiceCommercialSummary;
+  related_notes?: Array<{
+    id: string;
+    note_type: NoteType;
+    note_type_label: string;
+    adjustment_kind: AdjustmentKind;
+    display_number: string;
+    correction_code: string;
+    correction_name: string;
+    total: string;
+    status: string;
+    cude: string;
+    validated_at: string | null;
+    created_at: string;
+  }>;
 };
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "summary", label: "Resumen" },
   { key: "invoice", label: "Factura" },
   { key: "documents", label: "Documentos" },
+  { key: "related", label: "Documentos relacionados" },
   { key: "emails", label: "Envíos" },
   { key: "activity", label: "Actividad" },
 ];
@@ -161,6 +180,8 @@ export function InvoiceDetailModal({
   const [recovering, setRecovering] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [printingPdf, setPrintingPdf] = useState(false);
+  const [noteModal, setNoteModal] = useState<{ noteType: NoteType; initialAdjustment?: AdjustmentKind } | null>(null);
+  const [openNoteId, setOpenNoteId] = useState("");
   const queryClient = useQueryClient();
 
   const detail = useQuery({
@@ -330,6 +351,7 @@ export function InvoiceDetailModal({
   };
 
   return (
+    <>
     <Modal
       open
       onClose={onClose}
@@ -596,6 +618,53 @@ export function InvoiceDetailModal({
           </div>
         )}
 
+        {invoice && tab === "related" && (
+          <div className="space-y-4">
+            {invoice.commercial_summary && (
+              <div className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4 text-xs sm:grid-cols-4">
+                <div><span className="text-[#6C8398]">Valor fiscal original:</span><p className="mt-0.5 text-sm font-extrabold text-[#102F4B]">{formatMoneyCOP(invoice.commercial_summary.original_total)}</p></div>
+                <div><span className="text-[#6C8398]">Notas crédito:</span><p className="mt-0.5 text-sm font-extrabold text-[#9B2C3F]">- {formatMoneyCOP(invoice.commercial_summary.validated_credit_total)}</p></div>
+                <div><span className="text-[#6C8398]">Notas débito:</span><p className="mt-0.5 text-sm font-extrabold text-[#178C68]">+ {formatMoneyCOP(invoice.commercial_summary.validated_debit_total)}</p></div>
+                <div>
+                  <span className="text-[#6C8398]">Valor comercial ajustado:</span>
+                  <p className="mt-0.5 text-sm font-extrabold text-[#246FC1]">{formatMoneyCOP(invoice.commercial_summary.commercial_adjusted_total)}</p>
+                  <p className="text-[11px] font-semibold text-[#526E85]">{invoice.commercial_summary.commercial_status_label}</p>
+                </div>
+              </div>
+            )}
+
+            {canWrite && invoice.status === "validated" && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondary} onClick={() => setNoteModal({ noteType: "credit", initialAdjustment: "return" })}>Crear nota crédito</button>
+                <button type="button" className={secondary} onClick={() => setNoteModal({ noteType: "debit", initialAdjustment: "debit_value" })}>Crear nota débito</button>
+                {invoice.commercial_summary?.can_full_cancel && (
+                  <button type="button" className="rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] px-4 py-2 text-xs font-bold text-[#9B2C3F]" onClick={() => setNoteModal({ noteType: "credit", initialAdjustment: "full_cancellation" })}>Anular factura</button>
+                )}
+              </div>
+            )}
+
+            {invoice.related_notes && invoice.related_notes.length > 0 ? (
+              <div className="divide-y divide-[#EEF6FC] rounded-2xl border border-[#D9ECFA] bg-white">
+                {invoice.related_notes.map((n) => (
+                  <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+                    <div>
+                      <p className="font-bold text-[#102F4B]">{n.note_type_label} {n.display_number} · {formatMoneyCOP(n.total)}</p>
+                      <p className="text-[#526E85]">{n.correction_code} · {n.correction_name}</p>
+                      {n.cude && <p className="font-mono text-[10px] text-[#6C8398]">CUDE: {n.cude}</p>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusPill status={n.status} />
+                      <button type="button" className={secondary} onClick={() => setOpenNoteId(n.id)}>Ver nota</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl bg-[#FBFDFF] p-4 text-xs text-[#526E85]">Esta factura no tiene notas crédito o débito asociadas.</p>
+            )}
+          </div>
+        )}
+
         {invoice && tab === "activity" && (
           <ol className="space-y-3 text-xs">
             {invoice.activity.length ? invoice.activity.map((event, index) => (
@@ -614,5 +683,28 @@ export function InvoiceDetailModal({
         )}
       </div>
     </Modal>
+
+    {noteModal && invoice && (
+      <NoteFormModal
+        open
+        companyId={companyId}
+        noteType={noteModal.noteType}
+        initialInvoiceId={invoice.id}
+        initialAdjustment={noteModal.initialAdjustment}
+        onClose={() => setNoteModal(null)}
+        onSuccess={() => { detail.refetch(); }}
+        onOpenNoteDetail={(id) => { setNoteModal(null); setOpenNoteId(id); }}
+      />
+    )}
+
+    {openNoteId && (
+      <NoteDetailModal
+        noteId={openNoteId}
+        companyId={companyId}
+        canWrite={canWrite}
+        onClose={() => setOpenNoteId("")}
+      />
+    )}
+  </>
   );
 }

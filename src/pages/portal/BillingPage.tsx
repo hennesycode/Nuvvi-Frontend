@@ -11,6 +11,9 @@ import { inventoryToast } from "./inventoryToast";
 import { useDebouncedValue } from "./useInventoryAvailability";
 import type { InvoiceRow, InvoiceSummary } from "./billing/billingTypes";
 import { InvoiceDetailModal } from "./billing/InvoiceDetailModal";
+import { NoteDetailModal } from "./billing/NoteDetailModal";
+import { NoteFormModal } from "./billing/NoteFormModal";
+import type { AdjustmentKind, ElectronicNoteRow, NoteType } from "./billing/noteTypes";
 import { EmissionProgressModal, EmissionResultModal, type EmissionState } from "./billing/EmissionModals";
 
 const PAGE_SIZE = 20;
@@ -61,6 +64,9 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
   const initialDetailTab = (searchParams.get("tab") as "summary" | "invoice" | "documents" | "emails" | "activity" | null) || "summary";
   const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
   const [retryingId, setRetryingId] = useState<string>("");
+  const [draftDocType, setDraftDocType] = useState<"" | "invoice" | "credit" | "debit">("");
+  const [noteModal, setNoteModal] = useState<{ invoiceId: string; noteType: NoteType; initialAdjustment?: AdjustmentKind; draft?: ElectronicNoteRow | null } | null>(null);
+  const [noteDetailId, setNoteDetailId] = useState("");
   const [retryInvoice, setRetryInvoice] = useState<InvoiceRow | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [resultOpen, setResultOpen] = useState(false);
@@ -108,9 +114,28 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
     queryFn: async () => (await apiClient.get<{ available: boolean; summary?: Record<string, any>; error?: string }>("/invoicing/membership-summary/", { params: { company_id: companyId } })).data,
   });
 
+  const draftNotesQuery = useQuery({
+    queryKey: ["draft-notes", companyId, draftDocType, search, dateFrom, dateTo],
+    enabled: Boolean(companyId && isDrafts && draftDocType !== "invoice"),
+    queryFn: async () =>
+      (
+        await apiClient.get<{ results: ElectronicNoteRow[] }>("/invoicing/notes/", {
+          params: {
+            company_id: companyId,
+            status: "draft",
+            ...(draftDocType ? { note_type: draftDocType } : {}),
+            ...(search.trim() ? { search: search.trim() } : {}),
+            ...(dateFrom ? { date_from: dateFrom } : {}),
+            ...(dateTo ? { date_to: dateTo } : {}),
+            page_size: 20,
+          },
+        })
+      ).data,
+  });
+
   const list = useQuery({
     queryKey: ["invoices", companyId, mode, search, status, dateFrom, dateTo, page],
-    enabled: Boolean(companyId),
+    enabled: Boolean(companyId && (!isDrafts || draftDocType === "" || draftDocType === "invoice")),
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -327,7 +352,7 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
             <input className={`${field} pl-9`} value={searchInput} onChange={(event) => { setSearchInput(event.target.value); setPage(1); }} placeholder="Cliente, NIT o número" aria-label="Buscar factura" />
           </div>
         </div>
-        {!isDrafts && (
+        {!isDrafts ? (
           <label className="space-y-1 text-xs font-semibold text-[#39566F]">Estado
             <select className={field} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
               <option value="">Todos</option>
@@ -336,6 +361,15 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
               <option value="pending">Pendiente DIAN</option>
               <option value="validated">Validada</option>
               <option value="rejected">Rechazada</option>
+            </select>
+          </label>
+        ) : (
+          <label className="space-y-1 text-xs font-semibold text-[#39566F]">Tipo de documento
+            <select className={field} value={draftDocType} onChange={(event) => { setDraftDocType(event.target.value as any); setPage(1); }}>
+              <option value="">Todos</option>
+              <option value="invoice">Factura electrónica</option>
+              <option value="credit">Nota crédito</option>
+              <option value="debit">Nota débito</option>
             </select>
           </label>
         )}
@@ -398,6 +432,34 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
                                   <RotateCw size={14} className={retryingId === row.id ? "animate-spin" : ""} />
                                   <span>{retryingId === row.id ? "Enviando…" : "Reintentar"}</span>
                                 </button>
+                              )}
+                              {row.status === "validated" && canManage && (
+                                <>
+                                  <button
+                                    type="button"
+                                    title="Crear nota crédito"
+                                    className="rounded-xl border border-[#D9ECFA] bg-white px-2 py-1.5 text-[11px] font-bold text-[#246FC1] hover:bg-[#E8F0FE]"
+                                    onClick={() => setNoteModal({ invoiceId: row.id, noteType: "credit", initialAdjustment: "return" })}
+                                  >
+                                    NC
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Crear nota débito"
+                                    className="rounded-xl border border-[#D9ECFA] bg-white px-2 py-1.5 text-[11px] font-bold text-[#246FC1] hover:bg-[#E8F0FE]"
+                                    onClick={() => setNoteModal({ invoiceId: row.id, noteType: "debit", initialAdjustment: "debit_value" })}
+                                  >
+                                    ND
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Anular factura con nota crédito"
+                                    className="rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] px-2 py-1.5 text-[11px] font-bold text-[#9B2C3F] hover:bg-[#FDEBED]"
+                                    onClick={() => setNoteModal({ invoiceId: row.id, noteType: "credit", initialAdjustment: "full_cancellation" })}
+                                  >
+                                    Anular
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
@@ -470,6 +532,36 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
         )}
       </section>
 
+      {isDrafts && draftDocType !== "invoice" && (draftNotesQuery.data?.results?.length ?? 0) > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
+          <div className="border-b border-[#EEF6FC] bg-[#F8FCFF] px-4 py-3 text-xs font-bold uppercase text-[#526E85]">
+            Borradores de Notas Crédito / Débito ({draftNotesQuery.data?.results?.length})
+          </div>
+          <div className="divide-y divide-[#EEF6FC]">
+            {draftNotesQuery.data?.results.map((dn) => (
+              <div key={dn.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+                <div>
+                  <p className="font-bold text-[#102F4B]">{dn.note_type_label} · {dn.display_number} (Factura {dn.source_invoice_number})</p>
+                  <p className="text-[#526E85]">{dn.customer_name} · {dn.correction_name}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-[#102F4B]">{formatMoney(dn.total)}</span>
+                  {canManage && (
+                    <button
+                      type="button"
+                      className={secondary}
+                      onClick={() => setNoteModal({ invoiceId: dn.source_invoice, noteType: dn.note_type, initialAdjustment: dn.adjustment_kind, draft: dn })}
+                    >
+                      Editar
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-[#D9ECFA] bg-[#FBFDFF] p-4 text-xs text-[#526E85]">
         <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>Los borradores no se emiten, no consumen numeración DIAN ni descuentan existencias. Las facturas validadas conservan sus documentos fiscales en almacenamiento privado.</span></p>
       </section>
@@ -518,6 +610,28 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
           </button>
         </div>
       </Modal>
+
+      {noteModal && companyId && (
+        <NoteFormModal
+          open
+          companyId={companyId}
+          noteType={noteModal.noteType}
+          initialInvoiceId={noteModal.invoiceId}
+          initialAdjustment={noteModal.initialAdjustment}
+          draftNote={noteModal.draft}
+          onClose={() => setNoteModal(null)}
+          onOpenNoteDetail={(id) => { setNoteModal(null); setNoteDetailId(id); }}
+        />
+      )}
+
+      {noteDetailId && companyId && (
+        <NoteDetailModal
+          noteId={noteDetailId}
+          companyId={companyId}
+          canWrite={canManage}
+          onClose={() => setNoteDetailId("")}
+        />
+      )}
     </div>
   );
 }
