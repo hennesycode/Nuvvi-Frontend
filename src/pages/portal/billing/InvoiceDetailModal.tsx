@@ -159,6 +159,8 @@ export function InvoiceDetailModal({
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [recovering, setRecovering] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [printingPdf, setPrintingPdf] = useState(false);
   const queryClient = useQueryClient();
 
   const detail = useQuery({
@@ -228,18 +230,103 @@ export function InvoiceDetailModal({
   };
 
   const copyCufe = async () => {
-    if (!invoice?.cufe) return;
+    const value = (invoice?.cufe || "").trim();
+    if (!value) {
+      inventoryToast.warning("CUFE no disponible", "Esta factura aún no tiene CUFE registrado.");
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(invoice.cufe);
-      inventoryToast.success("CUFE copiado");
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        inventoryToast.success("CUFE copiado");
+        return;
+      }
     } catch {
-      inventoryToast.warning("No se pudo copiar", invoice.cufe);
+      // Fallback below
+    }
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (ok) {
+        inventoryToast.success("CUFE copiado");
+        return;
+      }
+    } catch {
+      // Fallback toast below
+    }
+    inventoryToast.warning("No se pudo copiar", value);
+  };
+
+  const fetchPdfBlob = async (inline = false) => {
+    if (!pdf) return null;
+    const response = await apiClient.get(pdf.signed_path, {
+      params: inline ? { inline: 1 } : undefined,
+      responseType: "blob",
+    });
+    return new Blob([response.data], { type: "application/pdf" });
+  };
+
+  const downloadPdf = async () => {
+    if (!pdf || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const blob = await fetchPdfBlob(false);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = pdf.name || `${invoice?.display_number || "factura"}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch {
+      window.open(signedUrl(pdf.signed_path, false), "_blank", "noopener,noreferrer");
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
-  const printDocument = () => {
-    if (!pdf) return;
-    window.open(signedUrl(pdf.signed_path, true), "_blank", "noopener,noreferrer");
+  const printDocument = async () => {
+    if (!pdf || printingPdf) return;
+    setPrintingPdf(true);
+    try {
+      const blob = await fetchPdfBlob(true);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.src = url;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 60000);
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      window.open(signedUrl(pdf.signed_path, true), "_blank", "noopener,noreferrer");
+    } finally {
+      setPrintingPdf(false);
+    }
   };
 
   return (
@@ -252,9 +339,23 @@ export function InvoiceDetailModal({
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <button type="button" className={secondary} onClick={copyCufe} disabled={!invoice?.cufe}><Copy size={14} className="mr-1.5 inline" /> Copiar CUFE</button>
-            <button type="button" className={secondary} disabled={!pdf} onClick={() => pdf && window.open(signedUrl(pdf.signed_path, false), "_blank", "noopener,noreferrer")}><Download size={14} className="mr-1.5 inline" /> Descargar PDF</button>
-            <button type="button" className={secondary} disabled={!pdf} onClick={printDocument}><Printer size={14} className="mr-1.5 inline" /> Imprimir</button>
+            <button type="button" className={secondary} onClick={copyCufe} disabled={!invoice?.cufe}>
+              <Copy size={14} className="mr-1.5 inline" /> Copiar CUFE
+            </button>
+            <button type="button" className={secondary} disabled={!pdf || downloadingPdf} onClick={downloadPdf}>
+              {downloadingPdf ? <Loader2 size={14} className="mr-1.5 inline animate-spin" /> : <Download size={14} className="mr-1.5 inline" />}
+              {downloadingPdf ? "Descargando…" : "Descargar PDF"}
+            </button>
+            <button type="button" className={secondary} disabled={!pdf || printingPdf} onClick={printDocument}>
+              {printingPdf ? <Loader2 size={14} className="mr-1.5 inline animate-spin" /> : <Printer size={14} className="mr-1.5 inline" />}
+              {printingPdf ? "Preparando…" : "Imprimir"}
+            </button>
+            {canRecover && !pdf && (
+              <button type="button" className={secondary} disabled={recovering} onClick={recover}>
+                <RefreshCw size={14} className={`mr-1.5 inline ${recovering ? "animate-spin" : ""}`} />
+                {recovering ? "Generando PDF…" : "Generar PDF"}
+              </button>
+            )}
           </div>
           <button type="button" className={primary} onClick={onClose}>Cerrar</button>
         </div>
