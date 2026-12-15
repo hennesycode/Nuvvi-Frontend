@@ -674,10 +674,10 @@ export function InvoiceCreatePage() {
     queryFn: async () => (await apiClient.get<Record<string, any>>(`/invoicing/invoices/${emissionInvoiceId}/emission/`, { params: { company_id: companyId } })).data,
     refetchInterval: (query) => {
       const data = query.state.data as Record<string, any> | undefined;
-      if (!data) return 2000;
+      if (!data) return 700;
       const attemptStatus = data.attempt?.status;
       const terminal = ["validated", "rejected", "uncertain", "failed"].includes(attemptStatus) || ["validated", "rejected", "uncertain"].includes(data.invoice_status);
-      return terminal ? false : 2000;
+      return terminal ? false : 700;
     },
   });
 
@@ -686,15 +686,15 @@ export function InvoiceCreatePage() {
 
   const emissionDocumentsQuery = useQuery({
     queryKey: ["invoice-documents", companyId, emissionInvoiceId],
-    enabled: Boolean(companyId && emissionInvoiceId && resultOpen && emissionState.invoiceStatus === "validated" && !emissionState.simulated),
+    enabled: Boolean(companyId && emissionInvoiceId && emissionState.invoiceStatus === "validated" && !emissionState.simulated),
     retry: false,
     queryFn: async () => (await apiClient.get<{ documents: Record<string, any>[]; availability: Record<string, any> }>(`/invoicing/invoices/${emissionInvoiceId}/documents/`, { params: { company_id: companyId } })).data,
     refetchInterval: (query) => {
       const data = query.state.data;
-      if (!data) return 2500;
+      if (!data) return 800;
       const pdf = data.availability?.pdf;
       if (pdf?.available || pdf?.status === "missing" || pdf?.status === "failed") return false;
-      return 2500;
+      return 800;
     },
   });
   const emissionPdf = emissionDocumentsQuery.data?.documents?.find((item) => item.document_type === "pdf" && item.status === "available");
@@ -726,23 +726,15 @@ export function InvoiceCreatePage() {
     const terminal = ["validated", "rejected", "uncertain", "failed"].includes(next.attemptStatus) || ["validated", "rejected", "uncertain"].includes(next.invoiceStatus);
     if (!terminal) return;
     setProgressOpen(false);
-    if (settledEmission.current === emissionInvoiceId) {
-      setResultOpen(true);
-      return;
-    }
-    if (settlementTimer.current) return;
-    // Una lectura final para reflejar inventario/cupo ya confirmados tras la aceptación.
-    settlementTimer.current = window.setTimeout(async () => {
-      settlementTimer.current = null;
-      settledEmission.current = emissionInvoiceId;
-      queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
-      queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
-      queryClient.invalidateQueries({ queryKey: ["invoice-products", companyId] });
-      queryClient.invalidateQueries({ queryKey: ["stock-location-balances", companyId] });
-      queryClient.invalidateQueries({ queryKey: ["invoice-preparation", companyId, emissionInvoiceId] });
-      await refetchEmission();
-      setResultOpen(true);
-    }, 900);
+    setResultOpen(true);
+    if (settledEmission.current === emissionInvoiceId) return;
+    settledEmission.current = emissionInvoiceId;
+    queryClient.invalidateQueries({ queryKey: ["invoices", companyId] });
+    queryClient.invalidateQueries({ queryKey: ["invoice-summary", companyId] });
+    queryClient.invalidateQueries({ queryKey: ["invoice-products", companyId] });
+    queryClient.invalidateQueries({ queryKey: ["stock-location-balances", companyId] });
+    queryClient.invalidateQueries({ queryKey: ["invoice-preparation", companyId, emissionInvoiceId] });
+    void refetchEmission();
   }, [emissionData, refetchEmission, companyId, emissionInvoiceId, queryClient]);
 
   useEffect(
@@ -1823,7 +1815,6 @@ export function InvoiceCreatePage() {
         documentsPending={documentsPending}
         onClose={() => setResultOpen(false)}
         onView={() => { setResultOpen(false); navigate(`/app/facturacion?invoice=${emissionInvoiceId}`); }}
-        onEmail={() => { setResultOpen(false); navigate(`/app/facturacion?invoice=${emissionInvoiceId}&tab=emails`); }}
         onNew={() => { window.location.assign("/app/facturacion/nueva"); }}
         onReconcile={reconcileEmission}
         reconciling={reconciling}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowUpRight, Eye, FileText, Pencil, Plus, ReceiptText, RotateCw, Search, SearchX, TimerReset, Trash2, XCircle, Palette } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Eye, FileText, Pencil, Plus, ReceiptText, RotateCw, Search, SearchX, TimerReset, Trash2, XCircle } from "lucide-react";
 import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
@@ -11,7 +11,6 @@ import { inventoryToast } from "./inventoryToast";
 import { useDebouncedValue } from "./useInventoryAvailability";
 import type { InvoiceRow, InvoiceSummary } from "./billing/billingTypes";
 import { InvoiceDetailModal } from "./billing/InvoiceDetailModal";
-import { AppearanceModal } from "./billing/AppearanceModal";
 import { EmissionProgressModal, EmissionResultModal, type EmissionState } from "./billing/EmissionModals";
 
 const PAGE_SIZE = 20;
@@ -50,10 +49,8 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
   const company = portal?.active_company;
   const companyId = company?.id || "";
   const canManage = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(company?.role_label || "");
-  const canAppearance = ["Titular", "Owner", "Admin"].includes(company?.role_label || "");
   const isDrafts = mode === "drafts";
   const [searchInput, setSearchInput] = useState("");
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const search = useDebouncedValue(searchInput, 340);
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -290,7 +287,6 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canAppearance && <button type="button" className={secondary} onClick={() => setAppearanceOpen(true)}><Palette size={14} className="mr-1 inline" /> Apariencia</button>}
           {canManage && <button type="button" className={primary} onClick={() => navigate("/app/facturacion/nueva")}><Plus size={15} className="mr-1 inline" /> Nueva factura</button>}
         </div>
       </header>
@@ -478,15 +474,6 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
         <p className="flex items-start gap-2"><AlertCircle size={15} className="mt-0.5 shrink-0 text-[#8A5A12]" /><span>Los borradores no se emiten, no consumen numeración DIAN ni descuentan existencias. Las facturas validadas conservan sus documentos fiscales en almacenamiento privado.</span></p>
       </section>
 
-      {appearanceOpen && companyId && (
-        <AppearanceModal
-          open
-          companyId={companyId}
-          companyName={company?.legal_name || ""}
-          onClose={() => setAppearanceOpen(false)}
-        />
-      )}
-
       {detailId && (
         <InvoiceDetailModal
           invoiceId={detailId}
@@ -511,10 +498,6 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
         total={Number(retryInvoice?.total || 0)}
         onClose={() => setResultOpen(false)}
         onView={() => {
-          setResultOpen(false);
-          if (retryInvoice) setDetailId(retryInvoice.id);
-        }}
-        onEmail={() => {
           setResultOpen(false);
           if (retryInvoice) setDetailId(retryInvoice.id);
         }}

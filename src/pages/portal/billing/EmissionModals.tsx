@@ -311,7 +311,6 @@ export function EmissionResultModal({
   onClose,
   onView,
   onNew,
-  onEmail,
   onReconcile,
   reconciling,
 }: {
@@ -323,10 +322,10 @@ export function EmissionResultModal({
   onClose: () => void;
   onView: () => void;
   onNew: () => void;
-  onEmail: () => void;
   onReconcile: () => void;
   reconciling: boolean;
 }) {
+  const [printing, setPrinting] = useState(false);
   const validated = state.invoiceStatus === "validated";
   const rejected = state.invoiceStatus === "rejected";
   const failed = !validated && !rejected && state.attemptStatus === "failed";
@@ -334,6 +333,44 @@ export function EmissionResultModal({
   const errorDetail = !validated ? (state.rejectionReason || state.lastError) : "";
   const footerBtnSecondary = "rounded-xl border border-[#D9ECFA] bg-white px-5 py-2.5 text-sm font-bold text-[#246FC1] hover:bg-[#F8FCFF] disabled:opacity-40";
   const footerBtnPrimary = "rounded-xl bg-[#246FC1] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1F5FA8] disabled:opacity-50";
+
+  const handlePrint = async () => {
+    if (!pdfUrl || printing) return;
+    setPrinting(true);
+    const inlineUrl = `${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`;
+    try {
+      const response = await fetch(inlineUrl, { credentials: "include" });
+      if (!response.ok) throw new Error("pdf_fetch_failed");
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.src = blobUrl;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          window.open(blobUrl, "_blank", "noopener,noreferrer");
+        }
+        window.setTimeout(() => {
+          URL.revokeObjectURL(blobUrl);
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 60000);
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      window.open(inlineUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   return (
     <Modal
       open={open}
@@ -344,8 +381,7 @@ export function EmissionResultModal({
         <div className="flex w-full flex-wrap items-center justify-end gap-3">
           <button type="button" className={footerBtnSecondary} onClick={onClose}>Cerrar</button>
           {validated && pdfUrl && <a className={footerBtnSecondary} href={pdfUrl} target="_blank" rel="noreferrer">Descargar PDF</a>}
-          {validated && pdfUrl && <button type="button" className={footerBtnSecondary} onClick={() => window.open(`${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}inline=1`, "_blank", "noopener,noreferrer")}>Imprimir</button>}
-          {validated && <button type="button" className={footerBtnSecondary} onClick={onEmail}>Enviar por correo</button>}
+          {validated && pdfUrl && <button type="button" className={footerBtnSecondary} disabled={printing} onClick={handlePrint}>{printing ? "Preparando…" : "Imprimir"}</button>}
           {uncertain && <button type="button" className={footerBtnSecondary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
           {(rejected || failed) && <button type="button" className={footerBtnSecondary} onClick={onNew}>Crear nueva factura</button>}
           <button type="button" className={footerBtnPrimary} onClick={onView}>Ver resumen</button>
