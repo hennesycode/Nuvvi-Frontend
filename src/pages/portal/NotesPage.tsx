@@ -259,21 +259,26 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
                     <td className="p-3.5">
                       <div className="flex justify-end gap-1.5">
                         {row.status === "draft" && canManage && (
-                          <>
-                            <button type="button" title="Editar borrador" className={btnSecondary} onClick={() => { setEditDraft(row); setFormOpen(true); }}>
-                              <Pencil size={13} />
-                            </button>
-                            <button type="button" title="Eliminar borrador" className="rounded-xl border border-[#F5C6CD] bg-white px-2.5 py-2 text-xs text-[#9B2C3F]" onClick={() => setDeleteTarget(row)}>
-                              <Trash2 size={13} />
-                            </button>
-                          </>
+                          <button type="button" title="Editar borrador" className={btnSecondary} onClick={() => { setEditDraft(row); setFormOpen(true); }}>
+                            <Pencil size={13} />
+                          </button>
                         )}
                         {row.status === "rejected" && canManage && (
                           <button type="button" title="Reintentar envío" disabled={retryingId === row.id} onClick={() => retryNote(row)} className="rounded-xl border border-[#F5D487] bg-[#FFF8E6] px-2.5 py-2 text-xs font-bold text-[#946200]">
                             <RotateCw size={13} className={retryingId === row.id ? "animate-spin" : ""} />
                           </button>
                         )}
-                        <button type="button" title="Ver detalle" onClick={() => setDetailId(row.id)} className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#D9ECFA] bg-white text-[#246FC1]">
+                        {canManage && !row.fiscal_number && !row.cude && !row.matias_uuid && (row.status === "draft" || row.status === "rejected") && (
+                          <button
+                            type="button"
+                            title="Eliminar nota no registrada"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] text-[#9B2C3F] transition hover:bg-[#FFE8EC]"
+                            onClick={() => setDeleteTarget(row)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                        <button type="button" title="Ver detalle" onClick={() => setDetailId(row.id)} className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#D9ECFA] bg-white text-[#246FC1] transition hover:bg-[#F4F9FD]">
                           <Eye size={14} />
                         </button>
                       </div>
@@ -316,12 +321,29 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
         />
       )}
 
-      <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Eliminar borrador" size="sm">
-        <p className="text-sm text-[#39566F]">¿Eliminar el borrador de nota {deleteTarget?.display_number}?</p>
+      <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Eliminar nota no registrada" size="sm">
+        <div className="flex items-start gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FFF5F6] text-[#9B2C3F]">
+            <Trash2 size={18} />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-[#102F4B]">
+              ¿Seguro que deseas eliminar {deleteTarget?.display_number || "este borrador"}?
+            </p>
+            <p className="text-xs text-[#526E85]">
+              Esta nota aún no tiene registro fiscal en MATIAS ni en la DIAN, por lo que puede eliminarse de forma segura.
+            </p>
+          </div>
+        </div>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" className={btnSecondary} onClick={() => setDeleteTarget(null)}>Cancelar</button>
-          <button type="button" className={btnPrimary} disabled={removeMutation.isPending} onClick={() => deleteTarget && removeMutation.mutate(deleteTarget)}>
-            {removeMutation.isPending ? "Eliminando…" : "Eliminar"}
+          <button
+            type="button"
+            className="inline-flex items-center justify-center rounded-xl bg-[#B42318] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#912018] disabled:opacity-50"
+            disabled={removeMutation.isPending}
+            onClick={() => deleteTarget && removeMutation.mutate(deleteTarget)}
+          >
+            {removeMutation.isPending ? "Eliminando…" : "Sí, eliminar"}
           </button>
         </div>
       </Modal>
