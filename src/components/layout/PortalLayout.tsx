@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  ShieldAlert,
   UserCircle,
   Users,
   X,
@@ -89,6 +90,7 @@ const portalSections = [
       { to: "/app/facturacion/notas-credito", icon: FileMinus2, label: "Notas crédito" },
       { to: "/app/facturacion/notas-debito", icon: FilePlus2, label: "Notas débito" },
       { to: "/app/facturacion/borradores", icon: FileText, label: "Borradores" },
+      { to: "/app/facturacion/contingencias", icon: ShieldAlert, label: "Contingencias" },
     ],
   },
   {

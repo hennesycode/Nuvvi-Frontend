@@ -61,6 +61,21 @@ export function AdminDianPanel() {
       ).data,
   });
 
+  const contingencyQuery = useQuery({
+    queryKey: ["admin-contingency-overview"],
+    queryFn: async () =>
+      (
+        await apiClient.get<{
+          environments: {
+            sandbox: { overall_status: string; active_incidents_count: number };
+            production: { overall_status: string; active_incidents_count: number };
+          };
+          queue_summary: { pending: number; attention: number; regularized: number };
+        }>("/invoicing/admin/contingency-overview/")
+      ).data,
+    refetchInterval: 60_000,
+  });
+
   const detailQuery = useQuery({
     queryKey: ["admin-dian-readiness", selectedId],
     enabled: Boolean(selectedId),
@@ -89,6 +104,20 @@ export function AdminDianPanel() {
 
   return (
     <div className="space-y-4">
+      {contingencyQuery.data && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] px-4 py-3 text-xs text-[#102F4B]">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-bold">Continuidad Fiscal Global:</span>
+            <span>Sandbox: <strong>{contingencyQuery.data.environments.sandbox.overall_status}</strong></span>
+            <span>Producción: <strong>{contingencyQuery.data.environments.production.overall_status}</strong></span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>En cola: <strong>{contingencyQuery.data.queue_summary.pending}</strong></span>
+            <span>Atención: <strong className="text-[#9B2C3F]">{contingencyQuery.data.queue_summary.attention}</strong></span>
+            <span>Regularizados: <strong className="text-[#178C68]">{contingencyQuery.data.queue_summary.regularized}</strong></span>
+          </div>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Operativas", val: summary.operational, cls: "text-[#178C68]" },

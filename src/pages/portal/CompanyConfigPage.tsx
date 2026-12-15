@@ -161,6 +161,35 @@ export function CompanyConfigPage() {
     },
   });
 
+  const contingencyConfigQuery = useQuery({
+    queryKey: ["portal-contingency-config", companyId],
+    enabled: Boolean(companyId),
+    queryFn: async () =>
+      (
+        await apiClient.get<{
+          config: {
+            auto_queue_enabled: boolean;
+            auto_transmit_on_recovery: boolean;
+            notify_on_outage: boolean;
+            notify_on_recovery: boolean;
+            notify_on_attention: boolean;
+          };
+        }>("/invoicing/contingency/overview/", {
+          params: { company_id: companyId },
+        })
+      ).data.config,
+  });
+
+  const updateContingencyConfig = async (patch: Record<string, boolean>) => {
+    try {
+      await apiClient.patch("/invoicing/contingency/config/", patch, { params: { company_id: companyId } });
+      await queryClient.invalidateQueries({ queryKey: ["portal-contingency-config", companyId] });
+      inventoryToast.success("Configuración guardada", "Preferencias de recuperación actualizadas.");
+    } catch (err: any) {
+      inventoryToast.error("Error", inventoryApiError(err?.response?.data) || "No se pudo actualizar la configuración.");
+    }
+  };
+
   const data = readinessQuery.data;
   const canManage = Boolean(data?.can_manage);
   const progressPct = data ? Math.round((data.progress_done / data.progress_total) * 100) : 0;
@@ -516,6 +545,40 @@ export function CompanyConfigPage() {
                   )}
                 </section>
               </aside>
+
+              {canManage && contingencyConfigQuery.data && (
+                <section className="lg:col-span-3 rounded-2xl border border-[#D9ECFA] bg-white p-5 space-y-3">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-[#102F4B]">Continuidad y recuperación automática</h2>
+                    <p className="text-xs text-[#526E85]">
+                      NUVVI conserva y transmite automáticamente tus documentos cuando el servicio presenta demoras.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(
+                      [
+                        ["auto_transmit_on_recovery", "Transmitir documentos pendientes automáticamente al restablecerse el servicio"],
+                        ["notify_on_outage", "Notificar cuando se presenten demoras o contingencias"],
+                        ["notify_on_recovery", "Notificar cuando finalice la recuperación automática"],
+                        ["notify_on_attention", "Notificar cuando un documento requiera revisión"],
+                      ] as const
+                    ).map(([field, label]) => (
+                      <label
+                        key={field}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#E2EFFA] bg-[#F8FCFF] px-3.5 py-2.5 text-xs font-medium text-[#102F4B]"
+                      >
+                        <span>{label}</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(contingencyConfigQuery.data?.[field])}
+                          onChange={(e) => updateContingencyConfig({ [field]: e.target.checked })}
+                          className="h-4 w-4 accent-[#246FC1]"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

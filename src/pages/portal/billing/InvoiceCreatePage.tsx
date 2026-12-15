@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import apiClient from "@/api/client";
+import { FiscalHealthBanner } from "@/components/invoicing/FiscalHealthBanner";
 import { API_URL } from "@/config/env";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
@@ -1240,6 +1241,7 @@ export function InvoiceCreatePage() {
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-5 pb-4">
+      <FiscalHealthBanner companyId={company?.id} />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <button type="button" onClick={requestClose} className="mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#D9ECFA] bg-white text-[#246FC1] hover:bg-[#F4F9FD]" aria-label="Volver a facturación">

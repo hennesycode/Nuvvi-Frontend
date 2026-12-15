@@ -15,6 +15,7 @@ import { NoteDetailModal } from "./billing/NoteDetailModal";
 import { NoteFormModal } from "./billing/NoteFormModal";
 import type { AdjustmentKind, ElectronicNoteRow, NoteType } from "./billing/noteTypes";
 import { EmissionProgressModal, EmissionResultModal, type EmissionState } from "./billing/EmissionModals";
+import { FiscalHealthBanner } from "@/components/invoicing/FiscalHealthBanner";
 
 const PAGE_SIZE = 20;
 const field = "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#246FC1]";
@@ -307,6 +308,7 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
+      <FiscalHealthBanner companyId={company?.id} />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex gap-3.5">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#E8F0FE] text-[#246FC1]"><ReceiptText size={23} /></span>
