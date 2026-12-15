@@ -283,14 +283,38 @@ export function NoteFormModal({
     }
   }, [contextQuery.data, draftNote, isCredit, initialAdjustment]);
 
+  const summary = contextQuery.data?.summary;
+
   useEffect(() => {
     const locs = locationsQuery.data?.results || [];
-    if (!locationId && locs.length > 0) setLocationId(String(locs[0].id));
-  }, [locationsQuery.data, locationId]);
+    if (!locs.length) return;
+    const preferredId = summary?.location_id ? String(summary.location_id) : "";
+    if (!locationId) {
+      if (preferredId && locs.some((l) => String(l.id) === preferredId)) {
+        setLocationId(preferredId);
+      } else {
+        setLocationId(String(locs[0].id));
+      }
+    }
+  }, [locationsQuery.data, locationId, summary?.location_id]);
 
   const reasons = isCredit
     ? catalogsQuery.data?.credit_reasons || CREDIT_REASONS_DEFAULT
     : catalogsQuery.data?.debit_reasons || DEBIT_REASONS_DEFAULT;
+
+  const filteredReasons = useMemo(() => {
+    if (!isCredit) return reasons;
+    const allowedMap: Record<AdjustmentKind, string[]> = {
+      full_cancellation: ["2"],
+      return: ["1", "5"],
+      discount: ["3", "5"],
+      price_adjustment: ["4", "5"],
+      debit_value: [],
+    };
+    const allowed = allowedMap[adjustmentKind] || [];
+    const subset = reasons.filter((r) => allowed.includes(r.code));
+    return subset.length > 0 ? subset : reasons;
+  }, [isCredit, reasons, adjustmentKind]);
 
   const activeLines = useMemo(() => lines.filter((l) => l.selected && Number(l.quantity) > 0), [lines]);
 
@@ -310,16 +334,58 @@ export function NoteFormModal({
     }
   }, [activeLines]);
 
-  const summary = contextQuery.data?.summary;
+  const validationError = useMemo(() => {
+    if (!selectedInvoiceId || !summary) return "";
+    if (lines.filter((l) => l.selected).length === 0) {
+      return "Selecciona al menos un producto o concepto para ajustar.";
+    }
+    for (const l of lines.filter((x) => x.selected)) {
+      const qty = Number(l.quantity);
+      const price = Number(l.unit_price);
+      if (Number.isNaN(qty) || qty <= 0) {
+        return `La cantidad de «${l.product_name}» debe ser mayor a cero.`;
+      }
+      if (isCredit && (physicalReturn || adjustmentKind === "return" || adjustmentKind === "full_cancellation") && qty > l.available_quantity + 0.0001) {
+        return `La cantidad de «${l.product_name}» (${qty}) supera el saldo disponible (${l.available_quantity}).`;
+      }
+      if (Number.isNaN(price) || price <= 0) {
+        return `El valor unitario de «${l.product_name}» debe ser mayor a cero.`;
+      }
+    }
+    if (!moneyCalc || moneyCalc.total <= 0) {
+      return "El total de la nota debe ser mayor a cero.";
+    }
+    if (isCredit && moneyCalc.total > Number(summary.available_credit_amount) + 0.05) {
+      return `El total (${formatMoneyCOP(moneyCalc.total)}) supera el saldo disponible por acreditar (${formatMoneyCOP(summary.available_credit_amount)}).`;
+    }
+    if (isCredit && physicalReturn && !locationId) {
+      return "Selecciona la bodega o ubicación donde ingresará la devolución física.";
+    }
+    return "";
+  }, [selectedInvoiceId, summary, lines, isCredit, physicalReturn, adjustmentKind, moneyCalc, locationId]);
 
   const switchAdjustment = (kind: AdjustmentKind) => {
     setAdjustmentKind(kind);
+    const priceByLineId = new Map((summary?.lines || []).map((sl) => [sl.line_id, String(Number(sl.net_unit_price || sl.unit_price))]));
     if (kind === "full_cancellation") {
       setCorrectionCode("2");
-      setLines((prev) => prev.map((l) => ({ ...l, selected: true, quantity: String(l.available_quantity || l.original_quantity) })));
+      setLines((prev) =>
+        prev.map((l) => ({
+          ...l,
+          selected: true,
+          quantity: String(l.available_quantity || l.original_quantity),
+          unit_price: (l.source_line_id && priceByLineId.get(l.source_line_id)) || l.unit_price,
+        })),
+      );
     } else if (kind === "return") {
       setCorrectionCode("1");
       setPhysicalReturn(true);
+      setLines((prev) =>
+        prev.map((l) => ({
+          ...l,
+          unit_price: (l.source_line_id && priceByLineId.get(l.source_line_id)) || l.unit_price,
+        })),
+      );
     } else if (kind === "discount") {
       setCorrectionCode("3");
       setPhysicalReturn(false);
@@ -432,10 +498,10 @@ export function NoteFormModal({
               <button type="button" className={btnSecondary} onClick={onClose}>Cancelar</button>
               {selectedInvoiceId && (
                 <>
-                  <button type="button" className={btnSecondary} disabled={busy} onClick={() => handleSaveOrEmit(false)}>
+                  <button type="button" className={btnSecondary} disabled={busy || Boolean(validationError)} onClick={() => handleSaveOrEmit(false)}>
                     Guardar borrador
                   </button>
-                  <button type="button" className={btnPrimary} disabled={busy} onClick={() => handleSaveOrEmit(true)}>
+                  <button type="button" className={btnPrimary} disabled={busy || Boolean(validationError)} onClick={() => handleSaveOrEmit(true)}>
                     {busy ? <Loader2 size={15} className="mr-1 inline animate-spin" /> : null}
                     Emitir {isCredit ? "nota crédito" : "nota débito"}
                   </button>
@@ -550,8 +616,13 @@ export function NoteFormModal({
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#39566F]">Motivo oficial DIAN</label>
-                  <select value={correctionCode} onChange={(e) => setCorrectionCode(e.target.value)} className={fieldCls}>
-                    {reasons.map((r) => (
+                  <select
+                    value={correctionCode}
+                    disabled={adjustmentKind === "full_cancellation"}
+                    onChange={(e) => setCorrectionCode(e.target.value)}
+                    className={`${fieldCls} disabled:cursor-not-allowed disabled:bg-[#F3F8FD] disabled:text-[#526E85]`}
+                  >
+                    {filteredReasons.map((r) => (
                       <option key={r.code} value={r.code}>{r.code} · {r.name}</option>
                     ))}
                   </select>
@@ -633,7 +704,7 @@ export function NoteFormModal({
                               <input
                                 value={line.product_name}
                                 onChange={(e) => setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, product_name: e.target.value } : x)))}
-                                className="h-8 w-full rounded-lg border border-[#D9ECFA] px-2 text-xs"
+                                className="h-8 w-full rounded-lg border border-[#D9ECFA] bg-white px-2 text-xs font-semibold text-[#102F4B] focus:border-[#246FC1] focus:outline-none"
                               />
                             )}
                           </td>
@@ -641,24 +712,24 @@ export function NoteFormModal({
                           <td className="p-2.5 text-right">
                             <input
                               type="number"
-                              step="0.001"
-                              min="0.001"
+                              step="1"
+                              min="1"
                               max={isCredit && (physicalReturn || adjustmentKind === "return") ? line.available_quantity : undefined}
                               disabled={adjustmentKind === "full_cancellation"}
                               value={line.quantity}
                               onChange={(e) => setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, quantity: e.target.value } : x)))}
-                              className="h-8 w-20 rounded-lg border border-[#D9ECFA] px-2 text-right text-xs"
+                              className="h-8 w-20 rounded-lg border border-[#D9ECFA] bg-white px-2 text-right text-xs font-semibold text-[#102F4B] focus:border-[#246FC1] focus:outline-none disabled:bg-[#F3F8FD] disabled:text-[#526E85]"
                             />
                           </td>
                           <td className="p-2.5 text-right">
                             <input
                               type="number"
-                              step="0.01"
+                              step="100"
                               min="0"
-                              disabled={adjustmentKind === "full_cancellation"}
+                              disabled={adjustmentKind === "full_cancellation" || adjustmentKind === "return"}
                               value={line.unit_price}
                               onChange={(e) => setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, unit_price: e.target.value } : x)))}
-                              className="h-8 w-28 rounded-lg border border-[#D9ECFA] px-2 text-right text-xs"
+                              className="h-8 w-28 rounded-lg border border-[#D9ECFA] bg-white px-2 text-right text-xs font-semibold text-[#102F4B] focus:border-[#246FC1] focus:outline-none disabled:bg-[#F3F8FD] disabled:text-[#526E85]"
                             />
                           </td>
                           <td className="p-2.5 text-right font-semibold text-[#39566F]">
@@ -696,6 +767,13 @@ export function NoteFormModal({
                   </div>
                 )}
               </section>
+
+              {validationError && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] p-3 text-xs font-semibold text-[#9B2C3F]">
+                  <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                  <span>{validationError}</span>
+                </div>
+              )}
 
               <section className="rounded-2xl border border-[#102F4B] bg-[#102F4B] p-4 text-white">
                 <div className="grid gap-2 text-xs sm:grid-cols-3">

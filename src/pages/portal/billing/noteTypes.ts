@@ -50,6 +50,8 @@ export interface InvoiceNoteLineBalance {
 export interface InvoiceCommercialSummary {
   invoice_id: string;
   fiscal_number: string;
+  warehouse_id?: string | null;
+  location_id?: string | null;
   original_total: string;
   validated_credit_total: string;
   inflight_credit_total: string;

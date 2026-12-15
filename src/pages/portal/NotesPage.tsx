@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, FileMinus2, FilePlus2, Pencil, Plus, RotateCw, Search, Trash2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Eye, FileMinus2, FilePlus2, Pencil, Plus, ReceiptText, RotateCw, Search, TimerReset, Trash2, XCircle } from "lucide-react";
 import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
@@ -165,41 +165,55 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
-          { label: "Hoy", value: formatMoneyCOP(s?.total_today || 0) },
-          { label: "Este mes", value: formatMoneyCOP(s?.total_month || 0) },
-          { label: "Validadas", value: String(s?.validated_count ?? 0) },
-          { label: "Pendientes", value: String(s?.pending_count ?? 0) },
-          { label: "Rechazadas", value: String(s?.rejected_count ?? 0) },
+          { label: "Hoy", value: formatMoneyCOP(s?.total_today || 0), icon: ReceiptText, tone: "bg-[#E2F7EE] text-[#178C68]" },
+          { label: "Este mes", value: formatMoneyCOP(s?.total_month || 0), icon: ArrowUpRight, tone: "bg-[#E8F0FE] text-[#246FC1]" },
+          { label: "Validadas", value: String(s?.validated_count ?? 0), icon: CheckCircle2, tone: "bg-[#D8F5EB] text-[#178C68]" },
+          { label: "Pendientes", value: String(s?.pending_count ?? 0), icon: TimerReset, tone: "bg-[#FFF4E0] text-[#8A5A12]" },
+          { label: "Rechazadas", value: String(s?.rejected_count ?? 0), icon: XCircle, tone: "bg-[#FDEBED] text-[#9B2C3F]" },
         ].map((m) => (
           <article key={m.label} className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-[#6C8398]">{m.label}</p>
-            <p className="mt-1 text-xl font-extrabold tabular-nums text-[#102F4B]">{m.value}</p>
+            <div className="flex items-start gap-3">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${m.tone}`}><m.icon size={18} /></span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#6C8398]">{m.label}</p>
+                <p className="mt-0.5 text-xl font-extrabold tabular-nums text-[#102F4B]">{m.value}</p>
+              </div>
+            </div>
           </article>
         ))}
       </section>
 
-      <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="relative lg:col-span-2">
-          <Search size={15} className="absolute left-3 top-3 text-[#6C8398]" />
-          <input
-            value={searchInput}
-            onChange={(e) => { setSearchInput(e.target.value); setPage(1); }}
-            placeholder="Buscar número NC/ND, factura o cliente..."
-            className={`${fieldCls} pl-9`}
-          />
+      <section aria-label="Filtros de notas" className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="min-w-0 sm:col-span-2">
+          <span className="mb-1 block text-xs font-semibold text-[#39566F]">Buscar</span>
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+            <input
+              value={searchInput}
+              onChange={(e) => { setSearchInput(e.target.value); setPage(1); }}
+              placeholder="Número NC/ND, factura o cliente..."
+              className={`${fieldCls} pl-9`}
+            />
+          </div>
         </div>
-        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={fieldCls}>
-          <option value="">Todos los estados</option>
-          {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <select value={reason} onChange={(e) => { setReason(e.target.value); setPage(1); }} className={fieldCls}>
-          <option value="">Todos los motivos</option>
-          {reasons.map((r) => <option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}
-        </select>
-        <div className="flex gap-2">
-          <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className={fieldCls} />
-          <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className={fieldCls} />
-        </div>
+        <label className="min-w-0 space-y-1 text-xs font-semibold text-[#39566F]">Estado
+          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={fieldCls}>
+            <option value="">Todos</option>
+            {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label className="min-w-0 space-y-1 text-xs font-semibold text-[#39566F]">Motivo
+          <select value={reason} onChange={(e) => { setReason(e.target.value); setPage(1); }} className={fieldCls}>
+            <option value="">Todos</option>
+            {reasons.map((r) => <option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}
+          </select>
+        </label>
+        <label className="min-w-0 space-y-1 text-xs font-semibold text-[#39566F]">Desde
+          <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className={fieldCls} />
+        </label>
+        <label className="min-w-0 space-y-1 text-xs font-semibold text-[#39566F]">Hasta
+          <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className={fieldCls} />
+        </label>
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
