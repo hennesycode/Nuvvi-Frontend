@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, Eye, FileText, Plus, Search, Send, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, FileArchive, FilePenLine, FileText, Mail, Plus, RefreshCw, Search, Send, ShieldAlert, Trash2 } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
@@ -17,6 +17,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default function SupportDocumentsPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
+  const navigate = useNavigate();
   const companyId = portal?.active_company?.id || "";
   const isSandbox = portal?.active_company?.environment === "sandbox";
   const queryClient = useQueryClient();
@@ -26,6 +27,8 @@ export default function SupportDocumentsPage() {
   const [query, setQuery] = useState("");
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [quickSupplier, setQuickSupplier] = useState({ dni: "", company_name: "", email: "", phone: "" });
   const [detailId, setDetailId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -376,7 +379,16 @@ export default function SupportDocumentsPage() {
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Proveedor no obligado a facturar *</label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-[#102F4B]">Proveedor no obligado a facturar *</label>
+              <button
+                type="button"
+                onClick={() => setQuickSupplierOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-[#F8FCFF] px-2.5 py-1 text-[11px] font-bold text-[#1D74C5] hover:bg-[#EAF4FD]"
+              >
+                <Plus size={12} /> Crear proveedor
+              </button>
+            </div>
             <select
               value={form.supplier_id}
               onChange={(e) => setForm((f) => ({ ...f, supplier_id: e.target.value }))}
@@ -502,7 +514,66 @@ export default function SupportDocumentsPage() {
                   <Copy size={13} /> Clonar
                 </button>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {(detailDoc.status === "verifying" || detailDoc.status === "processing") && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supportDocsApi.reconcileDocument(companyId, detailDoc.id);
+                      await refresh();
+                      await detailQuery.refetch();
+                      inventoryToast.success("Estado conciliado con MATIAS.");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#F5D487] bg-[#FFF8E6] px-3 py-2 text-xs font-bold text-[#946200]"
+                  >
+                    <RefreshCw size={13} /> Conciliar
+                  </button>
+                )}
+                {(detailDoc.status === "rejected" || detailDoc.status === "verifying") && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supportDocsApi.escalateDocument(companyId, detailDoc.id, detailDoc.last_error || "Revisión solicitada desde portal");
+                      inventoryToast.success("Solicitud de revisión registrada.");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] px-3 py-2 text-xs font-bold text-[#9B2C3F]"
+                  >
+                    <ShieldAlert size={13} /> Solicitar revisión
+                  </button>
+                )}
+                {detailDoc.status === "validated" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => supportDocsApi.downloadZip(companyId, detailDoc.id, detailDoc.fiscal_number)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#CFE4F5] bg-[#F8FCFF] px-3 py-2 text-xs font-bold text-[#102F4B]"
+                    >
+                      <FileArchive size={13} /> Descargar ZIP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const target = window.prompt("Correo de destino para enviar el Documento Soporte:");
+                        if (!target?.trim()) return;
+                        await supportDocsApi.sendEmail(companyId, detailDoc.id, target.trim());
+                        inventoryToast.success("Documento Soporte enviado por correo.");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#CFE4F5] bg-[#F8FCFF] px-3 py-2 text-xs font-bold text-[#102F4B]"
+                    >
+                      <Mail size={13} /> Enviar correo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailId(null);
+                        navigate(`/app/compras/notas-ajuste?source_id=${detailDoc.id}`);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#1D74C5] px-3 py-2 text-xs font-bold text-white"
+                    >
+                      <FilePenLine size={13} /> Crear nota de ajuste
+                    </button>
+                  </>
+                )}
                 {detailDoc.status === "draft" && (
                   <button
                     type="button"
@@ -571,6 +642,82 @@ export default function SupportDocumentsPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={quickSupplierOpen}
+        onClose={() => setQuickSupplierOpen(false)}
+        title="Crear proveedor rápido"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickSupplierOpen(false)}
+              className="rounded-xl border border-[#CFE4F5] bg-white px-4 py-2 text-xs font-bold text-[#102F4B]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!quickSupplier.dni.trim() || !quickSupplier.company_name.trim()}
+              onClick={async () => {
+                const created = await supportDocsApi.createSupplier(companyId, {
+                  ...quickSupplier,
+                  invoicing_obligation: "not_obligated",
+                  tax_residence: "resident",
+                });
+                await queryClient.invalidateQueries({ queryKey: ["suppliers-select", companyId] });
+                await queryClient.invalidateQueries({ queryKey: ["suppliers", companyId] });
+                setForm((f) => ({ ...f, supplier_id: created.id }));
+                setQuickSupplier({ dni: "", company_name: "", email: "", phone: "" });
+                setQuickSupplierOpen(false);
+                inventoryToast.success("Proveedor creado y seleccionado.");
+              }}
+              className="rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+            >
+              Guardar proveedor
+            </button>
+          </div>
+        }
+      >
+        <div className="grid gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Identificación / NIT *</label>
+            <input
+              value={quickSupplier.dni}
+              onChange={(e) => setQuickSupplier((s) => ({ ...s, dni: e.target.value }))}
+              className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Nombre o razón social *</label>
+            <input
+              value={quickSupplier.company_name}
+              onChange={(e) => setQuickSupplier((s) => ({ ...s, company_name: e.target.value }))}
+              className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#102F4B]">Correo</label>
+              <input
+                type="email"
+                value={quickSupplier.email}
+                onChange={(e) => setQuickSupplier((s) => ({ ...s, email: e.target.value }))}
+                className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#102F4B]">Teléfono</label>
+              <input
+                value={quickSupplier.phone}
+                onChange={(e) => setQuickSupplier((s) => ({ ...s, phone: e.target.value }))}
+                className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]"
+              />
+            </div>
+          </div>
+        </div>
       </Modal>
     </div>
   );

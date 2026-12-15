@@ -325,11 +325,58 @@ export default function SuppliersPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Identificación / NIT *</label>
-            <input
-              value={form.dni}
-              onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
-              className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]"
-            />
+            <div className="flex gap-1.5">
+              <input
+                value={form.dni}
+                onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
+                className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]"
+              />
+              <button
+                type="button"
+                disabled={!form.dni.trim()}
+                onClick={async () => {
+                  try {
+                    const res = (await supportDocsApi.lookupSupplierNit(companyId, form.dni.trim())) as {
+                      found?: boolean;
+                      supplier?: {
+                        company_name?: string;
+                        email?: string;
+                        mobile?: string;
+                        phone?: string;
+                        address?: string;
+                        invoicing_obligation?: "obligated" | "not_obligated" | "pending";
+                      };
+                      contact?: {
+                        company_name?: string;
+                        email?: string;
+                        mobile?: string;
+                        phone?: string;
+                        address?: string;
+                      };
+                    };
+                    const match = res.supplier || res.contact;
+                    if (res.found && match) {
+                      setForm((f) => ({
+                        ...f,
+                        company_name: match.company_name || f.company_name,
+                        email: match.email || f.email,
+                        mobile: match.mobile || match.phone || f.mobile,
+                        address: match.address || f.address,
+                        invoicing_obligation: res.supplier?.invoicing_obligation || f.invoicing_obligation,
+                      }));
+                      inventoryToast.success("Datos internos encontrados y precargados.");
+                    } else {
+                      inventoryToast.info("No existe registro previo; completa los datos del proveedor.");
+                    }
+                  } catch {
+                    inventoryToast.error("No se pudo consultar el NIT.");
+                  }
+                }}
+                className="shrink-0 rounded-xl border border-[#CFE4F5] bg-[#F8FCFF] px-3 py-2 text-xs font-bold text-[#1D74C5] hover:bg-[#EAF4FD] disabled:opacity-50"
+              >
+                Buscar NIT
+              </button>
+            </div>
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Nombre o razón social *</label>

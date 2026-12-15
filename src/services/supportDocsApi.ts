@@ -194,11 +194,30 @@ export const supportDocsApi = {
   emitDocument: async (companyId: string, docId: string, simulate = false) =>
     (await apiClient.post<SupportDocument>(`/support-documents/documents/${docId}/emit/`, { simulate }, { params: { company_id: companyId } })).data,
 
+  reconcileDocument: async (companyId: string, docId: string) =>
+    (await apiClient.post<SupportDocument>(`/support-documents/documents/${docId}/reconcile/`, {}, { params: { company_id: companyId } })).data,
+
   cloneDocument: async (companyId: string, docId: string) =>
     (await apiClient.post<SupportDocument>(`/support-documents/documents/${docId}/clone/`, {}, { params: { company_id: companyId } })).data,
 
   escalateDocument: async (companyId: string, docId: string, reason?: string) =>
     (await apiClient.post(`/support-documents/documents/${docId}/escalate/`, { reason }, { params: { company_id: companyId } })).data,
+
+  downloadZip: async (companyId: string, docId: string, fiscalNumber?: string) => {
+    const resp = await apiClient.get(`/support-documents/documents/${docId}/zip/`, {
+      params: { company_id: companyId },
+      responseType: "blob",
+    });
+    const url = URL.createObjectURL(resp.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DS_${fiscalNumber || docId}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  sendEmail: async (companyId: string, docId: string, recipientEmail: string) =>
+    (await apiClient.post(`/support-documents/documents/${docId}/send-email/`, { recipient_email: recipientEmail }, { params: { company_id: companyId } })).data,
 
   downloadFile: async (companyId: string, fileId: string, fileName: string) => {
     const resp = await apiClient.get(`/support-documents/files/${fileId}/download/`, {
