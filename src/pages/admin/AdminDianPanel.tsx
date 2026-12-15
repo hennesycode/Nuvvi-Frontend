@@ -45,6 +45,9 @@ export function AdminDianPanel() {
   const [search, setSearch] = useState("");
   const [envFilter, setEnvFilter] = useState("");
   const [selectedId, setSelectedId] = useState("");
+  const [selectedReview, setSelectedReview] = useState<any | null>(null);
+  const [reviewNotes, setReviewNotes] = useState("");
+  const [busyReview, setBusyReview] = useState(false);
   const [busyAuth, setBusyAuth] = useState(false);
   const queryClient = useQueryClient();
 
@@ -81,6 +84,30 @@ export function AdminDianPanel() {
     enabled: Boolean(selectedId),
     queryFn: async () => (await apiClient.get<DianReadiness>(`/admin/companies/${selectedId}/dian-readiness/`)).data,
   });
+
+  const reviewsQuery = useQuery({
+    queryKey: ["admin-fiscal-reviews"],
+    queryFn: async () => (await apiClient.get<{ results: any[] }>("/invoicing/admin/review-requests/")).data,
+    refetchInterval: 60_000,
+  });
+
+  const handleReviewAction = async (reviewId: string, action: "assign_to_me" | "needs_info" | "resolve" | "close") => {
+    setBusyReview(true);
+    try {
+      const res = await apiClient.post(`/invoicing/admin/review-requests/${reviewId}/action/`, {
+        action,
+        notes: reviewNotes,
+      });
+      setSelectedReview(res.data.review_request);
+      setReviewNotes("");
+      await queryClient.invalidateQueries({ queryKey: ["admin-fiscal-reviews"] });
+      inventoryToast.success("Solicitud actualizada", `${res.data.review_request.reference} -> ${res.data.review_request.status_label}`);
+    } catch (err: any) {
+      inventoryToast.error("Revisión fiscal", inventoryApiError(err?.response?.data) || "No se pudo actualizar la solicitud.");
+    } finally {
+      setBusyReview(false);
+    }
+  };
 
   const handleAuthorize = async (companyId: string, authorize: boolean) => {
     setBusyAuth(true);
@@ -273,6 +300,124 @@ export function AdminDianPanel() {
                 </ul>
               </div>
             )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Revisiones fiscales pendientes */}
+      <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-extrabold text-[#102F4B]">Revisiones fiscales pendientes</h3>
+            <p className="text-xs text-[#526E85]">Solicitudes de revisión técnica registradas por Smart Recovery.</p>
+          </div>
+          <span className="rounded-full bg-[#F4F9FD] px-2.5 py-0.5 text-xs font-bold text-[#246FC1]">
+            {(reviewsQuery.data?.results || []).length}
+          </span>
+        </div>
+
+        {(reviewsQuery.data?.results || []).length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#D9ECFA] p-4 text-center text-xs text-[#6C8398]">
+            No hay solicitudes de revisión fiscal registradas.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full divide-y divide-[#EEF6FC] text-xs">
+              <thead className="bg-[#F8FCFF] text-left font-semibold uppercase text-[#5B7690]">
+                <tr>
+                  <th className="px-3 py-2">Referencia</th>
+                  <th className="px-3 py-2">Empresa</th>
+                  <th className="px-3 py-2">Documento</th>
+                  <th className="px-3 py-2">Problema</th>
+                  <th className="px-3 py-2">Prioridad</th>
+                  <th className="px-3 py-2">Responsable</th>
+                  <th className="px-3 py-2">Estado</th>
+                  <th className="px-3 py-2 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EEF6FC]">
+                {(reviewsQuery.data?.results || []).map((rev) => (
+                  <tr key={rev.id}>
+                    <td className="px-3 py-2 font-bold text-[#0F2942] whitespace-nowrap">{rev.reference}</td>
+                    <td className="px-3 py-2 text-[#2B465E]">{rev.company_name}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {rev.document_number} · {rev.document_kind_label}
+                    </td>
+                    <td className="px-3 py-2 text-[#39566F]">{rev.problem_code}</td>
+                    <td className="px-3 py-2">{rev.priority_label}</td>
+                    <td className="px-3 py-2">{rev.assigned_to_name || "Sin asignar"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap font-semibold text-[#246FC1]">{rev.status_label}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewNotes("");
+                          setSelectedReview(rev);
+                        }}
+                        className={btnSecondary}
+                      >
+                        <Eye size={13} />
+                        Revisar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <Modal
+        open={Boolean(selectedReview)}
+        onClose={() => setSelectedReview(null)}
+        title={`Revisión fiscal · ${selectedReview?.reference || ""}`}
+        size="md"
+      >
+        {selectedReview && (
+          <div className="space-y-3 text-xs text-[#102F4B]">
+            <div className="rounded-xl bg-[#F8FCFF] p-3 space-y-1">
+              <div><strong>Empresa:</strong> {selectedReview.company_name} ({selectedReview.environment})</div>
+              <div><strong>Documento:</strong> {selectedReview.document_number} ({selectedReview.document_kind_label})</div>
+              <div><strong>Estado:</strong> {selectedReview.status_label}</div>
+              <div><strong>Motivo:</strong> {selectedReview.reason}</div>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-[#39566F]">Observaciones de resolución / información requerida</label>
+              <textarea
+                value={reviewNotes}
+                onChange={(e) => setReviewNotes(e.target.value)}
+                rows={3}
+                className="w-full rounded-xl border border-[#D9ECFA] p-2.5 text-xs text-[#102F4B]"
+                placeholder="Describe el hallazgo técnico o la acción ejecutada..."
+              />
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={busyReview}
+                onClick={() => handleReviewAction(selectedReview.id, "assign_to_me")}
+                className={btnSecondary}
+              >
+                Asignarme
+              </button>
+              <button
+                type="button"
+                disabled={busyReview || !reviewNotes.trim()}
+                onClick={() => handleReviewAction(selectedReview.id, "needs_info")}
+                className={btnSecondary}
+              >
+                Solicitar info
+              </button>
+              <button
+                type="button"
+                disabled={busyReview || !reviewNotes.trim()}
+                onClick={() => handleReviewAction(selectedReview.id, "resolve")}
+                className={btnPrimary}
+              >
+                Marcar resuelta
+              </button>
+            </div>
           </div>
         )}
       </Modal>
