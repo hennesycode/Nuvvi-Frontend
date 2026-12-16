@@ -127,7 +127,7 @@ export default function PosReturnsPage() {
       </div>
 
       {/* Filtros */}
-      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#DCE6F0] bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#DCE6F0] bg-white p-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative lg:col-span-2">
           <Search size={15} className="absolute left-3 top-2.5 text-[#64748B]" />
           <input
@@ -156,7 +156,7 @@ export default function PosReturnsPage() {
           <option value="discount">Descuento posterior</option>
           <option value="debit_increase">Ajuste por aumento</option>
         </select>
-        <div className="flex items-center gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 lg:col-span-2">
           <input
             type="date"
             value={dateFrom}

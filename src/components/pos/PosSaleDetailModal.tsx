@@ -187,9 +187,9 @@ export function PosSaleDetailModal({
                     {l.product_name}
                     {l.variant_sku && <span className="ml-1.5 text-[11px] text-[#64748B]">({l.variant_sku})</span>}
                   </td>
-                  <td className="px-3 py-2 text-right">{Number(l.quantity)}</td>
-                  <td className="px-3 py-2 text-right">{formatMoneyCOP(l.unit_price)}</td>
-                  <td className="px-3 py-2 text-right">{formatMoneyCOP(l.tax_amount)}</td>
+                  <td className="px-3 py-2 text-right font-semibold text-[#102F4B]">{Number(l.quantity)}</td>
+                  <td className="px-3 py-2 text-right font-medium text-[#102F4B]">{formatMoneyCOP(l.unit_price)}</td>
+                  <td className="px-3 py-2 text-right font-medium text-[#102F4B]">{formatMoneyCOP(l.tax_amount)}</td>
                   <td className="px-3 py-2 text-right font-bold text-[#102F4B]">{formatMoneyCOP(l.total)}</td>
                 </tr>
               ))}

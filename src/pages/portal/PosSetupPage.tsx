@@ -1033,7 +1033,7 @@ export default function PosSetupPage() {
             <input value={cfgForm.pos_prefix} onChange={(e) => setCfgForm((f) => ({ ...f, pos_prefix: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Propietario software (`software_manufacturer`)</label>
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Propietario del software</label>
             <input value={cfgForm.software_owner_name} onChange={(e) => setCfgForm((f) => ({ ...f, software_owner_name: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
           </div>
           <div>

@@ -106,26 +106,26 @@ export function PortalActivityPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-[#F8FCFF] text-xs uppercase tracking-wide text-[#6C8398]">
                 <tr>
-                  <th className="px-5 py-3">Fecha</th>
-                  <th className="px-5 py-3">Usuario</th>
-                  <th className="px-5 py-3">Evento</th>
-                  <th className="px-5 py-3">Detalle</th>
-                  <th className="px-5 py-3">Estado</th>
+                  <th className="px-3 py-3">Fecha</th>
+                  <th className="px-3 py-3">Usuario</th>
+                  <th className="px-3 py-3">Evento</th>
+                  <th className="px-3 py-3">Detalle</th>
+                  <th className="px-3 py-3">Estado</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EEF6FC]">
                 {rows.map((row) => (
                   <tr key={row.id} className="hover:bg-[#F8FCFF]">
-                    <td className="whitespace-nowrap px-5 py-3.5 text-xs text-[#6C8398]">
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs text-[#6C8398]">
                       {row.created_at_colombia}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       <p className="text-xs font-bold text-[#102F4B]">{row.actor_name || "Sistema"}</p>
-                      <p className="text-[11px] text-[#6C8398]">{row.actor_email || "—"}</p>
+                      <p className="text-[11px] text-[#6C8398] break-all">{row.actor_email || "—"}</p>
                     </td>
-                    <td className="px-5 py-3.5 text-xs font-bold text-[#244A6B]">{row.action}</td>
-                    <td className="px-5 py-3.5 text-xs text-[#39566F]">{row.message || row.entity}</td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5 text-xs font-bold text-[#244A6B] break-words">{row.action}</td>
+                    <td className="max-w-xs px-3 py-3.5 text-xs text-[#39566F] break-words">{row.message || row.entity}</td>
+                    <td className="whitespace-nowrap px-3 py-3.5">
                       <span
                         className={cn(
                           "inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold",

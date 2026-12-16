@@ -65,7 +65,13 @@ export default function PosSalesHistoryPage() {
       const res = await posApi.recoverSaleFiscal(companyId, sale.id);
       setSelectedSale(res.sale);
       await queryClient.invalidateQueries({ queryKey: ["pos-sales-history", companyId] });
-      inventoryToast.success(`Estado fiscal actualizado: ${res.sale.fiscal_status}`);
+      if (res.sale.fiscal_status === "accepted") {
+        inventoryToast.success(`Documento fiscal aceptado (${res.sale.fiscal_number || res.sale.sale_number}).`);
+      } else if (res.sale.fiscal_status === "rejected") {
+        inventoryToast.error(res.sale.last_fiscal_error || "El documento fue rechazado.");
+      } else {
+        inventoryToast.info(`Estado fiscal actualizado: ${res.sale.fiscal_status}`);
+      }
     } catch {
       inventoryToast.error("No se pudo conciliar o reintentar el documento.");
     } finally {
