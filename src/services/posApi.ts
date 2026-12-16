@@ -123,4 +123,239 @@ export const posApi = {
     payload: { movement_type: "cash_in" | "cash_out"; amount: string; reason: string }
   ) =>
     (await apiClient.post<PosCashMovement>(`/pos/shifts/${shiftId}/cash-movements/`, payload, { params: { company_id: companyId } })).data,
+
+  getTerminalContext: async (companyId: string) =>
+    (await apiClient.get<PosTerminalContext>("/pos/terminal/context/", { params: { company_id: companyId } })).data,
+
+  searchCatalog: async (
+    companyId: string,
+    params: {
+      register_id?: string;
+      q?: string;
+      category_id?: string;
+      favorites_only?: boolean;
+      page?: number;
+      page_size?: number;
+    },
+    signal?: AbortSignal
+  ) =>
+    (
+      await apiClient.get<PosCatalogResponse>("/pos/catalog/", {
+        params: {
+          company_id: companyId,
+          register_id: params.register_id || undefined,
+          q: params.q || undefined,
+          category_id: params.category_id || undefined,
+          favorites_only: params.favorites_only ? "1" : undefined,
+          page: params.page || 1,
+          page_size: params.page_size || 24,
+        },
+        signal,
+      })
+    ).data,
+
+  toggleFavorite: async (companyId: string, productId: number, variantId?: number | null) =>
+    (
+      await apiClient.post<{ is_favorite: boolean }>(
+        "/pos/catalog/favorites/toggle/",
+        { product_id: productId, variant_id: variantId || null },
+        { params: { company_id: companyId } }
+      )
+    ).data,
+
+  calculateSale: async (companyId: string, payload: Record<string, unknown>) =>
+    (
+      await apiClient.post<{
+        subtotal_gross: string;
+        discount_total: string;
+        subtotal_net: string;
+        tax_total: string;
+        total: string;
+      }>("/pos/sales/calculate/", payload, { params: { company_id: companyId } })
+    ).data,
+
+  listSuspendedSales: async (companyId: string) =>
+    (await apiClient.get<{ results: PosSale[] }>("/pos/sales/", { params: { company_id: companyId, status: "suspended" } })).data.results,
+
+  saveOrSuspendSale: async (companyId: string, payload: Record<string, unknown>, saleId?: string | null) =>
+    saleId
+      ? (await apiClient.patch<PosSale>(`/pos/sales/${saleId}/`, payload, { params: { company_id: companyId } })).data
+      : (await apiClient.post<PosSale>("/pos/sales/", payload, { params: { company_id: companyId } })).data,
+
+  resumeSale: async (companyId: string, saleId: string, registerId?: string) =>
+    (
+      await apiClient.post<{ sale: PosSale; stock_warnings: string[] }>(
+        `/pos/sales/${saleId}/`,
+        { register_id: registerId },
+        { params: { company_id: companyId } }
+      )
+    ).data,
+
+  discardSale: async (companyId: string, saleId: string) =>
+    (await apiClient.delete(`/pos/sales/${saleId}/`, { params: { company_id: companyId } })).data,
+
+  searchCustomers: async (companyId: string, search: string) =>
+    (
+      await apiClient.get<{
+        results: Array<{
+          id: string;
+          company_name: string;
+          dni: string;
+          email?: string;
+          mobile?: string;
+        }>;
+      }>("/portal/contacts/", { params: { company_id: companyId, search: search || undefined, page_size: 20 } })
+    ).data.results,
+
+  quickCreateCustomer: async (
+    companyId: string,
+    payload: { company_name: string; dni: string; email?: string; mobile?: string }
+  ) =>
+    (
+      await apiClient.post<{ id: string; company_name: string; dni: string }>(
+        "/portal/contacts/",
+        {
+          ...payload,
+          contact_type: "customer",
+          identity_document_id: "3",
+          type_organization_id: 2,
+        },
+        { params: { company_id: companyId } }
+      )
+    ).data,
 };
+
+export interface PosTerminalRegister {
+  id: string;
+  name: string;
+  terminal_number: string;
+  cashier_type: string;
+  establishment_id: string;
+  establishment_name: string;
+  location_id: number | null;
+  open_shift: {
+    id: string;
+    status: string;
+    opened_at: string;
+    cashier_email: string;
+    opening_cash_amount: string;
+  } | null;
+}
+
+export interface PosTerminalContext {
+  company: { id: string; legal_name: string; nit: string; environment: string };
+  cashier: {
+    id: string;
+    email: string;
+    full_name: string;
+    role: string;
+    can_edit_price: boolean;
+    max_discount_percent: string;
+  };
+  config: {
+    default_document_mode: "pos_equivalent" | "fev";
+    require_open_shift: boolean;
+    thermal_paper_width_mm: number;
+  };
+  registers: PosTerminalRegister[];
+  categories: Array<{ id: string; name: string }>;
+  suspended_count: number;
+  default_customer: { id: null; name: string; dni: string };
+}
+
+export interface PosCatalogVariant {
+  id: number;
+  sku: string;
+  barcode: string;
+  label: string;
+  price: string;
+  base_price: string;
+  price_includes_tax: boolean;
+  available_stock: string;
+}
+
+export interface PosCatalogItem {
+  id: number;
+  name: string;
+  commercial_reference: string;
+  category_id: string | null;
+  category_name: string;
+  tax_behavior: string;
+  unit_code: string;
+  unit_name: string;
+  allow_decimal: boolean;
+  thumbnail_url: string;
+  is_favorite: boolean;
+  taxes: Array<{
+    tax_id: string;
+    code: string;
+    name: string;
+    rate: string;
+    fixed_amount: string;
+    kind: "percent" | "fixed";
+  }>;
+  default_variant: PosCatalogVariant;
+  variants: PosCatalogVariant[];
+  total_available_stock: string;
+}
+
+export interface PosCatalogResponse {
+  page: number;
+  page_size: number;
+  total: number;
+  has_next: boolean;
+  exact_match: { product_id: number; variant: PosCatalogVariant } | null;
+  results: PosCatalogItem[];
+}
+
+export interface PosSale {
+  id: string;
+  register_id: string;
+  establishment_id: string;
+  shift_id: string | null;
+  customer_id: string | null;
+  customer_name: string;
+  customer_dni: string;
+  document_mode: "pos_equivalent" | "fev";
+  commercial_status: "draft" | "suspended" | "discarded";
+  payment_status: string;
+  fiscal_status: string;
+  inventory_status: string;
+  delivery_status: string;
+  general_discount_type: "" | "percent" | "amount";
+  general_discount_value: string;
+  subtotal_gross: string;
+  discount_total: string;
+  subtotal_net: string;
+  tax_total: string;
+  total: string;
+  notes: string;
+  version: number;
+  suspended_at: string | null;
+  updated_at: string;
+  lines: Array<{
+    id: string;
+    product_id: number | null;
+    variant_id: number | null;
+    product_name: string;
+    variant_sku: string;
+    variant_label: string;
+    barcode: string;
+    unit_code: string;
+    unit_name: string;
+    allow_decimal_quantity: boolean;
+    quantity: string;
+    unit_price: string;
+    original_unit_price: string;
+    price_overridden: boolean;
+    price_includes_tax: boolean;
+    discount_type: "" | "percent" | "amount";
+    discount_value: string;
+    discount_amount: string;
+    gross_amount: string;
+    net_amount: string;
+    tax_amount: string;
+    total: string;
+    notes: string;
+  }>;
+}

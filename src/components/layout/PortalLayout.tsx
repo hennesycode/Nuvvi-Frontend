@@ -101,6 +101,7 @@ const portalSections = [
   {
     title: "Punto de venta",
     items: [
+      { to: "/app/pos/nueva", icon: Plus, label: "Nueva venta" },
       { to: "/app/pos/cajas", icon: Store, label: "Cajas y turnos" },
     ],
   },
