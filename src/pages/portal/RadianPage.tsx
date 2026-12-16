@@ -265,14 +265,30 @@ export default function RadianPage() {
       {tab === "received" && selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#BBDDFB] bg-[#EAF4FE] px-4 py-2.5 text-xs">
           <span className="font-bold text-[#102F4B]">{selectedIds.length} documento(s) seleccionados</span>
-          <button
-            type="button"
-            disabled={bulkBusy}
-            onClick={handleBulkAck}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-60"
-          >
-            <Send size={13} /> {bulkBusy ? "Enviando..." : "Enviar acuse 030 en bloque"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await radianApi.exportDocumentsZip(companyId, selectedIds);
+                  inventoryToast.success(res.export_id ? `Exportación ZIP iniciada (${res.export_id}).` : "Exportación ZIP solicitada.");
+                } catch {
+                  inventoryToast.error("No se pudo iniciar la exportación ZIP en RADIAN.");
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3.5 py-1.5 text-xs font-bold text-[#102F4B]"
+            >
+              Exportar ZIP
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={handleBulkAck}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+            >
+              <Send size={13} /> {bulkBusy ? "Enviando..." : "Enviar acuse 030 en bloque"}
+            </button>
+          </div>
         </div>
       )}
 

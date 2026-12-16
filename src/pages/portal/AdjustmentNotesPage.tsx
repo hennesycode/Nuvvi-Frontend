@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePenLine, Plus, Send } from "lucide-react";
+import { FileArchive, FilePenLine, Mail, Plus, Send } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
@@ -101,13 +101,38 @@ export default function AdjustmentNotesPage() {
                     {n.supplier_name} · {n.discrepancy_description}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="whitespace-nowrap font-bold text-[#102F4B]">
                     $ {Number(n.total_fiscal).toLocaleString("es-CO")}
                   </span>
                   <span className="rounded-full bg-[#EBFBF5] px-2.5 py-0.5 text-[11px] font-bold text-[#178C68]">
                     {n.status}
                   </span>
+                  {n.status === "validated" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => supportDocsApi.downloadAdjustmentNoteZip(companyId, n.id, n.fiscal_number)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                        title="Descargar ZIP"
+                      >
+                        <FileArchive size={12} /> ZIP
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const target = window.prompt("Correo de destino para la Nota de Ajuste:");
+                          if (!target?.trim()) return;
+                          await supportDocsApi.sendAdjustmentNoteEmail(companyId, n.id, target.trim());
+                          inventoryToast.success("Nota de Ajuste enviada por correo.");
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                        title="Enviar por correo"
+                      >
+                        <Mail size={12} /> Correo
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

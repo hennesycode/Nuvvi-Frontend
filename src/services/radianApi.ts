@@ -372,6 +372,15 @@ export const radianApi = {
     (await apiClient.get<{ results: unknown[] }>("/radian/imports/history/", { params: { company_id: companyId } })).data
       .results,
 
+  exportDocumentsZip: async (companyId: string, documentIds?: string[]) =>
+    (
+      await apiClient.post<{ export_id?: string; status?: string; download_url?: string }>(
+        "/radian/documents/export-zip/",
+        documentIds?.length ? { document_ids: documentIds } : {},
+        { params: { company_id: companyId } }
+      )
+    ).data,
+
   getAdminOverview: async () =>
     (await apiClient.get<RadianAdminOverviewResponse>("/radian/admin/overview/")).data,
 };

@@ -22,6 +22,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Store,
   Truck,
   UserCircle,
   Users,
@@ -95,6 +96,12 @@ const portalSections = [
       { to: "/app/facturacion/borradores", icon: FileText, label: "Borradores" },
       { to: "/app/facturacion/contingencias", icon: ShieldAlert, label: "Contingencias" },
       { to: "/app/radian", icon: FileCheck2, label: "RADIAN" },
+    ],
+  },
+  {
+    title: "Punto de venta",
+    items: [
+      { to: "/app/pos/cajas", icon: Store, label: "Cajas y turnos" },
     ],
   },
   {

@@ -250,6 +250,22 @@ export const supportDocsApi = {
   emitAdjustmentNote: async (companyId: string, noteId: string, simulate = false) =>
     (await apiClient.post<SupportAdjustmentNote>(`/support-documents/adjustment-notes/${noteId}/emit/`, { simulate }, { params: { company_id: companyId } })).data,
 
+  downloadAdjustmentNoteZip: async (companyId: string, noteId: string, fiscalNumber?: string) => {
+    const resp = await apiClient.get(`/support-documents/adjustment-notes/${noteId}/zip/`, {
+      params: { company_id: companyId },
+      responseType: "blob",
+    });
+    const url = URL.createObjectURL(resp.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `NA_${fiscalNumber || noteId}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  sendAdjustmentNoteEmail: async (companyId: string, noteId: string, recipientEmail: string) =>
+    (await apiClient.post(`/support-documents/adjustment-notes/${noteId}/send-email/`, { recipient_email: recipientEmail }, { params: { company_id: companyId } })).data,
+
   getAdminOverview: async () =>
     (
       await apiClient.get<{
