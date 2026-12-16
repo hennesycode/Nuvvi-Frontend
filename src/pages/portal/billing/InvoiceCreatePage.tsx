@@ -998,7 +998,11 @@ export function InvoiceCreatePage() {
       return;
     }
 
-    const price = String(toNumber(variant.final_price ?? variant.base_price ?? 0));
+    const baseVal = toNumber(variant.base_price ?? 0);
+    const finalVal = toNumber(variant.final_price ?? 0);
+    const useBaseWithoutTax = !variant.price_includes_tax && baseVal > 0 && finalVal > baseVal;
+    const price = String(useBaseWithoutTax ? baseVal : (finalVal || baseVal));
+    const lineIncludesTax = useBaseWithoutTax ? false : Boolean(variant.price_includes_tax);
     const taxes: MoneyTax[] = (detailData.taxes || []).map((tax) => ({
       tax_id: String(tax.tax_id),
       code: tax.code || "",
@@ -1018,7 +1022,7 @@ export function InvoiceCreatePage() {
           line.variant_id === variant.id &&
           line.unit_price === price &&
           line.discount_type === "" &&
-          line.price_includes_tax === Boolean(variant.price_includes_tax)
+          line.price_includes_tax === lineIncludesTax
       );
       if (existing) {
         const next = toNumber(existing.quantity) + 1;
@@ -1040,7 +1044,7 @@ export function InvoiceCreatePage() {
           unit_name: detailData.unit_name || "",
           quantity: "1",
           unit_price: price,
-          price_includes_tax: Boolean(variant.price_includes_tax),
+          price_includes_tax: lineIncludesTax,
           taxes,
           tax_behavior: detailData.tax_behavior || "taxed",
           discount_type: "",

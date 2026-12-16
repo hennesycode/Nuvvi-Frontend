@@ -270,7 +270,7 @@ export function PortalClientsPage() {
               if (e.target === e.currentTarget) setViewing(null);
             }}
           >
-            <section className="w-full max-w-xl rounded-2xl border border-[#D9ECFA] bg-white p-6 shadow-2xl space-y-4">
+            <section role="dialog" aria-modal="true" aria-label={`Detalle de ${viewing.company_name}`} className="w-full max-w-xl rounded-2xl border border-[#D9ECFA] bg-white p-6 shadow-2xl space-y-4">
               <div className="flex items-start justify-between border-b border-[#EEF6FC] pb-3">
                 <div>
                   <h2 className="text-lg font-extrabold text-[#102F4B]">{viewing.company_name}</h2>
@@ -279,7 +279,7 @@ export function PortalClientsPage() {
                     {viewing.verification_digit ? `-${viewing.verification_digit}` : ""} · {viewing.type_organization_label}
                   </p>
                 </div>
-                <button type="button" onClick={() => setViewing(null)} className="text-[#6C8398] hover:text-[#102F4B]">
+                <button type="button" aria-label="Cerrar" onClick={() => setViewing(null)} className="text-[#6C8398] hover:text-[#102F4B]">
                   <X size={18} />
                 </button>
               </div>

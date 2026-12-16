@@ -103,7 +103,7 @@ export function PortalActivityPage() {
               Cargando actividad...
             </div>
           ) : (
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead className="bg-[#F8FCFF] text-xs uppercase tracking-wide text-[#6C8398]">
                 <tr>
                   <th className="px-5 py-3">Fecha</th>
@@ -132,7 +132,7 @@ export function PortalActivityPage() {
                           statusStyles[row.status] || "bg-[#EEF2F6] text-[#64748B]"
                         )}
                       >
-                        {row.status_label}
+                        {row.status_label === "info" ? "Informativo" : row.status_label}
                       </span>
                     </td>
                   </tr>

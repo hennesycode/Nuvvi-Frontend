@@ -419,7 +419,7 @@ export function BillingPage({ mode = "sales" }: { mode?: "sales" | "drafts" }) {
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[900px] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <caption className="sr-only">{isDrafts ? "Borradores de facturación" : "Facturas de venta"}</caption>
                 <thead className="bg-[#F8FCFF] text-[10px] uppercase tracking-wide text-[#6C8398]">
                   <tr><th className="px-4 py-3 font-bold">Documento</th><th className="px-4 py-3 font-bold">Cliente</th><th className="px-4 py-3 font-bold">Fecha</th><th className="px-4 py-3 text-right font-bold">Total</th><th className="px-4 py-3 font-bold">Estado</th><th className="px-4 py-3 text-right font-bold">Acciones</th></tr>

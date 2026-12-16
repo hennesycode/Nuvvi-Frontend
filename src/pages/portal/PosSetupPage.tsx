@@ -13,6 +13,7 @@ import {
   FileText,
   Lock,
   Monitor,
+  Pencil,
   Plus,
   Printer,
   Settings,
@@ -20,6 +21,7 @@ import {
   Unlock,
   Users,
 } from "lucide-react";
+import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { PosArqueoCloseModal } from "@/components/pos/PosArqueoCloseModal";
 import { Modal } from "@/components/ui/Modal";
@@ -76,14 +78,15 @@ export default function PosSetupPage() {
   const [tab, setTab] = useState<SetupTab>("shifts");
   const [estModalOpen, setEstModalOpen] = useState(false);
   const [regModalOpen, setRegModalOpen] = useState(false);
+  const [editingRegisterId, setEditingRegisterId] = useState<string | null>(null);
   const [cfgModalOpen, setCfgModalOpen] = useState(false);
   const [openShiftRegId, setOpenShiftRegId] = useState<string | null>(null);
   const [closeShiftTarget, setCloseShiftTarget] = useState<PosShift | null>(null);
   const [detailShiftId, setDetailShiftId] = useState<string | null>(null);
   const [cashMoveShift, setCashMoveShift] = useState<PosShift | null>(null);
 
-  const [estForm, setEstForm] = useState({ name: "", code: "", address: "", city_name: "Bogotá", phone: "", is_default: true });
-  const [regForm, setRegForm] = useState({ establishment: "", name: "", terminal_number: "", cashier_type: "Caja principal", sales_code_prefix: "POS" });
+  const [estForm, setEstForm] = useState({ name: "", code: "", address: "", city_name: "Bogotá", phone: "", default_location: "", is_default: true });
+  const [regForm, setRegForm] = useState({ establishment: "", location: "", name: "", terminal_number: "", cashier_type: "Caja principal", sales_code_prefix: "POS" });
   const [shiftOpenForm, setShiftOpenForm] = useState({ opening_cash_amount: "0", opening_notes: "" });
   const [cashForm, setCashForm] = useState({
     movement_type: "cash_in" as "cash_in" | "cash_out" | "security_drop" | "adj_in" | "adj_out" | "cash_handover",
@@ -143,6 +146,17 @@ export default function PosSetupPage() {
     enabled: Boolean(companyId),
     queryFn: () => posApi.listShifts(companyId),
   });
+  const locationsQuery = useQuery({
+    queryKey: ["inventory-locations-pos", companyId],
+    enabled: Boolean(companyId),
+    queryFn: async () => {
+      const res = await apiClient.get<{ results?: Array<{ id: string; name: string; warehouse_name?: string; is_active?: boolean }> }>(
+        "/inventory/locations/",
+        { params: { company_id: companyId, page_size: 200 } }
+      );
+      return (res.data?.results || []).filter((l) => l.is_active !== false);
+    },
+  });
 
   const refresh = async () => {
     await Promise.all([
@@ -158,6 +172,7 @@ export default function PosSetupPage() {
   const establishments = estQuery.data || [];
   const registers = regQuery.data || [];
   const shifts = shiftsQuery.data || [];
+  const locations = locationsQuery.data || [];
   const openShifts = shifts.filter((s) => s.status === "open" || s.status === "closing");
   const closedShifts = shifts.filter((s) => s.status === "closed");
   const cc = controlCenterQuery.data;
@@ -198,7 +213,7 @@ export default function PosSetupPage() {
           <div>
             <h1 className="text-xl font-extrabold text-[#102F4B]">Punto de venta (POS) · Cajas y turnos</h1>
             <p className="text-xs text-[#526E85]">
-              Establecimientos, terminales, apertura/cierre de caja y configuración fiscal MATIAS (`type_document_id: 20`).
+              Establecimientos, terminales, apertura/cierre de caja y configuración fiscal MATIAS (Documento Equivalente POS · Tipo 20).
             </p>
           </div>
         </div>
@@ -246,9 +261,15 @@ export default function PosSetupPage() {
           <button
             type="button"
             onClick={() => {
-              if (!regForm.establishment && establishments[0]) {
-                setRegForm((f) => ({ ...f, establishment: establishments[0].id }));
-              }
+              setEditingRegisterId(null);
+              setRegForm({
+                establishment: establishments[0]?.id || "",
+                location: locations[0]?.id || "",
+                name: "",
+                terminal_number: "",
+                cashier_type: "Caja principal",
+                sales_code_prefix: "POS",
+              });
               setRegModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white"
@@ -549,15 +570,45 @@ export default function PosSetupPage() {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {registers.map((r) => (
-                <div key={r.id} className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
+                <div key={r.id} className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 text-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="font-bold text-[#102F4B] inline-flex items-center gap-1.5">
                       <Monitor size={14} className="text-[#1D74C5]" /> {r.name}
                     </p>
-                    <span className="font-mono text-[11px] text-[#526E85]">{r.terminal_number}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] text-[#526E85]">{r.terminal_number}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingRegisterId(r.id);
+                          setRegForm({
+                            establishment: r.establishment,
+                            location: r.location || "",
+                            name: r.name,
+                            terminal_number: r.terminal_number,
+                            cashier_type: r.cashier_type,
+                            sales_code_prefix: r.sales_code_prefix,
+                          });
+                          setRegModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B] hover:bg-[#F3F8FD]"
+                      >
+                        <Pencil size={11} /> Editar
+                      </button>
+                    </div>
                   </div>
                   <p className="text-[11px] text-[#526E85]">
                     {r.establishment_name} · {r.cashier_type} · Prefijo venta: {r.sales_code_prefix}
+                  </p>
+                  <p className="text-[11px]">
+                    <span className="text-[#526E85]">Ubicación de inventario: </span>
+                    {r.location_name ? (
+                      <span className="font-bold text-[#146C50]">{r.location_name}</span>
+                    ) : (
+                      <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold text-[#B91C1C]">
+                        Sin asignar (requerida para vender)
+                      </span>
+                    )}
                   </p>
                 </div>
               ))}
@@ -627,31 +678,62 @@ export default function PosSetupPage() {
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Dirección física</label>
             <input value={estForm.address} onChange={(e) => setEstForm((f) => ({ ...f, address: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
           </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Ubicación de inventario predeterminada</label>
+            <select
+              value={estForm.default_location}
+              onChange={(e) => setEstForm((f) => ({ ...f, default_location: e.target.value }))}
+              className="w-full rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs text-[#102F4B]"
+            >
+              <option value="">Selecciona ubicación (opcional)...</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.warehouse_name ? `${loc.warehouse_name} · ` : ""}{loc.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </Modal>
 
       <Modal
         open={regModalOpen}
-        onClose={() => setRegModalOpen(false)}
-        title="Nueva caja / terminal POS"
+        onClose={() => {
+          setRegModalOpen(false);
+          setEditingRegisterId(null);
+        }}
+        title={editingRegisterId ? "Editar caja / terminal POS" : "Nueva caja / terminal POS"}
         size="md"
         footer={
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setRegModalOpen(false)} className="rounded-xl border border-[#CFE4F5] px-4 py-2 text-xs font-bold text-[#102F4B]">
+            <button
+              type="button"
+              onClick={() => {
+                setRegModalOpen(false);
+                setEditingRegisterId(null);
+              }}
+              className="rounded-xl border border-[#CFE4F5] px-4 py-2 text-xs font-bold text-[#102F4B]"
+            >
               Cancelar
             </button>
             <button
               type="button"
-              disabled={!regForm.establishment || !regForm.name.trim() || !regForm.terminal_number.trim()}
+              disabled={!regForm.establishment || !regForm.name.trim() || !regForm.terminal_number.trim() || !regForm.location}
               onClick={async () => {
-                await posApi.createRegister(companyId, regForm);
+                if (editingRegisterId) {
+                  await posApi.updateRegister(companyId, editingRegisterId, regForm);
+                  inventoryToast.success("Caja POS actualizada.");
+                } else {
+                  await posApi.createRegister(companyId, regForm);
+                  inventoryToast.success("Caja POS creada.");
+                }
                 await refresh();
                 setRegModalOpen(false);
-                inventoryToast.success("Caja POS creada.");
+                setEditingRegisterId(null);
               }}
               className="rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
             >
-              Guardar caja
+              {editingRegisterId ? "Guardar cambios" : "Guardar caja"}
             </button>
           </div>
         }
@@ -663,6 +745,17 @@ export default function PosSetupPage() {
               <option value="">Selecciona establecimiento...</option>
               {establishments.map((e) => (
                 <option key={e.id} value={e.id}>{e.name} ({e.code})</option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Ubicación de inventario *</label>
+            <select value={regForm.location} onChange={(e) => setRegForm((f) => ({ ...f, location: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs text-[#102F4B]">
+              <option value="">Selecciona ubicación de inventario...</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.warehouse_name ? `${loc.warehouse_name} · ` : ""}{loc.name}
+                </option>
               ))}
             </select>
           </div>

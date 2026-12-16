@@ -116,6 +116,7 @@ export default function PosTerminalPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutIdemKey, setCheckoutIdemKey] = useState<string>("");
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [resultSale, setResultSale] = useState<PosSale | null>(null);
   const [detailSale, setDetailSale] = useState<PosSale | null>(null);
   const [recoveringSale, setRecoveringSale] = useState(false);
@@ -1234,14 +1235,19 @@ export default function PosTerminalPage() {
       {/* Modales de cobro, resultado y detalle (Fase 06.5 y 06.6) */}
       <PosCheckoutModal
         isOpen={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
+        onClose={() => {
+          setCheckoutError(null);
+          setCheckoutOpen(false);
+        }}
         totalAmount={moneyResult.total}
         defaultDocumentMode={ctx?.config.default_document_mode || "pos_equivalent"}
         paymentMethods={ctx?.payment_methods || []}
         isSubmitting={checkoutSubmitting}
+        errorMessage={checkoutError}
         onConfirm={async ({ document_mode, payments }) => {
           if (!selectedRegisterId || checkoutSubmitting) return;
           setCheckoutSubmitting(true);
+          setCheckoutError(null);
           try {
             const res = await posApi.confirmCheckout(companyId, {
               idempotency_key: checkoutIdemKey,
@@ -1294,6 +1300,7 @@ export default function PosTerminalPage() {
             const msg =
               (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
               "No se pudo confirmar el cobro de la venta.";
+            setCheckoutError(msg);
             inventoryToast.error(msg);
           } finally {
             setCheckoutSubmitting(false);

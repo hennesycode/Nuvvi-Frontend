@@ -18,6 +18,7 @@ type Props = {
   defaultDocumentMode: "pos_equivalent" | "fev";
   paymentMethods: PosPaymentMethod[];
   isSubmitting: boolean;
+  errorMessage?: string | null;
   onConfirm: (payload: {
     document_mode: "pos_equivalent" | "fev";
     payments: Array<{ payment_method_id: string; received_amount: string; reference?: string }>;
@@ -33,6 +34,7 @@ export function PosCheckoutModal({
   defaultDocumentMode,
   paymentMethods,
   isSubmitting,
+  errorMessage,
   onConfirm,
 }: Props) {
   const activeMethods = useMemo(() => paymentMethods.filter((m) => m.is_active), [paymentMethods]);
@@ -229,6 +231,11 @@ export function PosCheckoutModal({
       }
     >
       <div className="space-y-4">
+        {errorMessage && (
+          <div className="rounded-xl border border-[#F3B8C0] bg-[#FFF5F6] px-3.5 py-2.5 text-xs font-semibold text-[#9B2C3F]">
+            {errorMessage}
+          </div>
+        )}
         {/* Total destacado */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-2xl bg-[#102F4B] p-4 text-white sm:col-span-2">

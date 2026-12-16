@@ -1,11 +1,20 @@
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileArchive, FilePenLine, Mail, Plus, Send } from "lucide-react";
+import { FileArchive, FilePenLine, Mail, Plus, Search, Send } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
+import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { supportDocsApi } from "@/services/supportDocsApi";
+
+const NOTE_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
+  validated: { label: "Validada", tone: "bg-[#EBFBF5] text-[#178C68]" },
+  rejected: { label: "Rechazada", tone: "bg-[#FFF5F6] text-[#9B2C3F]" },
+  processing: { label: "Procesando", tone: "bg-[#EAF4FE] text-[#1D74C5]" },
+  verifying: { label: "Verificando", tone: "bg-[#FFF8E6] text-[#946200]" },
+  draft: { label: "Borrador", tone: "bg-[#F1F5F9] text-[#475569]" },
+};
 
 export default function AdjustmentNotesPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
@@ -20,6 +29,8 @@ export default function AdjustmentNotesPage() {
   );
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   const notesQuery = useQuery({
     queryKey: ["ds-adjustment-notes", companyId],
@@ -60,7 +71,17 @@ export default function AdjustmentNotesPage() {
     }
   };
 
-  const notes = notesQuery.data || [];
+  const notes = (notesQuery.data || []).filter((n) => {
+    const q = searchTerm.trim().toLowerCase();
+    const matchesQ =
+      !q ||
+      (n.fiscal_number || "").toLowerCase().includes(q) ||
+      (n.source_fiscal_number || "").toLowerCase().includes(q) ||
+      (n.supplier_name || "").toLowerCase().includes(q) ||
+      (n.discrepancy_description || "").toLowerCase().includes(q);
+    const matchesStatus = !statusFilter || n.status === statusFilter;
+    return matchesQ && matchesStatus;
+  });
   const validDocs = (validatedDocsQuery.data?.results || []).filter((d) => d.commercial_status !== "cancelled");
 
   return (
@@ -84,6 +105,30 @@ export default function AdjustmentNotesPage() {
         </button>
       </header>
 
+      <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3 sm:grid-cols-3">
+        <div className="relative sm:col-span-2">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Buscar por folio, DS de origen, proveedor o motivo..."
+            className="w-full rounded-xl border border-[#CFE4F5] py-2 pl-8 pr-3 text-xs text-[#102F4B]"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs text-[#102F4B]"
+        >
+          <option value="">Todos los estados</option>
+          <option value="validated">Validada</option>
+          <option value="processing">Procesando</option>
+          <option value="verifying">Verificando</option>
+          <option value="rejected">Rechazada</option>
+          <option value="draft">Borrador</option>
+        </select>
+      </section>
+
       <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
         {notesQuery.isLoading ? (
           <p className="py-10 text-center text-xs text-[#526E85]">Cargando notas de ajuste...</p>
@@ -103,10 +148,14 @@ export default function AdjustmentNotesPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="whitespace-nowrap font-bold text-[#102F4B]">
-                    $ {Number(n.total_fiscal).toLocaleString("es-CO")}
+                    {formatMoneyCOP(n.total_fiscal)}
                   </span>
-                  <span className="rounded-full bg-[#EBFBF5] px-2.5 py-0.5 text-[11px] font-bold text-[#178C68]">
-                    {n.status}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      NOTE_STATUS_LABELS[n.status]?.tone || "bg-[#F1F5F9] text-[#475569]"
+                    }`}
+                  >
+                    {NOTE_STATUS_LABELS[n.status]?.label || n.status}
                   </span>
                   {n.status === "validated" && (
                     <>
