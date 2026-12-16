@@ -223,7 +223,112 @@ export const posApi = {
         { params: { company_id: companyId } }
       )
     ).data,
+
+  listPaymentMethods: async (companyId: string) =>
+    (await apiClient.get<PosPaymentMethod[]>("/pos/payment-methods/", { params: { company_id: companyId } })).data,
+
+  createPaymentMethod: async (companyId: string, payload: Partial<PosPaymentMethod>) =>
+    (await apiClient.post<PosPaymentMethod>("/pos/payment-methods/", payload, { params: { company_id: companyId } })).data,
+
+  updatePaymentMethod: async (companyId: string, methodId: string, payload: Partial<PosPaymentMethod>) =>
+    (
+      await apiClient.patch<PosPaymentMethod>(`/pos/payment-methods/${methodId}/`, payload, {
+        params: { company_id: companyId },
+      })
+    ).data,
+
+  confirmCheckout: async (
+    companyId: string,
+    payload: {
+      idempotency_key: string;
+      register_id: string;
+      sale_id?: string | null;
+      version?: number | null;
+      document_mode: "pos_equivalent" | "fev";
+      payments: Array<{ payment_method_id: string; received_amount: string; reference?: string }>;
+      cart?: Record<string, unknown>;
+    }
+  ) =>
+    (
+      await apiClient.post<{ sale: PosSale; idempotent_replay: boolean }>("/pos/checkout/", payload, {
+        params: { company_id: companyId },
+      })
+    ).data,
+
+  listSalesHistory: async (
+    companyId: string,
+    params: {
+      q?: string;
+      fiscal_status?: string;
+      register_id?: string;
+      date_from?: string;
+      date_to?: string;
+      page?: number;
+      page_size?: number;
+    }
+  ) =>
+    (
+      await apiClient.get<{
+        count: number;
+        page: number;
+        page_size: number;
+        total_pages: number;
+        results: PosSale[];
+      }>("/pos/sales/history/", { params: { company_id: companyId, ...params } })
+    ).data,
+
+  getSaleDetail: async (companyId: string, saleId: string) =>
+    (await apiClient.get<PosSale>(`/pos/sales/${saleId}/`, { params: { company_id: companyId } })).data,
+
+  recoverSaleFiscal: async (companyId: string, saleId: string) =>
+    (
+      await apiClient.post<{ sale: PosSale }>(
+        `/pos/sales/${saleId}/fiscal-recover/`,
+        {},
+        { params: { company_id: companyId } }
+      )
+    ).data,
 };
+
+export interface PosPaymentMethod {
+  id: string;
+  name: string;
+  code: string;
+  category: "cash" | "card" | "transfer" | "other";
+  payment_method_id: number;
+  means_payment_id: number;
+  means_payment_name: string;
+  affects_cash_drawer: boolean;
+  requires_reference: boolean;
+  is_active: boolean;
+  sort_order?: number;
+}
+
+export interface PosSalePayment {
+  id: string;
+  payment_method_id: string;
+  payment_method_name: string;
+  category: string;
+  means_payment_id: number;
+  affects_cash_drawer: boolean;
+  received_amount: string;
+  applied_amount: string;
+  change_amount: string;
+  reference: string;
+  status: string;
+  paid_at: string;
+}
+
+export interface PosFiscalAttempt {
+  id: string;
+  attempt_number: number;
+  document_mode: string;
+  status: string;
+  http_status: number | null;
+  provider_code: string;
+  message: string;
+  created_at: string;
+}
 
 export interface PosTerminalRegister {
   id: string;
@@ -259,6 +364,7 @@ export interface PosTerminalContext {
   };
   registers: PosTerminalRegister[];
   categories: Array<{ id: string; name: string }>;
+  payment_methods: PosPaymentMethod[];
   suspended_count: number;
   default_customer: { id: null; name: string; dni: string };
 }
@@ -310,14 +416,24 @@ export interface PosCatalogResponse {
 
 export interface PosSale {
   id: string;
+  sale_number?: string;
   register_id: string;
+  register_name?: string;
   establishment_id: string;
+  establishment_name?: string;
   shift_id: string | null;
+  cashier_email?: string;
   customer_id: string | null;
   customer_name: string;
   customer_dni: string;
   document_mode: "pos_equivalent" | "fev";
-  commercial_status: "draft" | "suspended" | "discarded";
+  sales_invoice_id?: string | null;
+  document_uuid?: string | null;
+  fiscal_number?: string;
+  cude?: string;
+  qr_url?: string;
+  last_fiscal_error?: string;
+  commercial_status: "draft" | "suspended" | "confirmed" | "discarded" | "cancelled";
   payment_status: string;
   fiscal_status: string;
   inventory_status: string;
@@ -329,9 +445,13 @@ export interface PosSale {
   subtotal_net: string;
   tax_total: string;
   total: string;
+  paid_total?: string;
+  change_total?: string;
   notes: string;
   version: number;
   suspended_at: string | null;
+  confirmed_at?: string | null;
+  fiscal_validated_at?: string | null;
   updated_at: string;
   lines: Array<{
     id: string;
@@ -356,6 +476,16 @@ export interface PosSale {
     net_amount: string;
     tax_amount: string;
     total: string;
+    taxes_snapshot?: Array<{
+      tax_id: string;
+      code?: string;
+      name: string;
+      rate: string | number;
+      fixed_amount?: string | number;
+      kind?: "percent" | "fixed";
+    }>;
     notes: string;
   }>;
+  payments?: PosSalePayment[];
+  fiscal_attempts?: PosFiscalAttempt[];
 }

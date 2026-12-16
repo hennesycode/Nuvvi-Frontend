@@ -18,6 +18,7 @@ import {
   Menu,
   Package,
   Plus,
+  Receipt,
   RefreshCw,
   Search,
   Settings,
@@ -102,6 +103,7 @@ const portalSections = [
     title: "Punto de venta",
     items: [
       { to: "/app/pos/nueva", icon: Plus, label: "Nueva venta" },
+      { to: "/app/pos/ventas", icon: Receipt, label: "Ventas POS" },
       { to: "/app/pos/cajas", icon: Store, label: "Cajas y turnos" },
     ],
   },

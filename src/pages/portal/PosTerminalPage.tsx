@@ -28,6 +28,9 @@ import {
   X,
 } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
+import { PosCheckoutModal } from "@/components/pos/PosCheckoutModal";
+import { PosSaleDetailModal } from "@/components/pos/PosSaleDetailModal";
+import { PosSaleResultModal } from "@/components/pos/PosSaleResultModal";
 import { Modal } from "@/components/ui/Modal";
 import { computeMoney, formatMoneyCOP, type MoneyResult, type MoneyTax } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
@@ -110,7 +113,12 @@ export default function PosTerminalPage() {
   const [suspendedOpen, setSuspendedOpen] = useState(false);
   const [discardConfirmId, setDiscardConfirmId] = useState<string | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
-  const [payNoticeOpen, setPayNoticeOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutIdemKey, setCheckoutIdemKey] = useState<string>("");
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [resultSale, setResultSale] = useState<PosSale | null>(null);
+  const [detailSale, setDetailSale] = useState<PosSale | null>(null);
+  const [recoveringSale, setRecoveringSale] = useState(false);
   const [busySave, setBusySave] = useState(false);
 
   useEffect(() => {
@@ -385,7 +393,7 @@ export default function PosTerminalPage() {
           original_unit_price: l.original_unit_price,
           price_includes_tax: l.price_includes_tax,
           tax_behavior: "taxed",
-          taxes: [],
+          taxes: l.taxes_snapshot || [],
           discount_type: l.discount_type,
           discount_value: l.discount_value,
           notes: l.notes,
@@ -606,7 +614,14 @@ export default function PosTerminalPage() {
           <button
             type="button"
             disabled={cart.length === 0 || !hasOpenShift}
-            onClick={() => setPayNoticeOpen(true)}
+            onClick={() => {
+              setCheckoutIdemKey(
+                typeof crypto !== "undefined" && crypto.randomUUID
+                  ? crypto.randomUUID()
+                  : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+              );
+              setCheckoutOpen(true);
+            }}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D74C5] px-3 py-2.5 text-xs font-extrabold text-white hover:bg-[#155FA3] disabled:opacity-50"
           >
             <CreditCard size={14} /> Cobrar {formatMoneyCOP(moneyResult.total)}
@@ -1216,17 +1231,118 @@ export default function PosTerminalPage() {
         <p className="text-xs text-[#526E85]">¿Deseas descartar esta venta suspendida? No afectará inventario ni caja.</p>
       </Modal>
 
-      {/* Aviso preparación cobro Fase 06.5 */}
-      <Modal open={payNoticeOpen} onClose={() => setPayNoticeOpen(false)} title="Cobro preparado para Fase 06.5" size="sm">
-        <div className="space-y-2 text-xs text-[#526E85]">
-          <p>
-            El total validado de esta venta es <strong className="text-[#102F4B]">{formatMoneyCOP(moneyResult.total)}</strong>.
-          </p>
-          <p>
-            El motor de cobros combinados y emisión fiscal POS se habilitará en la <strong>Fase 06.5 y 06.6</strong>; por seguridad, esta terminal no registra pagos simulados. Puedes usar <strong>Suspender</strong> para conservar este carrito.
-          </p>
-        </div>
-      </Modal>
+      {/* Modales de cobro, resultado y detalle (Fase 06.5 y 06.6) */}
+      <PosCheckoutModal
+        isOpen={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        totalAmount={moneyResult.total}
+        defaultDocumentMode={ctx?.config.default_document_mode || "pos_equivalent"}
+        paymentMethods={ctx?.payment_methods || []}
+        isSubmitting={checkoutSubmitting}
+        onConfirm={async ({ document_mode, payments }) => {
+          if (!selectedRegisterId || checkoutSubmitting) return;
+          setCheckoutSubmitting(true);
+          try {
+            const res = await posApi.confirmCheckout(companyId, {
+              idempotency_key: checkoutIdemKey,
+              register_id: selectedRegisterId,
+              sale_id: activeSaleId,
+              version: activeSaleVersion,
+              document_mode,
+              payments,
+              cart: {
+                register_id: selectedRegisterId,
+                customer_id: customer.id,
+                customer_name: customer.name,
+                customer_dni: customer.dni,
+                document_mode,
+                general_discount_type: generalDiscount.type,
+                general_discount_value: generalDiscount.value,
+                notes: saleNotes,
+                lines: cart.map((l) => ({
+                  product_id: l.product_id,
+                  variant_id: l.variant_id,
+                  quantity: l.quantity,
+                  unit_price: l.unit_price,
+                  price_includes_tax: l.price_includes_tax,
+                  discount_type: l.discount_type,
+                  discount_value: l.discount_value,
+                  notes: l.notes,
+                })),
+              },
+            });
+            setCheckoutOpen(false);
+            setCart([]);
+            setActiveSaleId(null);
+            setActiveSaleVersion(null);
+            setGeneralDiscount({ type: "", value: "0" });
+            setSaleNotes("");
+            setCustomer({
+              id: null,
+              name: ctx?.default_customer.name || "Consumidor final",
+              dni: ctx?.default_customer.dni || "222222222222",
+            });
+            setResultSale(res.sale);
+            await queryClient.invalidateQueries({ queryKey: ["pos-terminal-context", companyId] });
+            await queryClient.invalidateQueries({ queryKey: ["pos-catalog", companyId] });
+            if (res.sale.fiscal_status === "accepted") {
+              inventoryToast.success(`Venta ${res.sale.sale_number || ""} validada (${res.sale.fiscal_number || ""}).`);
+            } else {
+              inventoryToast.info("Cobro registrado en caja. Revisa el seguimiento fiscal.");
+            }
+          } catch (err: unknown) {
+            const msg =
+              (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+              "No se pudo confirmar el cobro de la venta.";
+            inventoryToast.error(msg);
+          } finally {
+            setCheckoutSubmitting(false);
+          }
+        }}
+      />
+
+      <PosSaleResultModal
+        isOpen={Boolean(resultSale)}
+        sale={resultSale}
+        isRecovering={recoveringSale}
+        onNewSale={() => {
+          setResultSale(null);
+          searchInputRef.current?.focus();
+        }}
+        onViewDetail={(s) => setDetailSale(s)}
+        onRecoverFiscal={async (s) => {
+          setRecoveringSale(true);
+          try {
+            const res = await posApi.recoverSaleFiscal(companyId, s.id);
+            setResultSale(res.sale);
+            inventoryToast.success(`Estado fiscal: ${res.sale.fiscal_status}`);
+          } catch {
+            inventoryToast.error("No se pudo conciliar o reintentar el documento.");
+          } finally {
+            setRecoveringSale(false);
+          }
+        }}
+      />
+
+      <PosSaleDetailModal
+        isOpen={Boolean(detailSale)}
+        sale={detailSale}
+        onClose={() => setDetailSale(null)}
+        isRecovering={recoveringSale}
+        onRecoverFiscal={async (s) => {
+          setRecoveringSale(true);
+          try {
+            const res = await posApi.recoverSaleFiscal(companyId, s.id);
+            setDetailSale(res.sale);
+            setResultSale(res.sale);
+            inventoryToast.success(`Estado fiscal: ${res.sale.fiscal_status}`);
+          } catch {
+            inventoryToast.error("No se pudo conciliar o reintentar el documento.");
+          } finally {
+            setRecoveringSale(false);
+          }
+        }}
+      />
     </div>
   );
 }
