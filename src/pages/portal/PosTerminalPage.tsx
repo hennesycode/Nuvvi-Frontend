@@ -1303,6 +1303,7 @@ export default function PosTerminalPage() {
 
       <PosSaleResultModal
         isOpen={Boolean(resultSale)}
+        companyId={companyId}
         sale={resultSale}
         isRecovering={recoveringSale}
         onNewSale={() => {
@@ -1326,6 +1327,7 @@ export default function PosTerminalPage() {
 
       <PosSaleDetailModal
         isOpen={Boolean(detailSale)}
+        companyId={companyId}
         sale={detailSale}
         onClose={() => setDetailSale(null)}
         isRecovering={recoveringSale}

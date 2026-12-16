@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Receipt, RefreshCw, Search } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
+import { PosCreateReturnModal } from "@/components/pos/PosCreateReturnModal";
 import { PosSaleDetailModal } from "@/components/pos/PosSaleDetailModal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
@@ -28,7 +29,14 @@ export default function PosSalesHistoryPage() {
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [selectedSale, setSelectedSale] = useState<PosSale | null>(null);
+  const [returnTargetSale, setReturnTargetSale] = useState<PosSale | null>(null);
   const [recovering, setRecovering] = useState(false);
+
+  const paymentMethodsQuery = useQuery({
+    queryKey: ["pos-payment-methods", companyId],
+    enabled: Boolean(companyId),
+    queryFn: () => posApi.listPaymentMethods(companyId),
+  });
 
   const registersQuery = useQuery({
     queryKey: ["pos-registers", companyId],
@@ -265,10 +273,27 @@ export default function PosSalesHistoryPage() {
 
       <PosSaleDetailModal
         isOpen={Boolean(selectedSale)}
+        companyId={companyId}
         sale={selectedSale}
         onClose={() => setSelectedSale(null)}
         onRecoverFiscal={handleRecover}
+        onCreateReturn={(sale) => {
+          setSelectedSale(null);
+          setReturnTargetSale(sale);
+        }}
         isRecovering={recovering}
+      />
+
+      <PosCreateReturnModal
+        isOpen={Boolean(returnTargetSale)}
+        onClose={() => setReturnTargetSale(null)}
+        companyId={companyId}
+        sale={returnTargetSale}
+        registerId={returnTargetSale?.register_id || ""}
+        paymentMethods={paymentMethodsQuery.data || []}
+        onCreated={async () => {
+          await queryClient.invalidateQueries({ queryKey: ["pos-sales-history", companyId] });
+        }}
       />
     </div>
   );

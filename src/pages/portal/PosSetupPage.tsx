@@ -33,6 +33,15 @@ export default function PosSetupPage() {
     software_company_name: "NUVVI",
     software_name: "NUVVI POS",
     thermal_paper_width_mm: 80,
+    print_paper_size: "80mm" as "58mm" | "80mm" | "letter",
+    print_trade_name: "",
+    print_address: "",
+    print_contact_info: "",
+    print_footer_message: "¡Gracias por tu compra!",
+    print_show_cashier: true,
+    print_show_payment_methods: true,
+    print_margin_mm: 4,
+    print_font_size_px: 11,
   });
 
   const cfgQuery = useQuery({
@@ -98,6 +107,15 @@ export default function PosSetupPage() {
                   software_company_name: c.software_company_name,
                   software_name: c.software_name,
                   thermal_paper_width_mm: c.thermal_paper_width_mm,
+                  print_paper_size: (c.print_paper_size || "80mm") as "58mm" | "80mm" | "letter",
+                  print_trade_name: c.print_trade_name || "",
+                  print_address: c.print_address || "",
+                  print_contact_info: c.print_contact_info || "",
+                  print_footer_message: c.print_footer_message || "¡Gracias por tu compra!",
+                  print_show_cashier: c.print_show_cashier ?? true,
+                  print_show_payment_methods: c.print_show_payment_methods ?? true,
+                  print_margin_mm: c.print_margin_mm ?? 4,
+                  print_font_size_px: c.print_font_size_px ?? 11,
                 });
               }
               setCfgModalOpen(true);
@@ -558,6 +576,55 @@ export default function PosSetupPage() {
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Nombre software POS</label>
             <input value={cfgForm.software_name} onChange={(e) => setCfgForm((f) => ({ ...f, software_name: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+          </div>
+          <div className="sm:col-span-2 border-t border-[#E6F0FA] pt-3">
+            <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-[#1D74C5]">Configuración de impresión POS</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Tamaño de papel</label>
+                <select
+                  value={cfgForm.print_paper_size}
+                  onChange={(e) => setCfgForm((f) => ({ ...f, print_paper_size: e.target.value as "58mm" | "80mm" | "letter" }))}
+                  className="w-full rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs text-[#102F4B]"
+                >
+                  <option value="58mm">Térmica 58 mm</option>
+                  <option value="80mm">Térmica 80 mm</option>
+                  <option value="letter">Carta</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Nombre comercial en tirilla</label>
+                <input value={cfgForm.print_trade_name} onChange={(e) => setCfgForm((f) => ({ ...f, print_trade_name: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Dirección impresa</label>
+                <input value={cfgForm.print_address} onChange={(e) => setCfgForm((f) => ({ ...f, print_address: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Contacto (teléfono / web)</label>
+                <input value={cfgForm.print_contact_info} onChange={(e) => setCfgForm((f) => ({ ...f, print_contact_info: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Mensaje de agradecimiento</label>
+                <input value={cfgForm.print_footer_message} onChange={(e) => setCfgForm((f) => ({ ...f, print_footer_message: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Márgenes (mm)</label>
+                <input type="number" min={2} max={15} value={cfgForm.print_margin_mm} onChange={(e) => setCfgForm((f) => ({ ...f, print_margin_mm: Number(e.target.value || 4) }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#102F4B]">Tamaño de texto (px)</label>
+                <input type="number" min={9} max={14} value={cfgForm.print_font_size_px} onChange={(e) => setCfgForm((f) => ({ ...f, print_font_size_px: Number(e.target.value || 11) }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#102F4B]">
+                <input type="checkbox" checked={cfgForm.print_show_cashier} onChange={(e) => setCfgForm((f) => ({ ...f, print_show_cashier: e.target.checked }))} />
+                Mostrar cajero en comprobante
+              </label>
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#102F4B]">
+                <input type="checkbox" checked={cfgForm.print_show_payment_methods} onChange={(e) => setCfgForm((f) => ({ ...f, print_show_payment_methods: e.target.checked }))} />
+                Mostrar medios de pago y cambio
+              </label>
+            </div>
           </div>
         </div>
       </Modal>

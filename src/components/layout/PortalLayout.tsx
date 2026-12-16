@@ -20,6 +20,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
   ShieldAlert,
@@ -104,6 +105,7 @@ const portalSections = [
     items: [
       { to: "/app/pos/nueva", icon: Plus, label: "Nueva venta" },
       { to: "/app/pos/ventas", icon: Receipt, label: "Ventas POS" },
+      { to: "/app/pos/devoluciones", icon: RotateCcw, label: "Devoluciones" },
       { to: "/app/pos/cajas", icon: Store, label: "Cajas y turnos" },
     ],
   },

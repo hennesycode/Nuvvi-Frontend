@@ -13,6 +13,16 @@ export interface PosConfigData {
   software_company_name: string;
   software_name: string;
   thermal_paper_width_mm: number;
+  print_paper_size?: "58mm" | "80mm" | "letter";
+  print_trade_name?: string;
+  print_address?: string;
+  print_contact_info?: string;
+  print_footer_message?: string;
+  print_show_cashier?: boolean;
+  print_show_payment_methods?: boolean;
+  print_margin_mm?: number;
+  print_font_size_px?: number;
+  print_logo_asset?: string | null;
   auto_print_receipt: boolean;
   require_open_shift: boolean;
 }
@@ -288,7 +298,166 @@ export const posApi = {
         { params: { company_id: companyId } }
       )
     ).data,
+
+  getReturnAvailability: async (companyId: string, saleId: string) =>
+    (
+      await apiClient.get<PosReturnAvailability>(`/pos/sales/${saleId}/return-availability/`, {
+        params: { company_id: companyId },
+      })
+    ).data,
+
+  listReturns: async (
+    companyId: string,
+    params: {
+      q?: string;
+      operation_kind?: string;
+      fiscal_status?: string;
+      date_from?: string;
+      date_to?: string;
+      page?: number;
+      page_size?: number;
+    }
+  ) =>
+    (
+      await apiClient.get<{
+        count: number;
+        page: number;
+        page_size: number;
+        total_pages: number;
+        results: PosReturn[];
+      }>("/pos/returns/", { params: { company_id: companyId, ...params } })
+    ).data,
+
+  createReturn: async (companyId: string, payload: Record<string, unknown>) =>
+    (
+      await apiClient.post<{ pos_return: PosReturn; idempotent_replay: boolean }>("/pos/returns/", payload, {
+        params: { company_id: companyId },
+      })
+    ).data,
+
+  recoverReturnFiscal: async (companyId: string, returnId: string) =>
+    (
+      await apiClient.post<{ pos_return: PosReturn }>(
+        `/pos/returns/${returnId}/fiscal-recover/`,
+        {},
+        { params: { company_id: companyId } }
+      )
+    ).data,
+
+  fetchSaleReceiptHtml: async (companyId: string, saleId: string, paperSize?: string) =>
+    (
+      await apiClient.get<string>(`/pos/sales/${saleId}/receipt/html/`, {
+        params: { company_id: companyId, paper_size: paperSize || undefined },
+        responseType: "text",
+      })
+    ).data,
+
+  fetchSaleReceiptPdfBlob: async (companyId: string, saleId: string, paperSize?: string) =>
+    (
+      await apiClient.get<Blob>(`/pos/sales/${saleId}/receipt/pdf/`, {
+        params: { company_id: companyId, paper_size: paperSize || undefined },
+        responseType: "blob",
+      })
+    ).data,
+
+  sendSaleReceiptEmail: async (companyId: string, saleId: string, email: string, paperSize?: string) =>
+    (
+      await apiClient.post<{ sent: boolean; provider: string }>(
+        `/pos/sales/${saleId}/receipt/email/`,
+        { email, paper_size: paperSize || undefined },
+        { params: { company_id: companyId } }
+      )
+    ).data,
+
+  fetchReturnReceiptHtml: async (companyId: string, returnId: string, paperSize?: string) =>
+    (
+      await apiClient.get<string>(`/pos/returns/${returnId}/receipt/html/`, {
+        params: { company_id: companyId, paper_size: paperSize || undefined },
+        responseType: "text",
+      })
+    ).data,
+
+  fetchReturnReceiptPdfBlob: async (companyId: string, returnId: string, paperSize?: string) =>
+    (
+      await apiClient.get<Blob>(`/pos/returns/${returnId}/receipt/pdf/`, {
+        params: { company_id: companyId, paper_size: paperSize || undefined },
+        responseType: "blob",
+      })
+    ).data,
 };
+
+export interface PosReturnAvailability {
+  sale_id: string;
+  sale_total: string;
+  prior_credit_total: string;
+  available_credit_amount: string;
+  lines: Array<{
+    line_id: string;
+    product_name: string;
+    variant_sku: string;
+    sold_quantity: string;
+    returned_quantity: string;
+    available_quantity: string;
+    unit_total: string;
+  }>;
+}
+
+export interface PosReturn {
+  id: string;
+  return_number: string;
+  original_sale_id: string;
+  original_sale_number: string;
+  original_fiscal_number: string;
+  original_cude: string;
+  original_document_mode: string;
+  customer_name: string;
+  customer_dni: string;
+  establishment_name: string;
+  register_name: string;
+  cashier_email: string;
+  operation_kind: "full_return" | "partial_return" | "discount" | "void" | "exchange" | "debit_increase";
+  operation_label: string;
+  note_kind: "credit" | "debit";
+  reason_code: string;
+  reason_label: string;
+  notes: string;
+  return_to_inventory: boolean;
+  item_condition: "good" | "damaged" | "defective" | "none";
+  fiscal_number: string;
+  cude: string;
+  last_fiscal_error: string;
+  commercial_status: string;
+  fiscal_status: string;
+  refund_status: string;
+  inventory_status: string;
+  subtotal_net: string;
+  tax_total: string;
+  total: string;
+  refunded_total: string;
+  confirmed_at: string | null;
+  created_at: string;
+  lines: Array<{
+    id: string;
+    original_line_id: string;
+    product_name: string;
+    variant_sku: string;
+    quantity: string;
+    unit_price: string;
+    net_amount: string;
+    tax_amount: string;
+    total: string;
+  }>;
+  refunds: Array<{
+    id: string;
+    payment_method_id: string;
+    payment_method_name: string;
+    affects_cash_drawer: boolean;
+    amount: string;
+    reference: string;
+    status: string;
+    refunded_at: string;
+  }>;
+}
 
 export interface PosPaymentMethod {
   id: string;

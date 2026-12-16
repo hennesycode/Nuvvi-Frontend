@@ -1,10 +1,13 @@
-import { AlertTriangle, CheckCircle2, Clock, Eye, PlusCircle, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock, Download, Eye, Mail, PlusCircle, Printer, RefreshCw } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
-import type { PosSale } from "@/services/posApi";
+import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { posApi, type PosSale } from "@/services/posApi";
 
 type Props = {
   isOpen: boolean;
+  companyId?: string;
   sale: PosSale | null;
   isRecovering?: boolean;
   onNewSale: () => void;
@@ -14,16 +17,66 @@ type Props = {
 
 export function PosSaleResultModal({
   isOpen,
+  companyId = "",
   sale,
   isRecovering,
   onNewSale,
   onViewDetail,
   onRecoverFiscal,
 }: Props) {
+  const [emailInput, setEmailInput] = useState("");
+  const [emailBoxOpen, setEmailBoxOpen] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+
   if (!sale) return null;
 
   const isAccepted = sale.fiscal_status === "accepted";
   const isRejected = sale.fiscal_status === "rejected";
+
+  const handlePrint = async () => {
+    if (!companyId) return;
+    try {
+      const html = await posApi.fetchSaleReceiptHtml(companyId, sale.id);
+      const w = window.open("", "_blank", "width=420,height=680");
+      if (w) {
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+        setTimeout(() => w.print(), 250);
+      }
+    } catch {
+      inventoryToast.error("No se pudo abrir la vista de impresión.");
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!companyId) return;
+    try {
+      const blob = await posApi.fetchSaleReceiptPdfBlob(companyId, sale.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${sale.fiscal_number || sale.sale_number || "comprobante"}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      inventoryToast.error("No se pudo descargar el PDF.");
+    }
+  };
+
+  const handleSendEmail = async () => {
+    if (!companyId || !emailInput.trim() || sendingEmail) return;
+    setSendingEmail(true);
+    try {
+      await posApi.sendSaleReceiptEmail(companyId, sale.id, emailInput.trim());
+      inventoryToast.success("Comprobante enviado por correo electrónico.");
+      setEmailBoxOpen(false);
+    } catch {
+      inventoryToast.error("No se pudo enviar el correo.");
+    } finally {
+      setSendingEmail(false);
+    }
+  };
 
   return (
     <Modal
@@ -32,7 +85,7 @@ export function PosSaleResultModal({
       title={isAccepted ? "Venta confirmada y validada" : "Cobro registrado · Seguimiento fiscal"}
       description={`Referencia comercial: ${sale.sale_number || sale.id.slice(0, 8)}`}
       size="md"
-      busy={isRecovering}
+      busy={isRecovering || sendingEmail}
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           {!isAccepted && (
@@ -40,18 +93,43 @@ export function PosSaleResultModal({
               type="button"
               disabled={isRecovering}
               onClick={() => onRecoverFiscal(sale)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#F2D091] bg-[#FFFBEB] px-3.5 py-2 text-xs font-bold text-[#9A6700] hover:bg-[#FEF3C7] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#F2D091] bg-[#FFFBEB] px-3 py-2 text-xs font-bold text-[#9A6700] hover:bg-[#FEF3C7] disabled:opacity-50"
             >
               <RefreshCw size={14} className={isRecovering ? "animate-spin" : ""} />
               {isRecovering ? "Conciliando..." : isRejected ? "Reintentar emisión" : "Consultar / Conciliar"}
             </button>
           )}
+          {companyId && (
+            <>
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
+              >
+                <Printer size={14} /> Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
+              >
+                <Download size={14} /> PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmailBoxOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
+              >
+                <Mail size={14} /> Correo
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => onViewDetail(sale)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3.5 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
           >
-            <Eye size={14} /> Ver documento
+            <Eye size={14} /> Ver detalle
           </button>
           <button
             type="button"
@@ -92,7 +170,7 @@ export function PosSaleResultModal({
               {isAccepted
                 ? "El inventario fue descontado, el cupo fue consumido y el movimiento quedó asentado en el turno."
                 : sale.last_fiscal_error ||
-                  "El dinero recibido y la reserva de inventario están protegidos. Puedes continuar con una nueva venta mientras se concilia el documento."}
+                  "El dinero recibido y la reserva de inventario están protegidos. Puedes imprimir la constancia comercial o continuar con una nueva venta."}
             </p>
           </div>
         </div>
@@ -118,6 +196,26 @@ export function PosSaleResultModal({
             <p className="mt-0.5 font-bold uppercase text-[#102F4B]">{sale.fiscal_status}</p>
           </div>
         </div>
+
+        {emailBoxOpen && (
+          <div className="flex items-center gap-2 rounded-xl border border-[#DCE6F0] bg-white p-3">
+            <input
+              type="email"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              placeholder="correo@cliente.com"
+              className="flex-1 rounded-lg border border-[#D4DFEA] px-3 py-1.5 text-xs text-[#102F4B]"
+            />
+            <button
+              type="button"
+              disabled={sendingEmail || !emailInput.trim()}
+              onClick={handleSendEmail}
+              className="rounded-lg bg-[#1D74C5] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {sendingEmail ? "Enviando..." : "Enviar"}
+            </button>
+          </div>
+        )}
 
         {sale.cude && (
           <div className="rounded-xl border border-[#DCE6F0] bg-white p-3 text-[11px]">

@@ -1,13 +1,16 @@
-import { RefreshCw } from "lucide-react";
+import { Download, Printer, RefreshCw, RotateCcw } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
-import type { PosSale } from "@/services/posApi";
+import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { posApi, type PosSale } from "@/services/posApi";
 
 type Props = {
   isOpen: boolean;
+  companyId?: string;
   sale: PosSale | null;
   onClose: () => void;
   onRecoverFiscal?: (sale: PosSale) => void;
+  onCreateReturn?: (sale: PosSale) => void;
   isRecovering?: boolean;
 };
 
@@ -19,10 +22,50 @@ const FISCAL_BADGE: Record<string, { label: string; cls: string }> = {
   pending: { label: "Pendiente", cls: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]" },
 };
 
-export function PosSaleDetailModal({ isOpen, sale, onClose, onRecoverFiscal, isRecovering }: Props) {
+export function PosSaleDetailModal({
+  isOpen,
+  companyId = "",
+  sale,
+  onClose,
+  onRecoverFiscal,
+  onCreateReturn,
+  isRecovering,
+}: Props) {
   if (!sale) return null;
   const badge = FISCAL_BADGE[sale.fiscal_status] || FISCAL_BADGE.pending;
   const canRecover = onRecoverFiscal && (sale.fiscal_status === "rejected" || sale.fiscal_status === "uncertain");
+  const canReturn = onCreateReturn && sale.fiscal_status === "accepted";
+
+  const handlePrint = async () => {
+    if (!companyId) return;
+    try {
+      const html = await posApi.fetchSaleReceiptHtml(companyId, sale.id);
+      const w = window.open("", "_blank", "width=420,height=680");
+      if (w) {
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+        setTimeout(() => w.print(), 250);
+      }
+    } catch {
+      inventoryToast.error("No se pudo abrir la vista de impresión.");
+    }
+  };
+
+  const handlePdf = async () => {
+    if (!companyId) return;
+    try {
+      const blob = await posApi.fetchSaleReceiptPdfBlob(companyId, sale.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${sale.fiscal_number || sale.sale_number || "comprobante"}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      inventoryToast.error("No se pudo descargar el PDF.");
+    }
+  };
 
   return (
     <Modal
@@ -33,7 +76,7 @@ export function PosSaleDetailModal({ isOpen, sale, onClose, onRecoverFiscal, isR
       size="lg"
       busy={isRecovering}
       footer={
-        <div className="flex w-full items-center justify-end gap-2">
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
           {canRecover && (
             <button
               type="button"
@@ -44,6 +87,33 @@ export function PosSaleDetailModal({ isOpen, sale, onClose, onRecoverFiscal, isR
               <RefreshCw size={14} className={isRecovering ? "animate-spin" : ""} />
               {isRecovering ? "Conciliando..." : "Recuperar / Reintentar emisión"}
             </button>
+          )}
+          {canReturn && (
+            <button
+              type="button"
+              onClick={() => onCreateReturn(sale)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] bg-white px-3.5 py-2 text-xs font-bold text-[#1D74C5] hover:bg-[#EFF6FC]"
+            >
+              <RotateCcw size={14} /> Crear devolución
+            </button>
+          )}
+          {companyId && (
+            <>
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
+              >
+                <Printer size={14} /> Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={handlePdf}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4DFEA] px-3 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FBFE]"
+              >
+                <Download size={14} /> PDF
+              </button>
+            </>
           )}
           <button
             type="button"
