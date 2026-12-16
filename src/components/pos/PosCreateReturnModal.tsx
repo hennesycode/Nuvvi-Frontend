@@ -245,7 +245,7 @@ export function PosCreateReturnModal({
                 return (
                   <tr key={l.line_id}>
                     <td className="px-3 py-2 font-semibold text-[#102F4B]">{l.product_name}</td>
-                    <td className="px-3 py-2 text-right">{Number(l.sold_quantity)}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-[#102F4B]">{Number(l.sold_quantity)}</td>
                     <td className="px-3 py-2 text-right text-[#13795B] font-bold">{Number(l.available_quantity)}</td>
                     <td className="px-3 py-2 text-right">
                       <input
