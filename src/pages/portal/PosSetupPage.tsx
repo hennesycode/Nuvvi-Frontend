@@ -1,30 +1,96 @@
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownCircle, ArrowUpCircle, Building2, Lock, Monitor, Plus, Settings, Store, Unlock } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  Building2,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Eye,
+  FileText,
+  Lock,
+  Monitor,
+  Plus,
+  Printer,
+  Settings,
+  Store,
+  Unlock,
+  Users,
+} from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
+import { PosArqueoCloseModal } from "@/components/pos/PosArqueoCloseModal";
 import { Modal } from "@/components/ui/Modal";
+import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { posApi, type PosShift } from "@/services/posApi";
+
+type SetupTab = "shifts" | "history" | "movements" | "registers" | "establishments";
+
+type ShiftDetailData = {
+  shift_id: string;
+  shift_number: string;
+  status: string;
+  register_name: string;
+  establishment_name: string;
+  cashier_email: string;
+  opened_at: string;
+  closed_at: string | null;
+  blind_mode: boolean;
+  reconciliation: {
+    blind_mode?: boolean;
+    opening_cash_amount?: string;
+    cash_sales_net?: string;
+    reconstructed_expected_cash?: string;
+  };
+  payments_by_method: Array<{ name: string; category: string; total: string; count: number }>;
+  sales: Array<{ id: string; sale_number: string; total: string }>;
+  cash_movements: Array<{
+    id: string;
+    movement_type: string;
+    movement_type_label: string;
+    amount: string;
+    reason: string;
+    reference: string;
+    created_by_email: string;
+    created_at: string;
+  }>;
+};
+
+const MOVEMENT_TYPE_LABELS: Record<string, { label: string; color: string }> = {
+  cash_in: { label: "Ingreso", color: "bg-[#E9F7F1] text-[#146C50]" },
+  cash_out: { label: "Retiro", color: "bg-[#FEF2F2] text-[#B91C1C]" },
+  security_drop: { label: "Retiro de seguridad", color: "bg-[#FFF7ED] text-[#C2410C]" },
+  adj_in: { label: "Ajuste positivo", color: "bg-[#EBF4FC] text-[#1D74C5]" },
+  adj_out: { label: "Ajuste negativo", color: "bg-[#FEF2F2] text-[#B91C1C]" },
+  cash_handover: { label: "Entrega de efectivo", color: "bg-[#F3E8FF] text-[#6D28D9]" },
+};
 
 export default function PosSetupPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
   const companyId = portal?.active_company?.id || "";
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<"shifts" | "registers" | "establishments">("shifts");
+  const [tab, setTab] = useState<SetupTab>("shifts");
   const [estModalOpen, setEstModalOpen] = useState(false);
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [cfgModalOpen, setCfgModalOpen] = useState(false);
   const [openShiftRegId, setOpenShiftRegId] = useState<string | null>(null);
   const [closeShiftTarget, setCloseShiftTarget] = useState<PosShift | null>(null);
+  const [detailShiftId, setDetailShiftId] = useState<string | null>(null);
   const [cashMoveShift, setCashMoveShift] = useState<PosShift | null>(null);
 
   const [estForm, setEstForm] = useState({ name: "", code: "", address: "", city_name: "Bogotá", phone: "", is_default: true });
   const [regForm, setRegForm] = useState({ establishment: "", name: "", terminal_number: "", cashier_type: "Caja principal", sales_code_prefix: "POS" });
   const [shiftOpenForm, setShiftOpenForm] = useState({ opening_cash_amount: "0", opening_notes: "" });
-  const [shiftCloseForm, setShiftCloseForm] = useState({ counted_cash_amount: "0", closing_notes: "" });
-  const [cashForm, setCashForm] = useState({ movement_type: "cash_in" as "cash_in" | "cash_out", amount: "", reason: "" });
+  const [cashForm, setCashForm] = useState({
+    movement_type: "cash_in" as "cash_in" | "cash_out" | "security_drop" | "adj_in" | "adj_out" | "cash_handover",
+    amount: "",
+    reason: "",
+    reference: "",
+  });
   const [cfgForm, setCfgForm] = useState({
     default_document_mode: "pos_equivalent" as "pos_equivalent" | "fev",
     pos_resolution_number: "",
@@ -42,8 +108,21 @@ export default function PosSetupPage() {
     print_show_payment_methods: true,
     print_margin_mm: 4,
     print_font_size_px: 11,
+    blind_cash_count: false,
+    require_supervisor_for_difference: false,
+    cash_difference_tolerance: "0",
   });
 
+  const controlCenterQuery = useQuery({
+    queryKey: ["pos-control-center", companyId],
+    enabled: Boolean(companyId),
+    queryFn: () => posApi.getControlCenter(companyId),
+  });
+  const shiftDetailQuery = useQuery({
+    queryKey: ["pos-shift-detail", companyId, detailShiftId],
+    enabled: Boolean(companyId && detailShiftId),
+    queryFn: () => posApi.getShiftDetail(companyId, detailShiftId!),
+  });
   const cfgQuery = useQuery({
     queryKey: ["pos-config", companyId],
     enabled: Boolean(companyId),
@@ -67,17 +146,47 @@ export default function PosSetupPage() {
 
   const refresh = async () => {
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["pos-control-center", companyId] }),
       queryClient.invalidateQueries({ queryKey: ["pos-config", companyId] }),
       queryClient.invalidateQueries({ queryKey: ["pos-establishments", companyId] }),
       queryClient.invalidateQueries({ queryKey: ["pos-registers", companyId] }),
       queryClient.invalidateQueries({ queryKey: ["pos-shifts", companyId] }),
+      ...(detailShiftId ? [queryClient.invalidateQueries({ queryKey: ["pos-shift-detail", companyId, detailShiftId] })] : []),
     ]);
   };
 
-  const summary = cfgQuery.data?.summary;
   const establishments = estQuery.data || [];
   const registers = regQuery.data || [];
   const shifts = shiftsQuery.data || [];
+  const openShifts = shifts.filter((s) => s.status === "open" || s.status === "closing");
+  const closedShifts = shifts.filter((s) => s.status === "closed");
+  const cc = controlCenterQuery.data;
+  const detailData = shiftDetailQuery.data as ShiftDetailData | undefined;
+  const recentMovements = shifts
+    .flatMap((s) =>
+      (s.cash_movements || []).map((m) => ({
+        ...m,
+        shift_number: s.shift_number,
+        register_name: s.register_name,
+      }))
+    )
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+  const openReceiptHtml = async (shiftId: string, paperSize: string) => {
+    const html = await posApi.fetchShiftCloseReceiptHtml(companyId, shiftId, paperSize);
+    const win = window.open("", "_blank", "width=460,height=720");
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    }
+  };
+
+  const openReceiptPdf = async (shiftId: string, paperSize: string) => {
+    const blob = await posApi.fetchShiftCloseReceiptPdfBlob(companyId, shiftId, paperSize);
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank");
+  };
 
   return (
     <div className="space-y-4">
@@ -116,6 +225,9 @@ export default function PosSetupPage() {
                   print_show_payment_methods: c.print_show_payment_methods ?? true,
                   print_margin_mm: c.print_margin_mm ?? 4,
                   print_font_size_px: c.print_font_size_px ?? 11,
+                  blind_cash_count: c.blind_cash_count ?? false,
+                  require_supervisor_for_difference: c.require_supervisor_for_difference ?? false,
+                  cash_difference_tolerance: c.cash_difference_tolerance ?? "0",
                 });
               }
               setCfgModalOpen(true);
@@ -146,31 +258,70 @@ export default function PosSetupPage() {
         </div>
       </header>
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-          <p className="text-[11px] font-bold uppercase text-[#526E85]">Establecimientos activos</p>
-          <p className="mt-1 text-2xl font-extrabold text-[#102F4B]">{summary?.establishments_active ?? 0}</p>
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Cajas activas</span>
+            <Monitor size={14} className="text-[#1D74C5]" />
+          </div>
+          <p className="mt-1.5 text-xl font-black text-[#102F4B]">{cc?.active_registers ?? registers.length}</p>
         </div>
-        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-          <p className="text-[11px] font-bold uppercase text-[#526E85]">Cajas configuradas</p>
-          <p className="mt-1 text-2xl font-extrabold text-[#102F4B]">{summary?.registers_active ?? 0}</p>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Turnos abiertos</span>
+            <Unlock size={14} className="text-[#178C68]" />
+          </div>
+          <p className="mt-1.5 text-xl font-black text-[#178C68]">{cc?.open_shifts ?? openShifts.length}</p>
         </div>
-        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-          <p className="text-[11px] font-bold uppercase text-[#526E85]">Turnos abiertos</p>
-          <p className="mt-1 text-2xl font-extrabold text-[#178C68]">{summary?.open_shifts ?? 0}</p>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Cajeros activos</span>
+            <Users size={14} className="text-[#1D74C5]" />
+          </div>
+          <p className="mt-1.5 text-xl font-black text-[#102F4B]">{cc?.active_cashiers ?? 0}</p>
+        </div>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Ventas hoy</span>
+            <DollarSign size={14} className="text-[#1D74C5]" />
+          </div>
+          <p className="mt-1.5 text-lg font-black text-[#102F4B]">{formatMoneyCOP(cc?.sales_today_total ?? "0")}</p>
+        </div>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Efectivo hoy</span>
+            <ArrowDownCircle size={14} className="text-[#178C68]" />
+          </div>
+          <p className="mt-1.5 text-lg font-black text-[#178C68]">{formatMoneyCOP(cc?.cash_today_total ?? "0")}</p>
+        </div>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Cierres c/ dif.</span>
+            <AlertTriangle size={14} className="text-[#D97706]" />
+          </div>
+          <p className="mt-1.5 text-xl font-black text-[#D97706]">{cc?.closes_with_difference ?? 0}</p>
+        </div>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[#526E85]">
+            <span>Docs. pendientes</span>
+            <Clock size={14} className="text-[#C2410C]" />
+          </div>
+          <p className="mt-1.5 text-xl font-black text-[#C2410C]">{cc?.pending_fiscal_docs ?? 0}</p>
         </div>
       </section>
 
       <div className="flex flex-wrap gap-1 rounded-2xl border border-[#D9ECFA] bg-white p-2">
         {[
-          { id: "shifts", label: "Turnos y arqueos" },
+          { id: "shifts", label: "Turnos activos" },
+          { id: "history", label: "Historial de cierres" },
+          { id: "movements", label: "Movimientos de efectivo" },
           { id: "registers", label: "Cajas / Terminales" },
           { id: "establishments", label: "Establecimientos" },
         ].map((item) => (
           <button
             key={item.id}
             type="button"
-            onClick={() => setTab(item.id as typeof tab)}
+            onClick={() => setTab(item.id as SetupTab)}
             className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               tab === item.id ? "bg-[#102F4B] text-white" : "text-[#526E85] hover:bg-[#F3F8FD]"
             }`}
@@ -202,59 +353,190 @@ export default function PosSetupPage() {
             </div>
           )}
 
-          {shifts.length === 0 ? (
-            <p className="py-8 text-center text-xs text-[#526E85]">No hay turnos registrados. Crea un establecimiento y una caja para abrir turno.</p>
+          {openShifts.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[#526E85]">No hay turnos abiertos en este momento. Abre un turno en una caja activa.</p>
           ) : (
             <div className="space-y-2">
-              {shifts.map((s) => (
+              {openShifts.map((s) => (
                 <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 text-xs">
                   <div>
-                    <p className="font-bold text-[#102F4B]">
-                      {s.register_name} ({s.terminal_number}) · {s.establishment_name}
-                    </p>
-                    <p className="text-[11px] text-[#526E85]">
-                      Cajero: {s.cashier_email} · Apertura: $ {Number(s.opening_cash_amount).toLocaleString("es-CO")} · Esperado: ${" "}
-                      {Number(s.expected_cash_amount).toLocaleString("es-CO")}
-                      {s.cash_difference !== null && ` · Dif: $ ${Number(s.cash_difference).toLocaleString("es-CO")}`}
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-[#E9F7F1] px-2 py-0.5 text-[10px] font-bold text-[#146C50]">
+                        {s.shift_number || "TURNO"}
+                      </span>
+                      <p className="font-bold text-[#102F4B]">
+                        {s.register_name} ({s.terminal_number}) · {s.establishment_name}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#526E85]">
+                      Cajero: {s.cashier_email} · Apertura: {formatMoneyCOP(s.opening_cash_amount)} · Esperado:{" "}
+                      {s.payment_breakdown?.blind_mode ? "Oculto (arqueo ciego)" : formatMoneyCOP(s.expected_cash_amount)}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                        s.status === "open"
-                          ? "border-[#B7EBDC] bg-[#EBFBF5] text-[#178C68]"
-                          : "border-[#D9E2EC] bg-[#F3F6FA] text-[#526E85]"
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => setDetailShiftId(s.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#102F4B] hover:bg-[#F4F9FE]"
                     >
-                      {s.status === "open" ? "Abierto" : "Cerrado"}
-                    </span>
-                    {s.status === "open" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCashForm({ movement_type: "cash_in", amount: "", reason: "" });
-                            setCashMoveShift(s);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
-                        >
-                          <ArrowUpCircle size={12} /> Mov. efectivo
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShiftCloseForm({ counted_cash_amount: s.expected_cash_amount, closing_notes: "" });
-                            setCloseShiftTarget(s);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#102F4B] px-2.5 py-1 text-[11px] font-bold text-white"
-                        >
-                          <Lock size={12} /> Cerrar caja
-                        </button>
-                      </>
-                    )}
+                      <Eye size={12} /> Ver detalle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCashForm({ movement_type: "cash_in", amount: "", reason: "", reference: "" });
+                        setCashMoveShift(s);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#102F4B] hover:bg-[#F4F9FE]"
+                    >
+                      <ArrowUpCircle size={12} /> Mov. efectivo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCloseShiftTarget(s)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#102F4B] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1A4369]"
+                    >
+                      <Lock size={12} /> Arqueo y cierre
+                    </button>
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "history" && (
+        <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4 space-y-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-[#102F4B]">Historial de cierres y arqueos</h2>
+            <p className="text-[11px] text-[#526E85]">Consulta diferencias, entregas de efectivo y descarga el comprobante de cierre.</p>
+          </div>
+          {closedShifts.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[#526E85]">No hay turnos cerrados registrados todavía.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E6F0FA] text-[11px] uppercase text-[#526E85]">
+                    <th className="py-2 pr-3">Turno</th>
+                    <th className="py-2 pr-3">Caja / Cajero</th>
+                    <th className="py-2 pr-3 text-right">Esperado</th>
+                    <th className="py-2 pr-3 text-right">Contado</th>
+                    <th className="py-2 pr-3 text-right">Diferencia</th>
+                    <th className="py-2 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {closedShifts.map((s) => {
+                    const diff = Number(s.cash_difference || 0);
+                    return (
+                      <tr key={s.id} className="border-b border-[#F1F6FB] hover:bg-[#F8FCFF]">
+                        <td className="py-2.5 pr-3">
+                          <p className="font-bold text-[#102F4B]">{s.shift_number || s.id.slice(0, 8)}</p>
+                          <p className="text-[10px] text-[#526E85]">
+                            {s.closed_at ? new Date(s.closed_at).toLocaleString("es-CO") : "-"}
+                          </p>
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <p className="font-semibold text-[#102F4B]">{s.register_name}</p>
+                          <p className="text-[11px] text-[#526E85]">{s.cashier_email}</p>
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-semibold text-[#102F4B]">
+                          {formatMoneyCOP(s.expected_cash_amount)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-bold text-[#102F4B]">
+                          {formatMoneyCOP(s.counted_cash_amount ?? 0)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              Math.abs(diff) < 0.01
+                                ? "bg-[#E9F7F1] text-[#146C50]"
+                                : diff < 0
+                                  ? "bg-[#FEF2F2] text-[#B91C1C]"
+                                  : "bg-[#FFF7ED] text-[#C2410C]"
+                            }`}
+                          >
+                            {Math.abs(diff) < 0.01 ? <CheckCircle2 size={10} /> : <AlertTriangle size={10} />}
+                            {formatMoneyCOP(diff)}
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setDetailShiftId(s.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                            >
+                              <Eye size={12} /> Detalle
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void openReceiptPdf(s.id, "letter")}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1D74C5]"
+                            >
+                              <FileText size={12} /> PDF
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "movements" && (
+        <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4 space-y-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-[#102F4B]">Movimientos de efectivo (trazabilidad inmutable)</h2>
+            <p className="text-[11px] text-[#526E85]">Ingresos, retiros, retiros de seguridad, ajustes y entregas al cierre.</p>
+          </div>
+          {recentMovements.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[#526E85]">No hay movimientos de efectivo registrados.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E6F0FA] text-[11px] uppercase text-[#526E85]">
+                    <th className="py-2 pr-3">Fecha</th>
+                    <th className="py-2 pr-3">Tipo</th>
+                    <th className="py-2 pr-3">Motivo / Referencia</th>
+                    <th className="py-2 pr-3">Responsable</th>
+                    <th className="py-2 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentMovements.map((m) => {
+                    const meta = MOVEMENT_TYPE_LABELS[m.movement_type] || {
+                      label: m.movement_type,
+                      color: "bg-slate-100 text-slate-700",
+                    };
+                    return (
+                      <tr key={m.id} className="border-b border-[#F1F6FB]">
+                        <td className="py-2 pr-3 text-[11px] text-[#526E85]">
+                          {new Date(m.created_at).toLocaleString("es-CO")}
+                        </td>
+                        <td className="py-2 pr-3">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.color}`}>
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3 text-[#102F4B]">
+                          <p className="font-semibold">{m.reason}</p>
+                          {m.reference && <p className="text-[10px] text-[#526E85]">Ref: {m.reference}</p>}
+                        </td>
+                        <td className="py-2 pr-3 text-[11px] text-[#526E85]">{m.created_by_email}</td>
+                        <td className="py-2 text-right font-bold text-[#102F4B]">{formatMoneyCOP(m.amount)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
@@ -461,13 +743,20 @@ export default function PosSetupPage() {
         }
       >
         <div className="space-y-3">
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setCashForm((f) => ({ ...f, movement_type: "cash_in" }))} className={`flex-1 inline-flex items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold ${cashForm.movement_type === "cash_in" ? "border-[#178C68] bg-[#EBFBF5] text-[#178C68]" : "border-[#CFE4F5] text-[#526E85]"}`}>
-              <ArrowUpCircle size={13} /> Ingreso
-            </button>
-            <button type="button" onClick={() => setCashForm((f) => ({ ...f, movement_type: "cash_out" }))} className={`flex-1 inline-flex items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold ${cashForm.movement_type === "cash_out" ? "border-[#9B2C3F] bg-[#FFF5F6] text-[#9B2C3F]" : "border-[#CFE4F5] text-[#526E85]"}`}>
-              <ArrowDownCircle size={13} /> Retiro
-            </button>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Tipo de movimiento</label>
+            <select
+              value={cashForm.movement_type}
+              onChange={(e) => setCashForm((f) => ({ ...f, movement_type: e.target.value as typeof f.movement_type }))}
+              className="w-full rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs text-[#102F4B]"
+            >
+              <option value="cash_in">Ingreso adicional de efectivo</option>
+              <option value="cash_out">Retiro de efectivo</option>
+              <option value="security_drop">Retiro de seguridad / consignación parcial</option>
+              <option value="adj_in">Ajuste positivo</option>
+              <option value="adj_out">Ajuste negativo</option>
+              <option value="cash_handover">Entrega parcial / total de efectivo</option>
+            </select>
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Monto *</label>
@@ -477,48 +766,129 @@ export default function PosSetupPage() {
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Motivo *</label>
             <input value={cashForm.reason} onChange={(e) => setCashForm((f) => ({ ...f, reason: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
           </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Referencia / Soporte</label>
+            <input value={cashForm.reference} onChange={(e) => setCashForm((f) => ({ ...f, reference: e.target.value }))} placeholder="Opcional (recibo, sobre, etc.)" className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+          </div>
         </div>
       </Modal>
 
-      <Modal
-        open={Boolean(closeShiftTarget)}
+      <PosArqueoCloseModal
+        isOpen={Boolean(closeShiftTarget)}
+        shift={closeShiftTarget}
+        companyId={companyId}
+        denominations={cfgQuery.data?.config.cash_denominations || []}
+        blindCashCount={Boolean(cfgQuery.data?.config.blind_cash_count)}
         onClose={() => setCloseShiftTarget(null)}
-        title="Cerrar turno y arqueo"
-        size="sm"
+        onClosed={() => {
+          void refresh();
+          setCloseShiftTarget(null);
+        }}
+      />
+
+      <Modal
+        open={Boolean(detailShiftId)}
+        onClose={() => setDetailShiftId(null)}
+        title={`Detalle de turno ${detailData?.shift_number || ""}`}
+        size="lg"
         footer={
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setCloseShiftTarget(null)} className="rounded-xl border border-[#CFE4F5] px-4 py-2 text-xs font-bold text-[#102F4B]">
-              Cancelar
-            </button>
+          <div className="flex flex-wrap justify-between gap-2 w-full">
+            <div className="flex flex-wrap gap-2">
+              {detailShiftId && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void openReceiptHtml(detailShiftId, "80mm")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs font-bold text-[#102F4B]"
+                  >
+                    <Printer size={13} /> Tirilla 80mm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openReceiptHtml(detailShiftId, "58mm")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs font-bold text-[#102F4B]"
+                  >
+                    <Printer size={13} /> 58mm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openReceiptPdf(detailShiftId, "letter")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs font-bold text-[#1D74C5]"
+                  >
+                    <FileText size={13} /> Comprobante PDF
+                  </button>
+                </>
+              )}
+            </div>
             <button
               type="button"
-              onClick={async () => {
-                if (!closeShiftTarget) return;
-                await posApi.closeShift(companyId, closeShiftTarget.id, shiftCloseForm);
-                await refresh();
-                setCloseShiftTarget(null);
-                inventoryToast.success("Turno cerrado y arqueo guardado.");
-              }}
+              onClick={() => setDetailShiftId(null)}
               className="rounded-xl bg-[#102F4B] px-4 py-2 text-xs font-bold text-white"
             >
-              Confirmar cierre
+              Cerrar
             </button>
           </div>
         }
       >
-        <div className="space-y-3 text-xs">
-          <p className="rounded-xl bg-[#F8FCFF] p-2.5 text-[#526E85]">
-            Esperado en caja: <strong className="text-[#102F4B]">$ {Number(closeShiftTarget?.expected_cash_amount || 0).toLocaleString("es-CO")}</strong>
-          </p>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Efectivo contado *</label>
-            <input type="number" min="0" value={shiftCloseForm.counted_cash_amount} onChange={(e) => setShiftCloseForm((f) => ({ ...f, counted_cash_amount: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+        {shiftDetailQuery.isLoading ? (
+          <p className="py-6 text-center text-xs text-[#526E85]">Cargando detalle del turno...</p>
+        ) : detailData ? (
+          <div className="space-y-4 text-xs">
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#526E85]">Fondo inicial</p>
+                <p className="mt-1 font-extrabold text-[#102F4B]">{formatMoneyCOP(detailData.reconciliation.opening_cash_amount || 0)}</p>
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#526E85]">Ventas efectivo</p>
+                <p className="mt-1 font-extrabold text-[#178C68]">{formatMoneyCOP(detailData.reconciliation.cash_sales_net || 0)}</p>
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#526E85]">Esperado en caja</p>
+                <p className="mt-1 font-extrabold text-[#102F4B]">
+                  {detailData.blind_mode
+                    ? "Oculto (arqueo ciego)"
+                    : formatMoneyCOP(detailData.reconciliation.reconstructed_expected_cash || 0)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#526E85]">Ventas del turno</p>
+                <p className="mt-1 font-extrabold text-[#1D74C5]">{detailData.sales.length}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-[#E4F0FA] p-3 space-y-1.5">
+                <p className="font-extrabold text-[#102F4B]">Medios de pago del turno</p>
+                {detailData.payments_by_method.length === 0 ? (
+                  <p className="text-[#526E85]">Sin cobros registrados.</p>
+                ) : (
+                  detailData.payments_by_method.map((pm) => (
+                    <div key={pm.name} className="flex justify-between">
+                      <span className="text-[#526E85]">{pm.name} ({pm.count})</span>
+                      <span className="font-bold text-[#102F4B]">{formatMoneyCOP(pm.total)}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="rounded-xl border border-[#E4F0FA] p-3 space-y-1.5">
+                <p className="font-extrabold text-[#102F4B]">Movimientos de efectivo ({detailData.cash_movements.length})</p>
+                {detailData.cash_movements.length === 0 ? (
+                  <p className="text-[#526E85]">Sin movimientos registrados.</p>
+                ) : (
+                  <div className="max-h-36 overflow-y-auto space-y-1">
+                    {detailData.cash_movements.map((m) => (
+                      <div key={m.id} className="flex justify-between">
+                        <span className="text-[#526E85]">{MOVEMENT_TYPE_LABELS[m.movement_type]?.label || m.movement_type}: {m.reason}</span>
+                        <span className="font-bold text-[#102F4B]">{formatMoneyCOP(m.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-[#102F4B]">Observaciones de cierre</label>
-            <input value={shiftCloseForm.closing_notes} onChange={(e) => setShiftCloseForm((f) => ({ ...f, closing_notes: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
-          </div>
-        </div>
+        ) : null}
       </Modal>
 
       <Modal
@@ -624,6 +994,23 @@ export default function PosSetupPage() {
                 <input type="checkbox" checked={cfgForm.print_show_payment_methods} onChange={(e) => setCfgForm((f) => ({ ...f, print_show_payment_methods: e.target.checked }))} />
                 Mostrar medios de pago y cambio
               </label>
+              <div className="sm:col-span-2 border-t border-[#E6F0FA] pt-3 mt-1 space-y-2">
+                <p className="text-xs font-extrabold uppercase tracking-wide text-[#1D74C5]">Control de arqueo y cierre</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#102F4B]">
+                    <input type="checkbox" checked={cfgForm.blind_cash_count} onChange={(e) => setCfgForm((f) => ({ ...f, blind_cash_count: e.target.checked }))} />
+                    Arqueo ciego (ocultar esperado al cajero)
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#102F4B]">
+                    <input type="checkbox" checked={cfgForm.require_supervisor_for_difference} onChange={(e) => setCfgForm((f) => ({ ...f, require_supervisor_for_difference: e.target.checked }))} />
+                    Exigir supervisor si hay diferencia
+                  </label>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#102F4B]">Tolerancia de diferencia (COP)</label>
+                    <input type="number" min={0} value={cfgForm.cash_difference_tolerance} onChange={(e) => setCfgForm((f) => ({ ...f, cash_difference_tolerance: e.target.value }))} className="w-full rounded-xl border border-[#CFE4F5] px-3 py-2 text-xs text-[#102F4B]" />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

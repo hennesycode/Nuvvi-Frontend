@@ -35,6 +35,7 @@ import RadianPage from "@/pages/portal/RadianPage";
 import SuppliersPage from "@/pages/portal/SuppliersPage";
 import SupportDocumentsPage from "@/pages/portal/SupportDocumentsPage";
 import AdjustmentNotesPage from "@/pages/portal/AdjustmentNotesPage";
+import PosReportsPage from "@/pages/portal/PosReportsPage";
 import PosReturnsPage from "@/pages/portal/PosReturnsPage";
 import PosSalesHistoryPage from "@/pages/portal/PosSalesHistoryPage";
 import PosSetupPage from "@/pages/portal/PosSetupPage";
@@ -116,6 +117,7 @@ export function AppRoutes() {
         <Route path="pos/ventas" element={<PosSalesHistoryPage />} />
         <Route path="pos/devoluciones" element={<PosReturnsPage />} />
         <Route path="pos/cajas" element={<PosSetupPage />} />
+        <Route path="pos/reportes" element={<PosReportsPage />} />
         <Route path="facturacion/nueva" element={<InvoiceCreatePage />} />
         <Route path="facturas" element={<Navigate to="/app/facturacion" replace />} />
         <Route path="clientes" element={<PortalClientsPage />} />

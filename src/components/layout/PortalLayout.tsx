@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   ArrowLeftRight,
+  BarChart3,
   Bell,
   Building2,
   ChevronDown,
@@ -107,6 +108,7 @@ const portalSections = [
       { to: "/app/pos/ventas", icon: Receipt, label: "Ventas POS" },
       { to: "/app/pos/devoluciones", icon: RotateCcw, label: "Devoluciones" },
       { to: "/app/pos/cajas", icon: Store, label: "Cajas y turnos" },
+      { to: "/app/pos/reportes", icon: BarChart3, label: "Reportes POS" },
     ],
   },
   {

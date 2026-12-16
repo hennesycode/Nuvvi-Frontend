@@ -25,6 +25,10 @@ export interface PosConfigData {
   print_logo_asset?: string | null;
   auto_print_receipt: boolean;
   require_open_shift: boolean;
+  blind_cash_count?: boolean;
+  require_supervisor_for_difference?: boolean;
+  cash_difference_tolerance?: string;
+  cash_denominations?: number[];
 }
 
 export interface PosEstablishment {
@@ -62,30 +66,119 @@ export interface PosRegister {
 
 export interface PosCashMovement {
   id: string;
-  movement_type: "cash_in" | "cash_out";
+  movement_type: "cash_in" | "cash_out" | "security_drop" | "adj_in" | "adj_out" | "cash_handover";
+  movement_type_label?: string;
   amount: string;
   reason: string;
+  reference?: string;
+  authorized_by_email?: string;
   created_by_email: string;
   created_at: string;
 }
 
 export interface PosShift {
   id: string;
+  shift_number?: string;
   register: string;
   register_name: string;
   terminal_number: string;
   establishment_name: string;
   cashier_email: string;
-  status: "open" | "closed";
+  authorized_by_email?: string;
+  status: "open" | "closing" | "closed";
   opened_at: string;
   closed_at: string | null;
   opening_cash_amount: string;
-  expected_cash_amount: string;
+  expected_cash_amount: string | null;
+  reconciled_expected_cash?: string | null;
+  cash_discrepancy_detected?: boolean;
   counted_cash_amount: string | null;
   cash_difference: string | null;
+  cash_delivered_amount?: string;
+  cash_kept_in_drawer?: string;
+  next_shift_base_amount?: string;
+  denomination_counts?: Record<string, number>;
   opening_notes: string;
   closing_notes: string;
+  difference_reason?: string;
+  pending_fiscal_count_at_close?: number;
   cash_movements: PosCashMovement[];
+  payment_breakdown?: {
+    blind_mode?: boolean;
+    cash_sales_net?: string;
+    card_sales_total?: string;
+    transfer_sales_total?: string;
+    other_sales_total?: string;
+    manual_cash_in?: string;
+    manual_cash_out?: string;
+    cash_refunds_total?: string;
+  };
+}
+
+export interface PosControlCenter {
+  active_registers: number;
+  open_shifts: number;
+  active_cashiers: number;
+  sales_today_total: string;
+  cash_today_total: string;
+  closes_with_difference: number;
+  pending_fiscal_docs: number;
+}
+
+export interface PosReportData {
+  period: string;
+  timezone: string;
+  date_from: string;
+  date_to: string;
+  kpis: {
+    gross_sales: string;
+    discounts_total: string;
+    returns_total: string;
+    net_sales: string;
+    collected_total: string;
+    cash_collected_net: string;
+    average_ticket: string;
+    sales_count: number;
+    pending_fiscal_docs: number;
+  };
+  by_payment_method: Array<{ name: string; category: string; total: string; count: number }>;
+  by_establishment: Array<{ name: string; total: string; count: number }>;
+  by_register: Array<{ name: string; total: string; count: number }>;
+  by_cashier: Array<{ name: string; total: string; count: number }>;
+  by_document_mode: Array<{ mode: string; total: string; count: number }>;
+  top_products: Array<{ product_name: string; variant_sku: string; quantity: string; total: string }>;
+  cash_control: {
+    open_shifts: number;
+    closed_shifts: number;
+    shortages_total: string;
+    overages_total: string;
+  };
+  fiscal_summary: {
+    pos_accepted: number;
+    fev_accepted: number;
+    notes_accepted: number;
+    rejected: number;
+    pending_or_uncertain: number;
+  };
+}
+
+export interface PosSmartRecoverySummary {
+  counts: {
+    pending_sales: number;
+    pending_returns: number;
+    pending_refunds: number;
+    active_reservations: number;
+  };
+  issues: Array<{
+    entity_type: "pos_sale" | "pos_return";
+    entity_id: string;
+    reference: string;
+    fiscal_status: string;
+    cause: string;
+    responsible: string;
+    next_action: string;
+    updated_at: string;
+  }>;
 }
 
 export const posApi = {
@@ -124,15 +217,69 @@ export const posApi = {
   openShift: async (companyId: string, payload: { register_id: string; opening_cash_amount: string; opening_notes?: string }) =>
     (await apiClient.post<PosShift>("/pos/shifts/open/", payload, { params: { company_id: companyId } })).data,
 
-  closeShift: async (companyId: string, shiftId: string, payload: { counted_cash_amount: string; closing_notes?: string }) =>
+  closeShift: async (
+    companyId: string,
+    shiftId: string,
+    payload: {
+      counted_cash_amount?: string;
+      denomination_counts?: Record<string, number>;
+      closing_notes?: string;
+      difference_reason?: string;
+      cash_delivered_amount?: string;
+      cash_kept_in_drawer?: string;
+      next_shift_base_amount?: string;
+      closing_idempotency_key?: string;
+    }
+  ) =>
     (await apiClient.post<PosShift>(`/pos/shifts/${shiftId}/close/`, payload, { params: { company_id: companyId } })).data,
 
   addCashMovement: async (
     companyId: string,
     shiftId: string,
-    payload: { movement_type: "cash_in" | "cash_out"; amount: string; reason: string }
+    payload: {
+      movement_type: "cash_in" | "cash_out" | "security_drop" | "adj_in" | "adj_out" | "cash_handover";
+      amount: string;
+      reason: string;
+      reference?: string;
+    }
   ) =>
     (await apiClient.post<PosCashMovement>(`/pos/shifts/${shiftId}/cash-movements/`, payload, { params: { company_id: companyId } })).data,
+
+  getControlCenter: async (companyId: string) =>
+    (await apiClient.get<PosControlCenter>("/pos/control-center/", { params: { company_id: companyId } })).data,
+
+  getShiftDetail: async (companyId: string, shiftId: string) =>
+    (await apiClient.get<Record<string, unknown>>(`/pos/shifts/${shiftId}/detail/`, { params: { company_id: companyId } })).data,
+
+  fetchShiftCloseReceiptHtml: async (companyId: string, shiftId: string, paperSize?: string) =>
+    (
+      await apiClient.get<string>(`/pos/shifts/${shiftId}/receipt/html/`, {
+        params: { company_id: companyId, paper_size: paperSize || undefined },
+        responseType: "text",
+      })
+    ).data,
+
+  fetchShiftCloseReceiptPdfBlob: async (companyId: string, shiftId: string, paperSize?: string) =>
+    (
+      await apiClient.get<Blob>(`/pos/shifts/${shiftId}/receipt/pdf/`, {
+        params: { company_id: companyId, paper_size: paperSize || undefined },
+        responseType: "blob",
+      })
+    ).data,
+
+  getReports: async (companyId: string, params: Record<string, string | undefined>) =>
+    (await apiClient.get<PosReportData>("/pos/reports/", { params: { company_id: companyId, ...params } })).data,
+
+  exportReportsBlob: async (companyId: string, params: Record<string, string | undefined>, format: "csv" | "xlsx" | "pdf") =>
+    (
+      await apiClient.get<Blob>("/pos/reports/export/", {
+        params: { company_id: companyId, ...params, export_format: format },
+        responseType: "blob",
+      })
+    ).data,
+
+  getSmartRecovery: async (companyId: string) =>
+    (await apiClient.get<PosSmartRecoverySummary>("/pos/smart-recovery/", { params: { company_id: companyId } })).data,
 
   getTerminalContext: async (companyId: string) =>
     (await apiClient.get<PosTerminalContext>("/pos/terminal/context/", { params: { company_id: companyId } })).data,
