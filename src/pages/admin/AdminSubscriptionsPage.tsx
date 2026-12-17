@@ -668,16 +668,22 @@ function SubscriptionsTab({
   });
 
   const createPaymentMutation = useMutation({
-    mutationFn: async () =>
-      (
+    mutationFn: async (explicitAmount?: string) => {
+      const fallbackAmount = String(
+        sub?.planned_period_start && sub.status !== "pending" && sub.pending_plan_change?.price
+          ? sub.pending_plan_change.price
+          : sub?.price_snapshot || ""
+      );
+      return (
         await apiClient.post<SubscriptionPayment>("/subscription-payments/", {
           subscription: activeId,
-          amount: payAmount,
+          amount: explicitAmount || payAmount || fallbackAmount,
           payment_kind: sub?.planned_period_start && sub.status !== "pending" ? "renewal" : "initial",
           payment_method: payMethod,
           provider_reference: payRef,
         })
-      ).data,
+      ).data;
+    },
     onSuccess: async () => {
       setPayAmount("");
       setPayRef("");
@@ -1264,7 +1270,6 @@ function SubscriptionsTab({
                       ? sub.pending_plan_change.price
                       : sub.price_snapshot
                   );
-                  const currentPayAmount = payAmount || expectedSubAmount;
                   return (
                     <div className="space-y-2 border-t border-[#EEF6FC] pt-3">
                       <p className="text-[11px] font-semibold text-[#526E85]">
@@ -1274,16 +1279,12 @@ function SubscriptionsTab({
                         className="grid gap-2 sm:grid-cols-4"
                         onSubmit={(e) => {
                           e.preventDefault();
-                          if (!payAmount) setPayAmount(expectedSubAmount);
-                          createPaymentMutation.mutate();
+                          createPaymentMutation.mutate(expectedSubAmount);
                         }}
                       >
-                        <CurrencyInput
-                          required
-                          value={currentPayAmount}
-                          onChange={setPayAmount}
-                          placeholder="Monto exacto"
-                        />
+                        <div className="flex h-10 items-center rounded-xl border border-[#D9ECFA] bg-[#F4F9FD] px-3 text-sm font-extrabold text-[#102F4B]">
+                          {formatCop(expectedSubAmount, sub.currency)}
+                        </div>
                         <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={inputClass}>
                           <option value="manual">Manual</option>
                           <option value="bank_transfer">Transferencia</option>
@@ -1962,6 +1963,20 @@ function PaymentsTab({
                 createMutation.mutate();
               }}
             >
+                {subscriptions.find((s) => String(s.id) === newSubId) && (() => {
+                  const selected = subscriptions.find((s) => String(s.id) === newSubId)!;
+                  const exactTotal = String(
+                    selected.planned_period_start && selected.status !== "pending" && selected.pending_plan_change?.price
+                      ? selected.pending_plan_change.price
+                      : selected.price_snapshot
+                  );
+                  return (
+                    <div className="rounded-xl border border-[#D9ECFA] bg-[#F4F9FD] px-3.5 py-2.5 text-xs">
+                      <span className="text-[#526E85]">Total exacto del plan adquirido: </span>
+                      <strong className="text-sm font-extrabold text-[#102F4B]">{formatCop(exactTotal, selected.currency)}</strong>
+                    </div>
+                  );
+                })()}
               <SearchableSelect
                 options={subscriptions.map((s) => ({
                   value: String(s.id),
@@ -1970,17 +1985,30 @@ function PaymentsTab({
                   keywords: s.tenant_detail?.nit || "",
                 }))}
                 value={newSubId}
-                onChange={setNewSubId}
+                onChange={(val) => {
+                  setNewSubId(val);
+                  const found = subscriptions.find((s) => String(s.id) === val);
+                  if (found) {
+                    const exact = String(
+                      found.planned_period_start && found.status !== "pending" && found.pending_plan_change?.price
+                        ? found.pending_plan_change.price
+                        : found.price_snapshot
+                    );
+                    setNewAmount(exact);
+                  } else {
+                    setNewAmount("");
+                  }
+                }}
                 placeholder="Selecciona suscripción"
                 searchPlaceholder="Buscar cliente o suscripción..."
                 emptyText="No se encontraron suscripciones"
               />
-              <CurrencyInput
-                required
-                value={newAmount}
-                onChange={setNewAmount}
-                placeholder="Monto"
-              />
+              <div className="flex h-10 items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F4F9FD] px-3 text-sm">
+                <span className="text-xs font-semibold text-[#526E85]">Monto a pagar</span>
+                <strong className="font-extrabold text-[#102F4B]">
+                  {newAmount ? formatCop(newAmount) : "Selecciona una suscripción"}
+                </strong>
+              </div>
               <select value={newMethod} onChange={(e) => setNewMethod(e.target.value)} className={inputClass}>
                 <option value="bank_transfer">Transferencia bancaria</option>
                 <option value="manual">Manual</option>
