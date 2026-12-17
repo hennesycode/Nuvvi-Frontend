@@ -15,7 +15,6 @@ import {
   Bell,
   ChevronDown,
   UserCircle,
-  Palette,
 } from "lucide-react";
 import { useLogout, useCurrentUser } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -52,7 +51,6 @@ const sidebarSections: SidebarSection[] = [
     items: [
       { to: "/admin/usuarios", icon: UserCog, label: "Usuarios", superadminOnly: true },
       { to: "/admin/conexion-proveedor", icon: PlugZap, label: "Conexión proveedor", superadminOnly: true },
-      { to: "/admin/marca-facturacion", icon: Palette, label: "Marca de facturación", superadminOnly: true },
       { to: "/admin/actividad", icon: Activity, label: "Actividad" },
     ],
   },
