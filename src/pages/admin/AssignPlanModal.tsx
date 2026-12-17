@@ -107,6 +107,15 @@ export function AssignPlanModal({
     [bundlesQuery.data]
   );
 
+  const existingSubs = useMemo(
+    () =>
+      (existingSubQuery.data?.results || []).filter(
+        (s) => s.status !== "canceled" && s.status !== "archived" && s.status !== "expired"
+      ),
+    [existingSubQuery.data]
+  );
+  const hasExistingSub = existingSubs.length > 0;
+
   const selectedOffer = useMemo(() => {
     const [kind, id] = offerKey.split(":");
     if (!id) return undefined;
@@ -432,6 +441,12 @@ export function AssignPlanModal({
             />
           </div>
 
+          {hasExistingSub && (
+            <div className="rounded-xl border border-[#F3C5CE] bg-[#FDEEEF] px-4 py-3 text-xs font-semibold text-[#9B2C3F]">
+              Esta empresa ya tiene una suscripción registrada (#{existingSubs[0].id} · {existingSubs[0].plan_snapshot?.name || "Plan"}). No puedes crear una segunda suscripción; administra o cambia su plan desde <strong>Suscripciones</strong>.
+            </div>
+          )}
+
           {commercialRate !== "" && Number.isFinite(Number(commercialRate)) && (
             <div className="flex items-center justify-between rounded-xl bg-[#E8F0FE]/60 px-4 py-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#244A6B]">
@@ -455,7 +470,7 @@ export function AssignPlanModal({
             </Button>
             <Button
               type="submit"
-              disabled={assignMutation.isPending || !offerKey || !commercialRate || !company.tenant}
+              disabled={assignMutation.isPending || !offerKey || !commercialRate || !company.tenant || hasExistingSub}
               className="gap-2 rounded-xl bg-[#246FC1] text-white hover:bg-[#1D5FA8]"
             >
               {assignMutation.isPending ? (

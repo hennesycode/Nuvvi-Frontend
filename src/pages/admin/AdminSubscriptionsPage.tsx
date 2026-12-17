@@ -133,6 +133,7 @@ const historyActionLabels: Record<string, string> = {
   matias_quota_synced: "Cuota MATIAS sincronizada",
   matias_quota_sync_error: "Error al sincronizar cuota MATIAS",
   matias_quota_deleted: "Cuota MATIAS eliminada",
+  documents_granted: "Documentos adicionales agregados",
   grace_expired: "Período de gracia vencido",
   past_due: "Suscripción vencida (en mora)",
   refund_coverage_lost: "Cobertura perdida por reembolso",
@@ -525,9 +526,19 @@ function SubscriptionsTab({
   const [offer, setOffer] = useState("");
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   const [agreedPrice, setAgreedPrice] = useState("");
+  const [effectiveMode, setEffectiveMode] = useState<"immediate" | "next_period">("next_period");
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState("manual");
   const [payRef, setPayRef] = useState("");
+  const [grantOpen, setGrantOpen] = useState(false);
+  const [grantCount, setGrantCount] = useState("5");
+  const [grantReason, setGrantReason] = useState("");
+  const [grantValidity, setGrantValidity] = useState<"current_period" | "1_month" | "3_months" | "1_year" | "custom">("1_month");
+  const [grantCustomDate, setGrantCustomDate] = useState("");
+  const [grantPaid, setGrantPaid] = useState(false);
+  const [grantAmount, setGrantAmount] = useState("");
+  const [grantMethod, setGrantMethod] = useState("manual");
+  const [grantRef, setGrantRef] = useState("");
   const [reviewId, setReviewId] = useState<number | null>(null);
   const [reviewDecision, setReviewDecision] = useState<"confirm" | "reject">("confirm");
   const [reviewDate, setReviewDate] = useState(() => new Date().toISOString().slice(0, 16));
@@ -587,26 +598,53 @@ function SubscriptionsTab({
   const changePlanMutation = useMutation({
     mutationFn: async () => {
       const [kind, id] = offer.split(":");
-      const effectiveMode =
-        sub && (sub.status === "active" || sub.status === "past_due") ? "next_period" : "immediate";
+      const mode =
+        sub && (sub.status === "active" || sub.status === "past_due") ? effectiveMode : "immediate";
       const body: Record<string, unknown> = {
         [kind]: Number(id),
         billing_cycle: cycle,
-        effective_mode: effectiveMode,
+        effective_mode: mode,
       };
       if (agreedPrice.trim()) body.agreed_price = agreedPrice.trim();
       return (await apiClient.post(`/subscriptions/${activeId}/change-plan/`, body)).data;
     },
     onSuccess: async () => {
-      const wasActive = sub && (sub.status === "active" || sub.status === "past_due");
+      const isNext = sub && (sub.status === "active" || sub.status === "past_due") && effectiveMode === "next_period";
       setOffer("");
       setAgreedPrice("");
       await onRefresh(activeId);
       toast.success(
-        wasActive
+        isNext
           ? "Cambio programado para el próximo período sin afectar el período ni pagos actuales."
-          : "Plan y tarifa actualizados."
+          : "Plan actualizado de inmediato y documentos disponibles acumulados."
       );
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+
+  const grantDocumentsMutation = useMutation({
+    mutationFn: async () =>
+      (
+        await apiClient.post(`/subscriptions/${activeId}/grant-documents/`, {
+          documents_count: Number(grantCount),
+          reason: grantReason.trim(),
+          validity_preset: grantValidity,
+          expires_at: grantValidity === "custom" ? grantCustomDate : undefined,
+          paid: grantPaid,
+          amount: grantPaid ? grantAmount : "0",
+          payment_method: grantMethod,
+          provider_reference: grantRef.trim(),
+        })
+      ).data,
+    onSuccess: async () => {
+      setGrantOpen(false);
+      setGrantCount("5");
+      setGrantReason("");
+      setGrantPaid(false);
+      setGrantAmount("");
+      setGrantRef("");
+      await onRefresh(activeId);
+      toast.success("Documentos adicionales agregados al plan y registrados en el historial.");
     },
     onError: (e) => toast.error(apiError(e)),
   });
@@ -977,6 +1015,16 @@ function SubscriptionsTab({
                     >
                       Actualizar consumo
                     </button>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => setGrantOpen(true)}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#178C68] px-3 text-xs font-bold text-white hover:bg-[#137456]"
+                      >
+                        <Plus size={13} />
+                        Agregar documentos
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1210,41 +1258,55 @@ function SubscriptionsTab({
                   )}
                 </div>
 
-                {canFinance && (
-                  <form
-                    className="grid gap-2 border-t border-[#EEF6FC] pt-3 sm:grid-cols-4"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      createPaymentMutation.mutate();
-                    }}
-                  >
-                    <CurrencyInput
-                      required
-                      value={payAmount}
-                      onChange={setPayAmount}
-                      placeholder="Monto"
-                    />
-                    <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={inputClass}>
-                      <option value="manual">Manual</option>
-                      <option value="bank_transfer">Transferencia</option>
-                      <option value="cash">Efectivo</option>
-                      <option value="card">Tarjeta</option>
-                    </select>
-                    <input
-                      value={payRef}
-                      onChange={(e) => setPayRef(e.target.value)}
-                      placeholder="Referencia"
-                      className={inputClass}
-                    />
-                    <Button
-                      type="submit"
-                      disabled={createPaymentMutation.isPending}
-                      className="rounded-xl bg-[#246FC1] text-white"
-                    >
-                      + Registrar
-                    </Button>
-                  </form>
-                )}
+                {canFinance && (() => {
+                  const expectedSubAmount = String(
+                    sub.planned_period_start && sub.status !== "pending" && sub.pending_plan_change?.price
+                      ? sub.pending_plan_change.price
+                      : sub.price_snapshot
+                  );
+                  const currentPayAmount = payAmount || expectedSubAmount;
+                  return (
+                    <div className="space-y-2 border-t border-[#EEF6FC] pt-3">
+                      <p className="text-[11px] font-semibold text-[#526E85]">
+                        Valor exacto de la suscripción: <strong className="text-[#102F4B]">{formatCop(expectedSubAmount, sub.currency)}</strong> (no permite montos arbitrarios; para recargas de documentos usa <em>Agregar documentos</em>).
+                      </p>
+                      <form
+                        className="grid gap-2 sm:grid-cols-4"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!payAmount) setPayAmount(expectedSubAmount);
+                          createPaymentMutation.mutate();
+                        }}
+                      >
+                        <CurrencyInput
+                          required
+                          value={currentPayAmount}
+                          onChange={setPayAmount}
+                          placeholder="Monto exacto"
+                        />
+                        <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={inputClass}>
+                          <option value="manual">Manual</option>
+                          <option value="bank_transfer">Transferencia</option>
+                          <option value="cash">Efectivo</option>
+                          <option value="card">Tarjeta</option>
+                        </select>
+                        <input
+                          value={payRef}
+                          onChange={(e) => setPayRef(e.target.value)}
+                          placeholder="Referencia"
+                          className={inputClass}
+                        />
+                        <Button
+                          type="submit"
+                          disabled={createPaymentMutation.isPending}
+                          className="rounded-xl bg-[#246FC1] text-white"
+                        >
+                          + Registrar
+                        </Button>
+                      </form>
+                    </div>
+                  );
+                })()}
               </section>
 
               {/* Change plan & Contractual history */}
@@ -1290,13 +1352,45 @@ function SubscriptionsTab({
                           placeholder="Tarifa pactada"
                         />
                       </div>
+                      {(sub.status === "active" || sub.status === "past_due") && (
+                        <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setEffectiveMode("immediate")}
+                            className={cn(
+                              "rounded-lg px-2.5 py-2 text-left font-bold transition",
+                              effectiveMode === "immediate"
+                                ? "bg-white text-[#246FC1] shadow-sm"
+                                : "text-[#526E85] hover:text-[#102F4B]"
+                            )}
+                          >
+                            <span className="block">Inmediato</span>
+                            <span className="block text-[10px] font-medium text-[#6C8398]">Suma docs disponibles</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEffectiveMode("next_period")}
+                            className={cn(
+                              "rounded-lg px-2.5 py-2 text-left font-bold transition",
+                              effectiveMode === "next_period"
+                                ? "bg-white text-[#246FC1] shadow-sm"
+                                : "text-[#526E85] hover:text-[#102F4B]"
+                            )}
+                          >
+                            <span className="block">Próximo período</span>
+                            <span className="block text-[10px] font-medium text-[#6C8398]">Al renovar</span>
+                          </button>
+                        </div>
+                      )}
                       <Button
                         type="submit"
                         disabled={!offer || changePlanMutation.isPending}
                         className="w-full rounded-xl bg-[#246FC1] text-white"
                       >
                         {sub.status === "active" || sub.status === "past_due"
-                          ? "Programar para próximo período"
+                          ? effectiveMode === "immediate"
+                            ? "Aplicar cambio inmediato"
+                            : "Programar para próximo período"
                           : "Aplicar cambio"}
                       </Button>
                     </form>
@@ -1319,6 +1413,23 @@ function SubscriptionsTab({
                                 {statusLabels[h.from_status] || h.from_status} → {statusLabels[h.to_status] || h.to_status}
                               </p>
                             )}
+                            {h.action === "documents_granted" && h.details && (
+                              <p className="text-[#39566F]">
+                                +{String(h.details.documents_added || 0)} docs · {String(h.details.reason || "")}
+                                {h.details.paid ? ` · Pagó ${formatCop(String(h.details.amount || 0))}` : " · Cortesía"}
+                              </p>
+                            )}
+                            {h.action === "plan_changed" && h.details?.accumulated_documents ? (
+                              <p className="text-[#178C68] font-semibold">
+                                +{String(h.details.accumulated_documents)} docs acumulados del plan anterior
+                              </p>
+                            ) : null}
+                            {h.action === "payment_created" && h.details?.amount && (
+                              <p className="text-[#6C8398]">
+                                {formatCop(String(h.details.amount))} · {String(h.details.payment_method || "manual")}
+                                {h.details.reference ? ` · Ref: ${String(h.details.reference)}` : ""}
+                              </p>
+                            )}
                           </div>
                           <span className="shrink-0 text-[#6C8398]">{formatDate(h.created_at)}</span>
                         </div>
@@ -1333,6 +1444,135 @@ function SubscriptionsTab({
           ) : null}
         </div>
       </div>
+
+      <Modal
+        open={grantOpen}
+        onClose={() => !grantDocumentsMutation.isPending && setGrantOpen(false)}
+        title="Agregar documentos adicionales"
+        size="md"
+        busy={grantDocumentsMutation.isPending}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={grantDocumentsMutation.isPending}
+              onClick={() => setGrantOpen(false)}
+              className="rounded-xl border-[#D9ECFA]"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                grantDocumentsMutation.isPending ||
+                Number(grantCount) < 1 ||
+                grantReason.trim().length < 3 ||
+                (grantValidity === "custom" && !grantCustomDate) ||
+                (grantPaid && Number(grantAmount) <= 0)
+              }
+              onClick={() => grantDocumentsMutation.mutate()}
+              className="rounded-xl bg-[#178C68] text-white hover:bg-[#137456]"
+            >
+              {grantDocumentsMutation.isPending ? "Agregando..." : "Confirmar y agregar"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          <div>
+            <p className="font-bold text-[#102F4B]">Cantidad de documentos</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {["5", "10", "25", "50", "100"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setGrantCount(preset)}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 font-bold transition",
+                    grantCount === preset
+                      ? "border-[#246FC1] bg-[#E8F0FE] text-[#246FC1]"
+                      : "border-[#D9ECFA] bg-white text-[#526E85]"
+                  )}
+                >
+                  +{preset}
+                </button>
+              ))}
+            </div>
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              value={grantCount}
+              onChange={(e) => setGrantCount(e.target.value)}
+              className={`${inputClass} mt-2`}
+              placeholder="Cantidad personalizada"
+            />
+          </div>
+
+          <div>
+            <label className="font-bold text-[#102F4B]">Motivo</label>
+            <input
+              value={grantReason}
+              onChange={(e) => setGrantReason(e.target.value)}
+              placeholder="Ej. Recarga adicional acordada, cortesía soporte, ampliación temporal"
+              className={`${inputClass} mt-1`}
+            />
+          </div>
+
+          <div>
+            <label className="font-bold text-[#102F4B]">Vigencia de los documentos</label>
+            <select
+              value={grantValidity}
+              onChange={(e) => setGrantValidity(e.target.value as typeof grantValidity)}
+              className={`${inputClass} mt-1`}
+            >
+              <option value="1_month">1 mes (30 días)</option>
+              <option value="3_months">3 meses (90 días)</option>
+              <option value="1_year">1 año (365 días)</option>
+              <option value="current_period">Mismo vencimiento del período actual</option>
+              <option value="custom">Fecha personalizada</option>
+            </select>
+            {grantValidity === "custom" && (
+              <input
+                type="date"
+                value={grantCustomDate}
+                onChange={(e) => setGrantCustomDate(e.target.value)}
+                className={`${inputClass} mt-2`}
+              />
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3 space-y-2.5">
+            <label className="flex items-center gap-2 font-bold text-[#102F4B]">
+              <input
+                type="checkbox"
+                checked={grantPaid}
+                onChange={(e) => setGrantPaid(e.target.checked)}
+                className="h-4 w-4 rounded border-[#D9ECFA] text-[#246FC1]"
+              />
+              ¿El cliente pagó por estos documentos adicionales?
+            </label>
+            {grantPaid && (
+              <div className="grid gap-2 sm:grid-cols-3">
+                <CurrencyInput value={grantAmount} onChange={setGrantAmount} placeholder="Monto pagado" />
+                <select value={grantMethod} onChange={(e) => setGrantMethod(e.target.value)} className={inputClass}>
+                  <option value="manual">Manual</option>
+                  <option value="bank_transfer">Transferencia</option>
+                  <option value="cash">Efectivo</option>
+                  <option value="card">Tarjeta</option>
+                </select>
+                <input
+                  value={grantRef}
+                  onChange={(e) => setGrantRef(e.target.value)}
+                  placeholder="Referencia"
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(deleteTarget)}
