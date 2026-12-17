@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
@@ -243,20 +245,29 @@ export function ApiKeysSection({ companyId, canManage, companyName }: ApiKeysSec
           </div>
         </div>
 
-        {canManage && sectionTab === "keys" && (
-          <button
-            type="button"
-            onClick={() => {
-              setKeyName("");
-              setNameTouched(false);
-              setCreateOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#246FC1] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1F5FA8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]"
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/facturacion/api/documentacion"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2.5 text-xs font-bold text-[#102F4B] transition hover:bg-[#F1F8FF]"
           >
-            <Plus size={15} />
-            Generar nueva API Key
-          </button>
-        )}
+            <BookOpen size={14} className="text-[#246FC1]" />
+            Documentación API
+          </Link>
+          {canManage && sectionTab === "keys" && (
+            <button
+              type="button"
+              onClick={() => {
+                setKeyName("");
+                setNameTouched(false);
+                setCreateOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#246FC1] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1F5FA8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]"
+            >
+              <Plus size={15} />
+              Generar nueva API Key
+            </button>
+          )}
+        </div>
       </div>
 
       {canManage && (

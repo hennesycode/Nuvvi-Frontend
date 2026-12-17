@@ -44,6 +44,7 @@ import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LegalPlaceholderPage } from "@/pages/LegalPlaceholderPage";
+import { ApiDocsPage } from "@/pages/ApiDocsPage";
 
 const legalRoutes = [
   "terminos-y-condiciones",
@@ -71,6 +72,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/facturacion/api/documentacion" element={<ApiDocsPage />} />
       <Route path="/crear-contrasena/:token" element={<CreatePasswordPage />} />
       {legalRoutes.map((path) => (
         <Route key={path} path={`/${path}`} element={<LegalPlaceholderPage />} />
