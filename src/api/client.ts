@@ -1,5 +1,20 @@
 import axios from "axios";
 import { API_URL } from "@/config/env";
+import type { QuotaExhaustedEventDetail } from "@/components/ui/QuotaExhaustedModal";
+
+export const QUOTA_EXHAUSTED_EVENT = "nuvvi:quota-exhausted";
+
+export function dispatchQuotaExhausted(detail: QuotaExhaustedEventDetail) {
+  window.dispatchEvent(new CustomEvent<QuotaExhaustedEventDetail>(QUOTA_EXHAUSTED_EVENT, { detail }));
+}
+
+function extractQuotaDetail(data: any): QuotaExhaustedEventDetail {
+  return {
+    message: typeof data?.detail === "string" ? data.detail : Array.isArray(data?.blocking) ? data.blocking[0] : undefined,
+    code: typeof data?.code === "string" ? data.code : typeof data?.quota_code === "string" ? data.quota_code : "quota_exhausted",
+    quota_info: data?.quota_info,
+  };
+}
 
 const apiClient = axios.create({
   baseURL: API_URL,
@@ -21,7 +36,13 @@ apiClient.interceptors.request.use((config) => {
 });
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const data = response?.data;
+    if (data && typeof data === "object" && data.quota_exhausted === true) {
+      dispatchQuotaExhausted(extractQuotaDetail(data));
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 
@@ -46,6 +67,19 @@ apiClient.interceptors.response.use(
           window.dispatchEvent(new Event("nuvvi:session-expired"));
         }
       }
+    }
+
+    const res = error.response;
+    const errData = res?.data;
+    const errCode = errData?.code;
+    if (
+      res &&
+      (res.status === 402 ||
+        errData?.quota_exhausted === true ||
+        errCode === "quota_exhausted" ||
+        errCode === "quota_missing")
+    ) {
+      dispatchQuotaExhausted(extractQuotaDetail(errData));
     }
 
     return Promise.reject(error);

@@ -22,6 +22,7 @@ type Resolution = {
 type RangesResponse = { resolutions: Resolution[]; warnings: string[]; source: string; environment: string };
 type PreparationResponse = {
   prepared: boolean;
+  quota_exhausted?: boolean;
   preparation_id?: string;
   document_uuid?: string;
   payload_hash?: string;
@@ -129,7 +130,7 @@ export function FiscalPreparationModal({
       if (data.prepared) {
         inventoryToast.success("Factura preparada", "Documento fiscal generado localmente; aún no se ha emitido.");
         onPrepared?.();
-      } else {
+      } else if (!data.quota_exhausted) {
         inventoryToast.error("Preparación bloqueada", data.blocking?.[0] || "Corrige los datos señalados.");
       }
     },

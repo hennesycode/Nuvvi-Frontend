@@ -1165,7 +1165,9 @@ export function InvoiceCreatePage() {
         if (!prepared.prepared) {
           setConfirmData(null);
           setMessage(prepared.blocking?.[0] || "Revisa la preparación fiscal de la factura.");
-          inventoryToast.error("Preparación bloqueada", prepared.blocking?.[0] || "Corrige los datos fiscales.");
+          if (!prepared.quota_exhausted) {
+            inventoryToast.error("Preparación bloqueada", prepared.blocking?.[0] || "Corrige los datos fiscales.");
+          }
           setFiscalOpen(true);
           return;
         }
