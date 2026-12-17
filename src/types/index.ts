@@ -119,6 +119,24 @@ export interface PlanCategory {
   created_at: string;
 }
 
+export interface MatiasQuotaBreakdown {
+  nuvvi_validated_total: number;
+  in_flight_committed: number;
+  external_or_unlinked: number;
+  by_module: Array<{
+    module: string;
+    label: string;
+    count: number;
+    total: number;
+  }>;
+  by_location: Array<{
+    company: string;
+    location: string;
+    count: number;
+    total: number;
+  }>;
+}
+
 export interface MatiasQuotaInfo {
   sync_status: "not_synced" | "synced" | "error" | "deleted";
   quota_id: number | null;
@@ -127,12 +145,14 @@ export interface MatiasQuotaInfo {
   rollover_expires_at: string | null;
   assigned_documents: number;
   consumed_documents: number;
+  committed_documents?: number;
   available_documents: number;
   consumption_percent: number;
   start_date: string | null;
   end_date: string | null;
   last_synced_at: string | null;
   sync_error: string;
+  breakdown?: MatiasQuotaBreakdown | null;
 }
 
 export interface Subscription {

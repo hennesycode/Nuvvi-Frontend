@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { CreditCard, FileText, RefreshCw, Users, Wallet } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CreditCard, FileText, MapPin, RefreshCw, Users, Wallet } from "lucide-react";
+import apiClient from "@/api/client";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
+import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { cn } from "@/lib/utils";
 
 const statusLabels: Record<string, string> = {
@@ -29,7 +33,23 @@ function formatCop(value?: string | number | null) {
 
 export function PortalSubscriptionPage() {
   const { portal, isLoading } = useOutletContext<{ portal?: PortalContextData; isLoading: boolean }>();
+  const queryClient = useQueryClient();
+  const [syncing, setSyncing] = useState(false);
   const sub = portal?.subscription;
+
+  const handleSyncQuota = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      await apiClient.get("/auth/portal-context/", { params: { sync_quota: 1 } });
+      await queryClient.invalidateQueries({ queryKey: ["portal-context"] });
+      inventoryToast.success("Consumo sincronizado con MATIAS.");
+    } catch {
+      inventoryToast.error("No se pudo sincronizar el consumo con MATIAS.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -108,11 +128,30 @@ export function PortalSubscriptionPage() {
       </section>
 
       <section className="rounded-2xl border border-[#D9ECFA] bg-white p-6 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
-          <FileText size={16} className="text-[#246FC1]" />
-          Cuota de documentos electrónicos
-        </h3>
-        <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
+              <FileText size={16} className="text-[#246FC1]" />
+              Cuota de documentos electrónicos
+            </h3>
+            {sub.quota.last_synced_at && (
+              <p className="mt-0.5 text-[11px] text-[#6C8398]">
+                Última sincronización MATIAS: {formatDate(sub.quota.last_synced_at)}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => void handleSyncQuota()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3 py-1.5 text-xs font-bold text-[#102F4B] hover:bg-[#F4F9FE] disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={syncing ? "animate-spin" : ""} />
+            {syncing ? "Sincronizando..." : "Sincronizar con MATIAS"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
           <div className="rounded-xl bg-[#F8FCFF] p-3.5">
             <span className="text-[#6C8398]">Asignados</span>
             <p className="mt-1 text-base font-extrabold text-[#102F4B]">{sub.quota.assigned_documents}</p>
@@ -120,6 +159,10 @@ export function PortalSubscriptionPage() {
           <div className="rounded-xl bg-[#F8FCFF] p-3.5">
             <span className="text-[#6C8398]">Consumidos</span>
             <p className="mt-1 text-base font-extrabold text-[#102F4B]">{sub.quota.consumed_documents}</p>
+          </div>
+          <div className="rounded-xl bg-[#F8FCFF] p-3.5">
+            <span className="text-[#6C8398]">En proceso</span>
+            <p className="mt-1 text-base font-extrabold text-[#B97812]">{sub.quota.committed_documents ?? 0}</p>
           </div>
           <div className="rounded-xl bg-[#F8FCFF] p-3.5">
             <span className="text-[#6C8398]">Disponibles</span>
@@ -136,6 +179,52 @@ export function PortalSubscriptionPage() {
             style={{ width: `${Math.min(100, sub.quota.consumption_percent)}%` }}
           />
         </div>
+
+        {sub.quota.breakdown && (
+          <div className="grid gap-4 border-t border-[#EEF6FC] pt-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#526E85]">Origen por tipo de documento</p>
+              <div className="space-y-1.5 text-xs">
+                {sub.quota.breakdown.by_module.map((m) => (
+                  <div key={m.module} className="flex items-center justify-between rounded-lg bg-[#F8FCFF] px-3 py-2">
+                    <span className="text-[#39566F]">{m.module}</span>
+                    <span className="font-bold text-[#102F4B]">{m.count}</span>
+                  </div>
+                ))}
+                {sub.quota.breakdown.external_or_unlinked > 0 && (
+                  <div className="flex items-center justify-between rounded-lg bg-[#FFF8E6] px-3 py-2">
+                    <span className="text-[#8A5A12]">Emitidos en MATIAS fuera de este listado</span>
+                    <span className="font-bold text-[#8A5A12]">{sub.quota.breakdown.external_or_unlinked}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#526E85]">
+                <MapPin size={12} className="text-[#246FC1]" /> Origen por empresa y ubicación
+              </p>
+              {sub.quota.breakdown.by_location.length === 0 ? (
+                <p className="text-xs text-[#6C8398]">Aún no hay documentos validados con ubicación asociada.</p>
+              ) : (
+                <div className="space-y-1.5 text-xs">
+                  {sub.quota.breakdown.by_location.map((loc) => (
+                    <div key={`${loc.company}-${loc.location}`} className="flex items-center justify-between rounded-lg bg-[#F8FCFF] px-3 py-2">
+                      <div>
+                        <p className="font-semibold text-[#102F4B]">{loc.location}</p>
+                        <p className="text-[10px] text-[#6C8398]">{loc.company}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-[#102F4B]">{loc.count} docs</p>
+                        <p className="text-[10px] text-[#6C8398]">{formatCop(loc.total)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-[#D9ECFA] bg-white p-6 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-3">

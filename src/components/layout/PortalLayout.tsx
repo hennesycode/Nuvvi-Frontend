@@ -66,10 +66,19 @@ export interface PortalContextData {
     quota: {
       assigned_documents: number;
       consumed_documents: number;
+      committed_documents?: number;
       available_documents: number;
       consumption_percent: number;
       rollover_documents: number;
       sync_status: string;
+      last_synced_at?: string | null;
+      breakdown?: {
+        by_module: Array<{ module: string; count: number }>;
+        by_location: Array<{ company: string; location: string; count: number; total: number }>;
+        nuvvi_validated_total: number;
+        in_flight_committed: number;
+        external_or_unlinked: number;
+      };
     };
     payments: Array<{
       id: number;
