@@ -1167,8 +1167,8 @@ export function InvoiceCreatePage() {
           setMessage(prepared.blocking?.[0] || "Revisa la preparación fiscal de la factura.");
           if (!prepared.quota_exhausted) {
             inventoryToast.error("Preparación bloqueada", prepared.blocking?.[0] || "Corrige los datos fiscales.");
+            setFiscalOpen(true);
           }
-          setFiscalOpen(true);
           return;
         }
       }
@@ -1190,9 +1190,19 @@ export function InvoiceCreatePage() {
       setProgressOpen(true);
       await queryClient.invalidateQueries({ queryKey: ["invoice-emission", companyId, confirmData.invoiceId] });
     } catch (error: any) {
+      const errData = error?.response?.data;
+      const isQuota =
+        error?.response?.status === 402 ||
+        errData?.quota_exhausted === true ||
+        errData?.code === "quota_exhausted" ||
+        errData?.code === "quota_missing";
       const detail = safeErrorMessage(error, "No se pudo emitir la factura.");
       setMessage(detail);
-      inventoryToast.error("No se pudo emitir", detail);
+      if (isQuota) {
+        setConfirmData(null);
+      } else {
+        inventoryToast.error("No se pudo emitir", detail);
+      }
     } finally {
       setEmissionBusy(false);
     }

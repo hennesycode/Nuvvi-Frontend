@@ -130,12 +130,24 @@ export function FiscalPreparationModal({
       if (data.prepared) {
         inventoryToast.success("Factura preparada", "Documento fiscal generado localmente; aún no se ha emitido.");
         onPrepared?.();
-      } else if (!data.quota_exhausted) {
+      } else if (data.quota_exhausted) {
+        onClose();
+      } else {
         inventoryToast.error("Preparación bloqueada", data.blocking?.[0] || "Corrige los datos señalados.");
       }
     },
     onError: (error: any) => {
-      const detail = inventoryApiError(error?.response?.data) || "No se pudo preparar la factura.";
+      const errData = error?.response?.data;
+      const isQuota =
+        error?.response?.status === 402 ||
+        errData?.quota_exhausted === true ||
+        errData?.code === "quota_exhausted" ||
+        errData?.code === "quota_missing";
+      if (isQuota) {
+        onClose();
+        return;
+      }
+      const detail = inventoryApiError(errData) || "No se pudo preparar la factura.";
       setResult({ prepared: false, detail: String(detail).slice(0, 300) });
       inventoryToast.error("No se pudo preparar", String(detail).slice(0, 300));
     },
