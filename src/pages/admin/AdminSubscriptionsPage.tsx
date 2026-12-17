@@ -1417,7 +1417,7 @@ function SubscriptionsTab({
               variant="outline"
               disabled={grantDocumentsMutation.isPending}
               onClick={() => setGrantOpen(false)}
-              className="rounded-xl border-[#D9ECFA]"
+              className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F1F8FF] hover:text-[#102F4B]"
             >
               Cancelar
             </Button>
@@ -1539,6 +1539,8 @@ function SubscriptionsTab({
           if (!deletePaymentMutation.isPending) setDeletePaymentTarget(null);
         }}
         title="Eliminar pago"
+        description="Esta acción quedará registrada en el historial contractual."
+        icon={<Trash2 size={18} />}
         size="sm"
         busy={deletePaymentMutation.isPending}
         footer={
@@ -1548,7 +1550,7 @@ function SubscriptionsTab({
               variant="outline"
               disabled={deletePaymentMutation.isPending}
               onClick={() => setDeletePaymentTarget(null)}
-              className="rounded-xl border-[#D9ECFA]"
+              className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F1F8FF] hover:text-[#102F4B]"
             >
               Cancelar
             </Button>
@@ -1933,7 +1935,7 @@ function PaymentsTab({
                 className={inputClass}
               />
               <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setReviewPayment(null)} className="rounded-xl">
+                <Button type="button" variant="outline" onClick={() => setReviewPayment(null)} className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F1F8FF] hover:text-[#102F4B]">
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={verifyMutation.isPending} className="rounded-xl bg-[#246FC1] text-white">
@@ -2022,7 +2024,7 @@ function PaymentsTab({
                 className={inputClass}
               />
               <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setNewOpen(false)} className="rounded-xl">
+                <Button type="button" variant="outline" onClick={() => setNewOpen(false)} className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F1F8FF] hover:text-[#102F4B]">
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={createMutation.isPending} className="rounded-xl bg-[#246FC1] text-white">
