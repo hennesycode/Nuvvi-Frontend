@@ -29,6 +29,7 @@ import { inventoryApiError } from "./inventoryValidation";
 import { AppearanceModal } from "./billing/AppearanceModal";
 import { RadianConfigPanel } from "@/components/radian/RadianConfigPanel";
 import { SupportDocConfigSection } from "@/components/support/SupportDocConfigSection";
+import { ApiKeysSection } from "@/components/config/ApiKeysSection";
 
 type ConfigTab = "dian" | "company" | "certificate" | "numbering" | "radian";
 
@@ -327,14 +328,21 @@ export function CompanyConfigPage() {
   const envMeta = ENV_BADGE[data?.profile.dian_environment || "sandbox"] || ENV_BADGE.sandbox;
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-8">
+      <section
+        aria-labelledby="dian-config-heading"
+        className="space-y-5 rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_8px_24px_rgba(16,47,75,0.04)] sm:p-6"
+      >
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EEF6FC] pb-4">
         <div className="flex items-center gap-3">
           <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#E8F0FE] text-[#246FC1]">
             <ShieldCheck size={22} />
           </div>
           <div>
-            <h1 className="text-xl font-extrabold text-[#102F4B]">Configuración y Habilitación DIAN</h1>
+            <span className="inline-block rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#246FC1]">
+              Sección 1 · Facturación electrónica DIAN
+            </span>
+            <h1 id="dian-config-heading" className="mt-1 text-xl font-extrabold text-[#102F4B]">Configuración y Habilitación DIAN</h1>
             <p className="text-xs text-[#526E85]">
               {activeCompany?.legal_name} · NIT {activeCompany?.nit}
             </p>
@@ -802,6 +810,15 @@ export function CompanyConfigPage() {
 
       {companyId && (
         <AppearanceModal open={appearanceOpen} onClose={() => setAppearanceOpen(false)} companyId={companyId} companyName={activeCompany?.legal_name || ""} />
+      )}
+      </section>
+
+      {companyId && (
+        <ApiKeysSection
+          companyId={companyId}
+          canManage={canManage}
+          companyName={activeCompany?.legal_name}
+        />
       )}
     </div>
   );
