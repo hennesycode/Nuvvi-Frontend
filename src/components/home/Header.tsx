@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, ChevronRight } from "lucide-react";
+import { Menu, ChevronRight, ChevronDown } from "lucide-react";
 import { MobileMenu } from "./MobileMenu";
 
 const navLinks = [
@@ -67,11 +67,54 @@ export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const megaContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const openMega = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setMegaOpen(true);
+  };
+
+  const scheduleCloseMega = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setMegaOpen(false);
+      closeTimerRef.current = null;
+    }, 140);
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMegaOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        megaContainerRef.current &&
+        !megaContainerRef.current.contains(e.target as Node)
+      ) {
+        setMegaOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -106,22 +149,29 @@ export function Header() {
             <span className="text-[#102F4B] font-bold text-lg tracking-tight font-manrope">NUVVI</span>
           </button>
 
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Navegación principal">
+          <nav className="hidden lg:flex items-center gap-1 relative" aria-label="Navegación principal">
             {navLinks.map((link) =>
               link.hasMega ? (
                 <div
                   key={link.label}
-                  className="relative"
-                  onMouseEnter={() => setMegaOpen(true)}
-                  onMouseLeave={() => setMegaOpen(false)}
+                  ref={megaContainerRef}
+                  onMouseEnter={openMega}
+                  onMouseLeave={scheduleCloseMega}
                 >
                   <button
-                    onClick={() => setMegaOpen(!megaOpen)}
-                    className={`px-3.5 py-2 rounded-lg text-[15px] font-medium transition-colors ${
+                    type="button"
+                    aria-expanded={megaOpen}
+                    aria-haspopup="true"
+                    onClick={() => (megaOpen ? setMegaOpen(false) : openMega())}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[15px] font-medium transition-colors ${
                       megaOpen ? "text-[#246FC1] bg-[#EDF8FF]" : "text-[#39566F] hover:text-[#102F4B] hover:bg-[#F8FCFF]"
                     }`}
                   >
-                    {link.label}
+                    <span>{link.label}</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${megaOpen ? "rotate-180" : ""}`}
+                    />
                   </button>
                   <AnimatePresence>
                     {megaOpen && <MegaMenu onClose={() => setMegaOpen(false)} />}
@@ -199,39 +249,65 @@ function MegaMenu({ onClose }: { onClose: () => void }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: -8 }}
+      initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.2 }}
-      className="absolute top-full left-1/2 -translate-x-1/2 pt-2"
-      onMouseLeave={onClose}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.16, ease: "easeOut" }}
+      className="absolute top-full left-1/2 -translate-x-1/2 pt-3 z-50"
     >
-      <div className="bg-white rounded-2xl border border-[#D9ECFA] shadow-[0_16px_48px_rgba(11,41,68,0.08)] p-6 flex gap-10 min-w-[740px]">
-        {megaMenuSections.map((section) => (
-          <div key={section.title} className="flex-1">
-            <h4 className="text-xs font-semibold text-[#6C8398] uppercase tracking-wider mb-3 px-1">
-              {section.title}
-            </h4>
-            <div className="space-y-1">
-              {section.items.map((item) => (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => handleSelect(item)}
-                  className="w-full text-left flex flex-col px-3 py-2.5 rounded-xl hover:bg-[#F8FCFF] transition-colors group"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#102F4B] group-hover:text-[#246FC1]">{item.name}</span>
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${statusColors[item.status]}`}>
-                      {statusLabels[item.status]}
-                    </span>
-                  </div>
-                  <span className="text-xs text-[#6C8398] mt-0.5">{item.desc}</span>
-                </button>
-              ))}
+      <div className="w-[860px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_20px_50px_rgba(16,47,75,0.12)] overflow-hidden">
+        <div className="grid grid-cols-3 gap-6 p-6">
+          {megaMenuSections.map((section) => (
+            <div key={section.title} className="min-w-0">
+              <h4 className="mb-3 border-b border-[#EDF8FF] pb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#6C8398] whitespace-nowrap">
+                {section.title}
+              </h4>
+              <div className="space-y-1">
+                {section.items.map((item) => (
+                  <button
+                    key={item.name}
+                    type="button"
+                    onClick={() => handleSelect(item)}
+                    className="group w-full rounded-xl border border-transparent px-2.5 py-2 text-left transition-all hover:border-[#D9ECFA] hover:bg-[#F6FAFE]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13.5px] font-semibold text-[#102F4B] group-hover:text-[#246FC1]">
+                        {item.name}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusColors[item.status]}`}
+                      >
+                        {statusLabels[item.status]}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-snug text-[#6C8398]">{item.desc}</p>
+                  </button>
+                ))}
+              </div>
             </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between border-t border-[#E6F1FA] bg-[#F8FCFF] px-6 py-3">
+          <p className="text-xs text-[#6C8398]">
+            Todo el ecosistema fiscal y operativo de Nuvvi en un solo lugar.
+          </p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => handleSelect({ name: "Soluciones", desc: "", status: "available", href: "#soluciones" })}
+              className="text-xs font-semibold text-[#246FC1] hover:text-[#102F4B] transition-colors"
+            >
+              Ver todas las soluciones →
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelect({ name: "Planes", desc: "", status: "available", href: "#planes" })}
+              className="text-xs font-semibold text-[#102F4B] hover:text-[#246FC1] transition-colors"
+            >
+              Ver planes →
+            </button>
           </div>
-        ))}
+        </div>
       </div>
     </motion.div>
   );
