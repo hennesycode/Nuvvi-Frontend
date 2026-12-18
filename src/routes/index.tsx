@@ -4,6 +4,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { isInternalAdmin, useCurrentUser } from "@/hooks/use-auth";
 import { HomePage } from "@/pages/HomePage";
+import { GetStartedPage } from "@/pages/GetStartedPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { TenantsPage } from "@/pages/TenantsPage";
 import { PlansPage } from "@/pages/PlansPage";
@@ -71,6 +72,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
+      <Route path="/comenzar" element={<GetStartedPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/facturacion/api/documentacion" element={<ApiDocsPage />} />
       <Route path="/crear-contrasena/:token" element={<CreatePasswordPage />} />

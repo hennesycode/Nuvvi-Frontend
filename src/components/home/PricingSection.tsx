@@ -323,7 +323,7 @@ export function PricingSection() {
                     </div>
 
                     <Link
-                      to="/login"
+                      to="/comenzar"
                       className={`mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
                         isFeatured
                           ? "bg-[#246FC1] text-white shadow-sm hover:bg-[#1B59A1]"
@@ -472,7 +472,7 @@ export function PricingSection() {
                       </div>
 
                       <Link
-                        to="/login"
+                        to={`/comenzar?plan=${plan.id}`}
                         className={`mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
                           isHighlighted
                             ? "bg-[#246FC1] text-white shadow-sm hover:bg-[#1B59A1]"
@@ -545,7 +545,7 @@ export function PricingSection() {
                         integración vía API.
                       </p>
                       <Link
-                        to="/login"
+                        to={`/comenzar?plan=${plan.id}`}
                         className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#102F4B] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#1A466E]"
                       >
                         <span>Solicitar asesoría</span>

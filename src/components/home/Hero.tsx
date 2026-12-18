@@ -48,7 +48,7 @@ export function Hero() {
             <Reveal delay={0.3}>
               <div className="flex flex-col sm:flex-row gap-3 mt-8">
                 <button
-                  onClick={() => navigate("/login")}
+                  onClick={() => navigate("/comenzar")}
                   className="inline-flex items-center justify-center gap-1.5 px-7 py-3.5 rounded-2xl text-base font-semibold text-white bg-[#4F9FF0] hover:bg-[#348BE3] transition-all shadow-[0_4px_16px_rgba(79,159,240,0.3)] hover:shadow-[0_6px_20px_rgba(79,159,240,0.4)]"
                 >
                   Comenzar ahora

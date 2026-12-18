@@ -38,7 +38,7 @@ export function FinalCTA() {
         <Reveal delay={0.3}>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-8">
             <button
-              onClick={() => navigate("/login")}
+              onClick={() => navigate("/comenzar")}
               className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl text-base font-semibold text-[#246FC1] bg-white hover:bg-white/95 transition-all shadow-[0_4px_20px_rgba(0,0,0,0.1)] hover:shadow-[0_6px_28px_rgba(0,0,0,0.15)]"
             >
               Comenzar con Nuvvi

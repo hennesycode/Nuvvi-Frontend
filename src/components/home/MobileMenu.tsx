@@ -126,7 +126,7 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
                 Iniciar sesión
               </button>
               <button
-                onClick={() => { onClose(); navigate("/login"); }}
+                onClick={() => { onClose(); navigate("/comenzar"); }}
                 className="w-full py-3 rounded-xl text-sm font-semibold text-white bg-[#4F9FF0] hover:bg-[#348BE3] transition-all shadow-[0_2px_8px_rgba(79,159,240,0.25)] flex items-center justify-center gap-1.5"
               >
                 Comenzar

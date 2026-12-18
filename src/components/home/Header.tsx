@@ -199,7 +199,7 @@ export function Header() {
               Iniciar sesión
             </button>
             <button
-              onClick={() => navigate("/login")}
+              onClick={() => navigate("/comenzar")}
               className="px-5 py-2.5 rounded-xl text-[15px] font-semibold text-white bg-[#4F9FF0] hover:bg-[#348BE3] transition-all shadow-[0_2px_8px_rgba(79,159,240,0.25)] hover:shadow-[0_4px_12px_rgba(79,159,240,0.35)] flex items-center gap-1.5"
             >
               Comenzar
