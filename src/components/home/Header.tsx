@@ -139,7 +139,7 @@ export function Header() {
             : "bg-white/70 backdrop-blur-[6px] border-b border-transparent"
         }`}
       >
-        <div className="max-w-[1240px] mx-auto px-5 md:px-8 lg:px-10 flex items-center justify-between" style={{ height: scrolled ? 72 : 76 }}>
+        <div className="relative max-w-[1240px] mx-auto px-5 md:px-8 lg:px-10 flex items-center justify-between" style={{ height: scrolled ? 72 : 76 }}>
           <button
             onClick={() => navigate("/")}
             className="flex items-center gap-2.5 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F9FF0] rounded-lg px-1"
@@ -149,7 +149,7 @@ export function Header() {
             <span className="text-[#102F4B] font-bold text-lg tracking-tight font-manrope">NUVVI</span>
           </button>
 
-          <nav className="hidden lg:flex items-center gap-1 relative" aria-label="Navegación principal">
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Navegación principal">
             {navLinks.map((link) =>
               link.hasMega ? (
                 <div
@@ -248,67 +248,69 @@ function MegaMenu({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.16, ease: "easeOut" }}
-      className="absolute top-full left-1/2 -translate-x-1/2 pt-3 z-50"
-    >
-      <div className="w-[860px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_20px_50px_rgba(16,47,75,0.12)] overflow-hidden">
-        <div className="grid grid-cols-3 gap-6 p-6">
-          {megaMenuSections.map((section) => (
-            <div key={section.title} className="min-w-0">
-              <h4 className="mb-3 border-b border-[#EDF8FF] pb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#6C8398] whitespace-nowrap">
-                {section.title}
-              </h4>
-              <div className="space-y-1">
-                {section.items.map((item) => (
-                  <button
-                    key={item.name}
-                    type="button"
-                    onClick={() => handleSelect(item)}
-                    className="group w-full rounded-xl border border-transparent px-2.5 py-2 text-left transition-all hover:border-[#D9ECFA] hover:bg-[#F6FAFE]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#102F4B] group-hover:text-[#246FC1]">
-                        {item.name}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusColors[item.status]}`}
-                      >
-                        {statusLabels[item.status]}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-snug text-[#6C8398]">{item.desc}</p>
-                  </button>
-                ))}
+    <div className="pointer-events-none absolute inset-x-0 top-full z-50 flex justify-center pt-3">
+      <motion.div
+        initial={{ opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        className="pointer-events-auto"
+      >
+        <div className="w-[860px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_20px_50px_rgba(16,47,75,0.12)] overflow-hidden">
+          <div className="grid grid-cols-3 gap-6 p-6">
+            {megaMenuSections.map((section) => (
+              <div key={section.title} className="min-w-0">
+                <h4 className="mb-3 border-b border-[#EDF8FF] pb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#6C8398] whitespace-nowrap">
+                  {section.title}
+                </h4>
+                <div className="space-y-1">
+                  {section.items.map((item) => (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => handleSelect(item)}
+                      className="group w-full rounded-xl border border-transparent px-2.5 py-2 text-left transition-all hover:border-[#D9ECFA] hover:bg-[#F6FAFE]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13.5px] font-semibold text-[#102F4B] group-hover:text-[#246FC1]">
+                          {item.name}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusColors[item.status]}`}
+                        >
+                          {statusLabels[item.status]}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-snug text-[#6C8398]">{item.desc}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-between border-t border-[#E6F1FA] bg-[#F8FCFF] px-6 py-3">
+            <p className="text-xs text-[#6C8398]">
+              Todo el ecosistema fiscal y operativo de Nuvvi en un solo lugar.
+            </p>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => handleSelect({ name: "Soluciones", desc: "", status: "available", href: "#soluciones" })}
+                className="text-xs font-semibold text-[#246FC1] hover:text-[#102F4B] transition-colors"
+              >
+                Ver todas las soluciones →
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelect({ name: "Planes", desc: "", status: "available", href: "#planes" })}
+                className="text-xs font-semibold text-[#102F4B] hover:text-[#246FC1] transition-colors"
+              >
+                Ver planes →
+              </button>
             </div>
-          ))}
-        </div>
-        <div className="flex items-center justify-between border-t border-[#E6F1FA] bg-[#F8FCFF] px-6 py-3">
-          <p className="text-xs text-[#6C8398]">
-            Todo el ecosistema fiscal y operativo de Nuvvi en un solo lugar.
-          </p>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => handleSelect({ name: "Soluciones", desc: "", status: "available", href: "#soluciones" })}
-              className="text-xs font-semibold text-[#246FC1] hover:text-[#102F4B] transition-colors"
-            >
-              Ver todas las soluciones →
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelect({ name: "Planes", desc: "", status: "available", href: "#planes" })}
-              className="text-xs font-semibold text-[#102F4B] hover:text-[#246FC1] transition-colors"
-            >
-              Ver planes →
-            </button>
           </div>
         </div>
-      </div>
-    </motion.div>
+      </motion.div>
+    </div>
   );
 }
