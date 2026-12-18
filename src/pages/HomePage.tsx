@@ -4,6 +4,7 @@ import { Hero } from "@/components/home/Hero";
 import { IntegralProposition } from "@/components/home/IntegralProposition";
 import { ProblemSolution } from "@/components/home/ProblemSolution";
 import { ProductEcosystem } from "@/components/home/ProductEcosystem";
+import { PricingSection } from "@/components/home/PricingSection";
 import { VatReconciliation } from "@/components/home/VatReconciliation";
 import { AiAssistant } from "@/components/home/AiAssistant";
 import { HowItWorks } from "@/components/home/HowItWorks";
@@ -41,6 +42,10 @@ export function HomePage() {
         <HowItWorks />
         <MultiCompanyDashboard />
         <AudienceTabs />
+        <div className="relative">
+          <CloudBackground />
+          <PricingSection />
+        </div>
         <SecuritySection />
         <SupportSection />
         <FAQ />

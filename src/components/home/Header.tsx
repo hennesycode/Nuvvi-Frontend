@@ -6,36 +6,45 @@ import { MobileMenu } from "./MobileMenu";
 
 const navLinks = [
   { label: "Soluciones", hasMega: true },
+  { label: "Planes", href: "#planes" },
   { label: "Cómo funciona", href: "#como-funciona" },
   { label: "Para quién", href: "#perfiles" },
   { label: "Soporte", href: "#soporte" },
 ];
 
-const megaMenuSections = [
+type MegaMenuItem = {
+  name: string;
+  desc: string;
+  status: "available" | "soon" | "beta";
+  href?: string;
+  to?: string;
+};
+
+const megaMenuSections: Array<{ title: string; items: MegaMenuItem[] }> = [
   {
     title: "Documentos electrónicos",
     items: [
-      { name: "Facturación electrónica", desc: "Crea, envía y consulta facturas", status: "available" as const },
-      { name: "Nómina electrónica", desc: "Soporte de pago de nómina", status: "soon" as const },
-      { name: "POS electrónico", desc: "Documentos equivalentes", status: "soon" as const },
-      { name: "Documento soporte", desc: "Para no obligados a facturar", status: "soon" as const },
-      { name: "Eventos RADIAN", desc: "Recepción y aceptación", status: "soon" as const },
+      { name: "Facturación electrónica", desc: "Crea, envía y consulta facturas, notas crédito y débito", status: "available", href: "#soluciones" },
+      { name: "POS electrónico", desc: "Documentos equivalentes en caja y devoluciones", status: "available", href: "#soluciones" },
+      { name: "Documento soporte", desc: "Para proveedores no obligados a facturar", status: "available", href: "#soluciones" },
+      { name: "Eventos RADIAN", desc: "Recepción, acuses (030–034) y aceptación", status: "available", href: "#soluciones" },
+      { name: "Nómina electrónica", desc: "Soporte de pago de nómina", status: "soon", href: "#soluciones" },
     ],
   },
   {
     title: "Gestión",
     items: [
-      { name: "Ventas y compras", desc: "Centraliza tus movimientos", status: "beta" as const },
-      { name: "Conciliación de IVA", desc: "Detecta diferencias", status: "beta" as const },
-      { name: "Dashboard multicliente", desc: "Varias empresas", status: "soon" as const },
+      { name: "Ventas, compras e inventario", desc: "Centraliza movimientos, Kardex y terceros", status: "available", href: "#soluciones" },
+      { name: "Conciliación de IVA", desc: "Detecta diferencias fiscales por período", status: "beta", href: "#como-funciona" },
+      { name: "Dashboard multicliente", desc: "Administra varias empresas desde un solo lugar", status: "available", href: "#soluciones" },
     ],
   },
   {
-    title: "Ayuda",
+    title: "Ayuda y API",
     items: [
-      { name: "Asistente con IA", desc: "Orientación contextual", status: "beta" as const },
-      { name: "Centro de ayuda", desc: "Guías y documentación", status: "available" as const },
-      { name: "Soporte técnico", desc: "Acompañamiento", status: "available" as const },
+      { name: "Nuvvi Developers API", desc: "Documentación API v1, SDKs y Webhooks", status: "available", to: "/facturacion/api/documentacion" },
+      { name: "Asistente con IA", desc: "Orientación contextual en tiempo real", status: "beta", href: "#como-funciona" },
+      { name: "Soporte técnico", desc: "Acompañamiento y guías de habilitación", status: "available", href: "#soporte" },
     ],
   },
 ];
@@ -115,7 +124,7 @@ export function Header() {
                     {link.label}
                   </button>
                   <AnimatePresence>
-                    {megaOpen && <MegaMenu onMouseLeave={() => setMegaOpen(false)} />}
+                    {megaOpen && <MegaMenu onClose={() => setMegaOpen(false)} />}
                   </AnimatePresence>
                 </div>
               ) : (
@@ -173,7 +182,21 @@ export function Header() {
   );
 }
 
-function MegaMenu({ onMouseLeave }: { onMouseLeave?: () => void }) {
+function MegaMenu({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
+
+  const handleSelect = (item: MegaMenuItem) => {
+    onClose();
+    if (item.to) {
+      navigate(item.to);
+      return;
+    }
+    if (item.href) {
+      const el = document.querySelector(item.href);
+      if (el) el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: -8 }}
@@ -181,9 +204,9 @@ function MegaMenu({ onMouseLeave }: { onMouseLeave?: () => void }) {
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.2 }}
       className="absolute top-full left-1/2 -translate-x-1/2 pt-2"
-      onMouseLeave={onMouseLeave}
+      onMouseLeave={onClose}
     >
-      <div className="bg-white rounded-2xl border border-[#D9ECFA] shadow-[0_16px_48px_rgba(11,41,68,0.08)] p-6 flex gap-10 min-w-[720px]">
+      <div className="bg-white rounded-2xl border border-[#D9ECFA] shadow-[0_16px_48px_rgba(11,41,68,0.08)] p-6 flex gap-10 min-w-[740px]">
         {megaMenuSections.map((section) => (
           <div key={section.title} className="flex-1">
             <h4 className="text-xs font-semibold text-[#6C8398] uppercase tracking-wider mb-3 px-1">
@@ -191,19 +214,20 @@ function MegaMenu({ onMouseLeave }: { onMouseLeave?: () => void }) {
             </h4>
             <div className="space-y-1">
               {section.items.map((item) => (
-                <a
+                <button
                   key={item.name}
-                  href="#"
-                  className="flex flex-col px-3 py-2.5 rounded-xl hover:bg-[#F8FCFF] transition-colors group"
+                  type="button"
+                  onClick={() => handleSelect(item)}
+                  className="w-full text-left flex flex-col px-3 py-2.5 rounded-xl hover:bg-[#F8FCFF] transition-colors group"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#102F4B]">{item.name}</span>
+                    <span className="text-sm font-semibold text-[#102F4B] group-hover:text-[#246FC1]">{item.name}</span>
                     <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${statusColors[item.status]}`}>
                       {statusLabels[item.status]}
                     </span>
                   </div>
                   <span className="text-xs text-[#6C8398] mt-0.5">{item.desc}</span>
-                </a>
+                </button>
               ))}
             </div>
           </div>

@@ -7,6 +7,7 @@ interface ProductCardProps {
   text: string;
   cta: string;
   status?: "available" | "beta" | "soon";
+  to?: string;
 }
 
 const statusBadge: Record<string, { label: string; color: string }> = {
@@ -15,7 +16,7 @@ const statusBadge: Record<string, { label: string; color: string }> = {
   soon: { label: "Próximamente", color: "bg-[#F5F0E6] text-[#B97812]" },
 };
 
-export function ProductCard({ title, text, cta, status }: ProductCardProps) {
+export function ProductCard({ title, text, cta, status, to = "/login" }: ProductCardProps) {
   const navigate = useNavigate();
 
   return (
@@ -32,7 +33,7 @@ export function ProductCard({ title, text, cta, status }: ProductCardProps) {
         <p className="text-sm text-[#6C8398] leading-[1.6]">{text}</p>
       </div>
       <button
-        onClick={() => navigate("/login")}
+        onClick={() => navigate(to)}
         className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#4F9FF0] hover:text-[#246FC1] transition-colors group"
       >
         {cta}
@@ -43,20 +44,20 @@ export function ProductCard({ title, text, cta, status }: ProductCardProps) {
 }
 
 const products = [
-  { title: "Facturación electrónica", text: "Crea, envía y consulta facturas, notas crédito y notas débito con su estado y trazabilidad.", cta: "Conocer facturación", status: "available" as const },
-  { title: "Nómina electrónica", text: "Organiza la generación y transmisión de los documentos soporte de pago de nómina electrónica.", cta: "Conocer nómina", status: "soon" as const },
-  { title: "POS electrónico", text: "Gestiona los documentos equivalentes electrónicos generados en tus puntos de venta.", cta: "Conocer POS", status: "soon" as const },
-  { title: "Documento soporte", text: "Registra adquisiciones realizadas a proveedores no obligados a expedir factura de venta.", cta: "Conocer documento soporte", status: "soon" as const },
-  { title: "Eventos RADIAN", text: "Consulta y gestiona eventos asociados a la recepción, entrega y aceptación de las facturas.", cta: "Conocer RADIAN", status: "soon" as const },
-  { title: "Dashboard multicliente", text: "Cambia entre empresas, revisa alertas y controla la operación desde una vista central.", cta: "Conocer multiempresa", status: "soon" as const },
-  { title: "Ventas y compras", text: "Centraliza los movimientos que alimentan tus reportes y procesos de conciliación.", cta: "Ver gestión", status: "beta" as const },
+  { title: "Facturación electrónica", text: "Crea, envía y consulta facturas, notas crédito y notas débito con su estado y trazabilidad DIAN.", cta: "Conocer facturación", status: "available" as const },
+  { title: "POS electrónico", text: "Gestiona ventas en punto de venta, turnos, arqueos, devoluciones y documentos equivalentes.", cta: "Conocer POS", status: "available" as const },
+  { title: "Documento soporte", text: "Emite documentos soporte y notas de ajuste para proveedores no obligados a facturar.", cta: "Conocer documento soporte", status: "available" as const },
+  { title: "Eventos RADIAN", text: "Consulta y envía eventos 030–034 asociados a la recepción, entrega y aceptación de facturas.", cta: "Conocer RADIAN", status: "available" as const },
+  { title: "Dashboard multicliente", text: "Cambia entre empresas, revisa alertas de cupo y controla la operación desde una vista central.", cta: "Conocer multiempresa", status: "available" as const },
+  { title: "Ventas, compras e inventario", text: "Centraliza productos, Kardex, traslados, clientes y proveedores en tiempo real.", cta: "Ver gestión", status: "available" as const },
+  { title: "API & Webhooks v1", text: "Integra tu ERP o software propio con API Key Public/Secret y notificaciones HMAC en tiempo real.", cta: "Ver documentación API", status: "available" as const, to: "/facturacion/api/documentacion" },
+  { title: "Nómina electrónica", text: "Organiza la generación y transmisión de los documentos soporte de pago de nómina electrónica.", cta: "Próximamente", status: "soon" as const },
   { title: "Asistente Nuvvi", text: "Obtén explicaciones contextuales, sugerencias y orientación durante cada proceso.", cta: "Conocer el asistente", status: "beta" as const },
-  { title: "Soporte técnico", text: "Encuentra ayuda, documentación y acompañamiento cuando lo necesites.", cta: "Ir al soporte", status: "available" as const },
 ];
 
 export function ProductEcosystem() {
   return (
-    <section className="bg-white py-24 md:py-28 lg:py-[120px]">
+    <section id="soluciones" className="bg-white py-24 md:py-28 lg:py-[120px]">
       <div className="max-w-[1240px] mx-auto px-5 md:px-8 lg:px-10">
         <Reveal>
           <div className="text-center mb-16">

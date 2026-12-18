@@ -42,15 +42,15 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
   const sections = [
     {
       title: "Documentos electrónicos",
-      items: ["Facturación electrónica", "Nómina electrónica", "POS electrónico", "Documento soporte", "Eventos RADIAN"],
+      items: ["Facturación electrónica", "POS electrónico", "Documento soporte", "Eventos RADIAN", "Nómina electrónica"],
     },
     {
       title: "Gestión",
-      items: ["Ventas y compras", "Conciliación de IVA", "Dashboard multicliente"],
+      items: ["Ventas, compras e inventario", "Conciliación de IVA", "Dashboard multicliente"],
     },
     {
-      title: "Ayuda",
-      items: ["Asistente con IA", "Centro de ayuda", "Soporte técnico"],
+      title: "Ayuda y API",
+      items: ["Documentación API v1", "Asistente con IA", "Soporte técnico"],
     },
   ];
 
@@ -87,6 +87,12 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
 
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
               <div>
+                <a href="#soluciones" onClick={onClose} className="block py-3 text-[#102F4B] font-semibold text-base border-b border-[#F8FCFF]">
+                  Soluciones
+                </a>
+                <a href="#planes" onClick={onClose} className="block py-3 text-[#102F4B] font-semibold text-base border-b border-[#F8FCFF]">
+                  Planes
+                </a>
                 <a href="#como-funciona" onClick={onClose} className="block py-3 text-[#102F4B] font-semibold text-base border-b border-[#F8FCFF]">
                   Cómo funciona
                 </a>
