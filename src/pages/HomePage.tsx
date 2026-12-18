@@ -42,10 +42,7 @@ export function HomePage() {
         <HowItWorks />
         <MultiCompanyDashboard />
         <AudienceTabs />
-        <div className="relative">
-          <CloudBackground />
-          <PricingSection />
-        </div>
+        <PricingSection />
         <SecuritySection />
         <SupportSection />
         <FAQ />
