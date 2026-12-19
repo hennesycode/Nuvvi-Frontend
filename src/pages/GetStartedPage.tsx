@@ -677,13 +677,13 @@ export function GetStartedPage() {
                           placeholder="Ej. Laura Sofía"
                           value={firstName}
                           onChange={(e) => {
-                            setFirstName(e.target.value);
+                            setFirstName(e.target.value.toLocaleUpperCase("es-CO"));
                             if (!touched.firstName) {
                               setTouched((prev) => ({ ...prev, firstName: true }));
                             }
                           }}
                           onBlur={() => setTouched((prev) => ({ ...prev, firstName: true }))}
-                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all ${
+                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case placeholder:text-[#94A8BA] outline-none transition-all ${
                             firstNameValidation.valid
                               ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
                               : touched.firstName
@@ -726,13 +726,13 @@ export function GetStartedPage() {
                           placeholder="Ej. Martínez Gómez"
                           value={lastName}
                           onChange={(e) => {
-                            setLastName(e.target.value);
+                            setLastName(e.target.value.toLocaleUpperCase("es-CO"));
                             if (!touched.lastName) {
                               setTouched((prev) => ({ ...prev, lastName: true }));
                             }
                           }}
                           onBlur={() => setTouched((prev) => ({ ...prev, lastName: true }))}
-                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all ${
+                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case placeholder:text-[#94A8BA] outline-none transition-all ${
                             lastNameValidation.valid
                               ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
                               : touched.lastName
@@ -834,13 +834,13 @@ export function GetStartedPage() {
                           placeholder="tu@empresa.com"
                           value={email}
                           onChange={(e) => {
-                            setEmail(e.target.value);
+                            setEmail(e.target.value.toLocaleUpperCase("es-CO"));
                             if (!touched.email) {
                               setTouched((prev) => ({ ...prev, email: true }));
                             }
                           }}
                           onBlur={() => setTouched((prev) => ({ ...prev, email: true }))}
-                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all ${
+                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case placeholder:text-[#94A8BA] outline-none transition-all ${
                             emailValidation.valid
                               ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
                               : touched.email
@@ -860,7 +860,7 @@ export function GetStartedPage() {
                           ¿Quisiste decir{" "}
                           <button
                             type="button"
-                            onClick={() => setEmail(emailValidation.suggestion!)}
+                            onClick={() => setEmail(emailValidation.suggestion!.toLocaleUpperCase("es-CO"))}
                             className="font-bold underline hover:text-[#102F4B]"
                           >
                             {emailValidation.suggestion}
@@ -1215,13 +1215,13 @@ export function GetStartedPage() {
                           }
                           value={companyName}
                           onChange={(e) => {
-                            setCompanyName(e.target.value);
+                            setCompanyName(e.target.value.toLocaleUpperCase("es-CO"));
                             if (!touched.companyName) {
                               setTouched((prev) => ({ ...prev, companyName: true }));
                             }
                           }}
                           onBlur={() => setTouched((prev) => ({ ...prev, companyName: true }))}
-                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all ${
+                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case placeholder:text-[#94A8BA] outline-none transition-all ${
                             companyValidation.valid
                               ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
                               : touched.companyName

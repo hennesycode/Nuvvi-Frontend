@@ -170,6 +170,67 @@ export async function fetchAdminCatalogs(environment: "sandbox" | "production") 
   return data;
 }
 
+export type PlatformClientOption = {
+  key: string;
+  source: "nuvvi_client" | "previous_invoice" | "custom";
+  company_name: string;
+  dni: string;
+  verification_digit?: string;
+  email: string;
+  mobile: string;
+  address: string;
+  identity_document_id?: string;
+  identity_document_code: string;
+  type_organization_id: number;
+  tax_regime_id?: string;
+  tax_level_id?: string;
+  country_id?: string;
+  department_id?: string;
+  city_id?: string;
+};
+
+export type PlatformPlanOption = {
+  id: number;
+  code: string;
+  name: string;
+  plan_type: string;
+  short_description: string;
+  monthly_price: string | null;
+  yearly_price: string | null;
+  max_documents_per_month: number | null;
+  max_employees: number | null;
+  quote_only: boolean;
+};
+
+export type PlatformBundleOption = {
+  id: number;
+  slug: string;
+  name: string;
+  short_description: string;
+  billing_plan_name: string;
+  payroll_plan_name: string;
+  discount_percent: string;
+  monthly_price: string | null;
+  yearly_price: string | null;
+  quote_only: boolean;
+};
+
+export type PlatformInvoiceCatalog = {
+  environment: "sandbox" | "production";
+  issuer: PlatformIssuerProfile;
+  clients: PlatformClientOption[];
+  plans: PlatformPlanOption[];
+  bundles: PlatformBundleOption[];
+  catalogs: AdminCompanyCatalogs;
+};
+
+export async function fetchPlatformInvoiceCatalog(environment: "sandbox" | "production") {
+  const { data } = await apiClient.get<PlatformInvoiceCatalog>("/invoicing/platform/invoice-catalog/", {
+    params: { environment },
+  });
+  return data;
+}
+
 export async function updatePlatformServiceInvoice(invoiceId: string, payload: ServiceInvoicePayload) {
   const { data } = await apiClient.put(`/invoicing/platform/service-invoices/${invoiceId}/`, payload);
   return data;

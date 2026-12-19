@@ -22,7 +22,6 @@ import apiClient from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
 import {
-  createPlatformServiceInvoice,
   fetchAdminCatalogs,
   fetchPlatformIssuerSummary,
   syncPlatformIssuerFromMatias,
@@ -38,6 +37,7 @@ import RadianPage from "@/pages/portal/RadianPage";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { inventoryApiError } from "@/pages/portal/inventoryValidation";
 import { useDebouncedValue } from "@/pages/portal/useInventoryAvailability";
+import { AdminInvoiceBuilder } from "./AdminInvoiceBuilder";
 import { ServiceInvoiceModal, type DraftInvoiceLike } from "./ServiceInvoiceModal";
 
 export type AdminInvoicingSection =
@@ -58,31 +58,10 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   uncertain: { label: "Por conciliar", cls: "bg-[#FFF4E0] text-[#8A5A12]" },
 };
 
-const DOC_TYPES_FALLBACK: SearchableSelectOption[] = [
-  { value: "NIT", label: "NIT", sublabel: "Persona jurídica / Empresa" },
-  { value: "CC", label: "Cédula de ciudadanía", sublabel: "CC" },
-  { value: "CE", label: "Cédula de extranjería", sublabel: "CE" },
-  { value: "PP", label: "Pasaporte", sublabel: "PP" },
-];
-
-const TAX_OPTIONS: SearchableSelectOption[] = [
-  { value: "0.00", label: "0% (Sin IVA / Excluido)" },
-  { value: "5.00", label: "5% IVA" },
-  { value: "19.00", label: "19% IVA" },
-];
-
-const PAYMENT_MEANS: SearchableSelectOption[] = [
-  { value: "47", label: "Transferencia bancaria / PSE / Nequi" },
-  { value: "48", label: "Tarjeta de crédito" },
-  { value: "49", label: "Tarjeta débito" },
-  { value: "10", label: "Efectivo" },
-  { value: "42", label: "Consignación bancaria" },
-];
-
 const SECTION_META: Record<AdminInvoicingSection, { title: string; subtitle: string }> = {
   new: {
     title: "Crear factura electrónica",
-    subtitle: "Emite una factura de servicios o suscripción sin manejo de inventario.",
+    subtitle: "Selecciona un cliente, agrega planes o conceptos personalizados y emite sin inventario.",
   },
   invoices: {
     title: "Facturas",
@@ -133,28 +112,6 @@ function toOptions(rows?: MatiasCatalogOptionRow[]): SearchableSelectOption[] {
     }));
 }
 
-interface InlineLine {
-  id: string;
-  name: string;
-  description: string;
-  quantity: string;
-  unit_price: string;
-  tax_rate: string;
-  discount_percent: string;
-}
-
-function createInlineLine(defaultTax: string): InlineLine {
-  return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    name: "",
-    description: "",
-    quantity: "1",
-    unit_price: "",
-    tax_rate: defaultTax,
-    discount_percent: "0",
-  };
-}
-
 export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminInvoicingSection }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -190,22 +147,6 @@ export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminIn
     notes: "",
   });
 
-  // Inline create form state (for /admin/facturacion/nueva)
-  const [personType, setPersonType] = useState<"juridica" | "natural">("juridica");
-  const [docType, setDocType] = useState("NIT");
-  const [docNumber, setDocNumber] = useState("");
-  const [custName, setCustName] = useState("");
-  const [custEmail, setCustEmail] = useState("");
-  const [custMobile, setCustMobile] = useState("");
-  const [custAddress, setCustAddress] = useState("");
-  const [payTerms, setPayTerms] = useState<"cash" | "credit">("cash");
-  const [meansPaymentId, setMeansPaymentId] = useState("47");
-  const [creditDueDate, setCreditDueDate] = useState("");
-  const [paymentReference, setPaymentReference] = useState("");
-  const [invoiceNotes, setInvoiceNotes] = useState("");
-  const [lines, setLines] = useState<InlineLine[]>([createInlineLine("0.00")]);
-  const [creating, setCreating] = useState(false);
-
   const summaryQuery = useQuery({
     queryKey: ["platform-issuer-summary", environment],
     queryFn: () => fetchPlatformIssuerSummary(environment),
@@ -222,7 +163,6 @@ export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminIn
   const companyId = company?.id || "";
   const pool = summaryQuery.data?.matias_pool;
   const localUsage = summaryQuery.data?.local_usage;
-  const defaultTax = company?.is_iva_responsible ? "19.00" : "0.00";
 
   useEffect(() => {
     setStatusFilter("");
@@ -375,91 +315,6 @@ export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminIn
     queryClient.invalidateQueries({ queryKey: ["platform-issuer-summary", environment] });
   };
 
-  const inlineTotals = useMemo(() => {
-    let subtotal = 0;
-    let discount = 0;
-    let tax = 0;
-    for (const line of lines) {
-      const qty = Math.max(0, Number(line.quantity) || 0);
-      const price = Math.max(0, Number(line.unit_price) || 0);
-      const discPct = Math.min(100, Math.max(0, Number(line.discount_percent) || 0));
-      const rate = Math.max(0, Number(line.tax_rate) || 0);
-      const gross = qty * price;
-      const discAmt = gross * (discPct / 100);
-      const net = gross - discAmt;
-      const taxAmt = net * (rate / 100);
-      subtotal += net;
-      discount += discAmt;
-      tax += taxAmt;
-    }
-    return { subtotal, discount, tax, total: subtotal + tax };
-  }, [lines]);
-
-  const handleCreateInline = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanDoc = docNumber.replace(/\D+/g, "");
-    if (!custName.trim() || !cleanDoc) {
-      inventoryToast.error("Datos incompletos", "Ingresa el nombre/razón social y documento (solo dígitos).");
-      return;
-    }
-    if (lines.some((l) => !l.name.trim() || Number(l.quantity) <= 0 || Number(l.unit_price) < 0)) {
-      inventoryToast.error("Conceptos incompletos", "Cada línea requiere concepto, cantidad mayor a 0 y valor válido.");
-      return;
-    }
-    if (payTerms === "credit" && !creditDueDate) {
-      inventoryToast.error("Fecha requerida", "Indica la fecha de vencimiento para pago a crédito.");
-      return;
-    }
-    setCreating(true);
-    try {
-      const created = await createPlatformServiceInvoice({
-        environment,
-        customer: {
-          company_name: custName.trim(),
-          dni: cleanDoc,
-          email: custEmail.trim(),
-          identity_document_code: docType,
-          type_organization_id: personType === "juridica" ? 1 : 2,
-          country_id: "45",
-          address: custAddress.trim(),
-          mobile: custMobile.trim(),
-        },
-        lines: lines.map((l) => ({
-          name: l.name.trim(),
-          description: l.description.trim() || l.name.trim(),
-          quantity: String(Number(l.quantity) || 1),
-          unit_price: Number(l.unit_price || 0).toFixed(2),
-          unit_code: "94",
-          unit_name: "Unidad",
-          tax_rate: l.tax_rate,
-          price_includes_tax: false,
-          discount_percent: Number(l.discount_percent || 0).toFixed(2),
-        })),
-        payment_terms: payTerms,
-        means_payment_id: Number(meansPaymentId) || 47,
-        credit_due_date: payTerms === "credit" ? creditDueDate : null,
-        payment_reference: paymentReference.trim(),
-        notes: invoiceNotes.trim(),
-      });
-      inventoryToast.success("Factura creada", "El borrador quedó listo para revisar y emitir.");
-      invalidateAll();
-      setDocNumber("");
-      setCustName("");
-      setCustEmail("");
-      setCustMobile("");
-      setCustAddress("");
-      setPaymentReference("");
-      setInvoiceNotes("");
-      setLines([createInlineLine(defaultTax)]);
-      navigate("/admin/facturacion");
-      if (created?.id) setDetailInvoiceId(String(created.id));
-    } catch (err: any) {
-      inventoryToast.error("No se pudo crear", inventoryApiError(err?.response?.data) || "Verifica los campos.");
-    } finally {
-      setCreating(false);
-    }
-  };
-
   const meta = SECTION_META[section];
 
   return (
@@ -587,245 +442,16 @@ export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminIn
         </div>
       )}
 
-      {/* SECTION: Crear factura */}
+      {/* SECTION: Crear factura (dinámico: clientes + planes/combos + conceptos personalizados) */}
       {section === "new" && (
-        <form onSubmit={handleCreateInline} className="space-y-5">
-          <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="text-sm font-bold text-[#102F4B]">1. Datos del cliente (adquiriente)</h2>
-              <div className="inline-flex rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-0.5 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => { setPersonType("juridica"); setDocType("NIT"); }}
-                  className={`rounded-lg px-3 py-1.5 transition ${personType === "juridica" ? "bg-[#246FC1] text-white" : "text-[#39566F]"}`}
-                >
-                  Persona jurídica
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setPersonType("natural"); setDocType("CC"); }}
-                  className={`rounded-lg px-3 py-1.5 transition ${personType === "natural" ? "bg-[#246FC1] text-white" : "text-[#39566F]"}`}
-                >
-                  Persona natural
-                </button>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Tipo documento</label>
-                <SearchableSelect
-                  options={DOC_TYPES_FALLBACK}
-                  value={docType}
-                  onChange={setDocType}
-                  searchable={false}
-                  triggerClassName="h-11 leading-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">NIT / Cédula (sin puntos)</label>
-                <input
-                  className={fieldCls}
-                  value={docNumber}
-                  onChange={(e) => setDocNumber(e.target.value.replace(/\D+/g, ""))}
-                  placeholder="901234567"
-                  inputMode="numeric"
-                  required
-                />
-              </div>
-              <div className="sm:col-span-2 lg:col-span-1">
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Razón social / Nombre completo</label>
-                <input
-                  className={fieldCls}
-                  value={custName}
-                  onChange={(e) => setCustName(e.target.value)}
-                  placeholder="Empresa Ejemplo S.A.S."
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Correo</label>
-                <input type="email" className={fieldCls} value={custEmail} onChange={(e) => setCustEmail(e.target.value)} placeholder="facturas@cliente.com" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Teléfono</label>
-                <input className={fieldCls} value={custMobile} onChange={(e) => setCustMobile(e.target.value)} placeholder="3001234567" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Dirección</label>
-                <input className={fieldCls} value={custAddress} onChange={(e) => setCustAddress(e.target.value)} placeholder="Calle 10 # 20-30" />
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-[#102F4B]">2. Conceptos / Servicios</h2>
-                <p className="text-xs text-[#6C8398]">Sin inventario. Los impuestos y totales se recalculan en el servidor.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLines((curr) => [...curr, createInlineLine(defaultTax)])}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDDFB] bg-[#E8F0FE] px-3 py-2 text-xs font-bold text-[#246FC1] hover:bg-[#D8E7FE]"
-              >
-                <Plus size={14} /> Agregar línea
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {lines.map((line, idx) => (
-                <div key={line.id} className="rounded-xl border border-[#E6F1FA] bg-[#FBFDFE] p-3 grid gap-2.5 sm:grid-cols-12 items-end">
-                  <div className="sm:col-span-4">
-                    <label className="mb-1 block text-[11px] font-semibold text-[#39566F]">Concepto #{idx + 1}</label>
-                    <input
-                      className={fieldCls}
-                      value={line.name}
-                      onChange={(e) => setLines((curr) => curr.map((l) => (l.id === line.id ? { ...l, name: e.target.value } : l)))}
-                      placeholder="Suscripción NUVVI Negocio (Mensual)"
-                      required
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-[11px] font-semibold text-[#39566F]">Cantidad</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      className={fieldCls}
-                      value={line.quantity}
-                      onChange={(e) => setLines((curr) => curr.map((l) => (l.id === line.id ? { ...l, quantity: e.target.value } : l)))}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-[11px] font-semibold text-[#39566F]">Valor unitario</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className={fieldCls}
-                      value={line.unit_price}
-                      onChange={(e) => setLines((curr) => curr.map((l) => (l.id === line.id ? { ...l, unit_price: e.target.value } : l)))}
-                      placeholder="39900"
-                      required
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-[11px] font-semibold text-[#39566F]">IVA</label>
-                    <SearchableSelect
-                      options={TAX_OPTIONS}
-                      value={line.tax_rate}
-                      onChange={(v) => setLines((curr) => curr.map((l) => (l.id === line.id ? { ...l, tax_rate: v } : l)))}
-                      searchable={false}
-                      triggerClassName="h-11 leading-none"
-                    />
-                  </div>
-                  <div className="sm:col-span-1">
-                    <label className="mb-1 block text-[11px] font-semibold text-[#39566F]">Dto %</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      className={fieldCls}
-                      value={line.discount_percent}
-                      onChange={(e) => setLines((curr) => curr.map((l) => (l.id === line.id ? { ...l, discount_percent: e.target.value } : l)))}
-                    />
-                  </div>
-                  <div className="sm:col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={lines.length === 1}
-                      onClick={() => setLines((curr) => curr.filter((x) => x.id !== line.id))}
-                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] text-[#9B2C3F] disabled:opacity-35"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                  <div className="sm:col-span-12">
-                    <input
-                      className="h-9 w-full rounded-lg border border-[#E6F1FA] bg-white px-3 text-xs text-[#39566F]"
-                      value={line.description}
-                      onChange={(e) => setLines((curr) => curr.map((l) => (l.id === line.id ? { ...l, description: e.target.value } : l)))}
-                      placeholder="Descripción adicional (opcional)"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-col items-end gap-1 border-t border-[#EEF6FC] pt-3 text-xs text-[#39566F]">
-              <div>Subtotal neto: <strong className="text-[#102F4B]">{money.format(inlineTotals.subtotal)}</strong></div>
-              {inlineTotals.discount > 0 && <div>Descuentos: <strong className="text-[#178C68]">-{money.format(inlineTotals.discount)}</strong></div>}
-              <div>Impuestos (IVA): <strong className="text-[#102F4B]">{money.format(inlineTotals.tax)}</strong></div>
-              <div className="text-base font-extrabold text-[#246FC1]">Total: {money.format(inlineTotals.total)}</div>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-sm grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#39566F]">Forma de pago</label>
-              <SearchableSelect
-                options={[
-                  { value: "cash", label: "Contado" },
-                  { value: "credit", label: "Crédito" },
-                ]}
-                value={payTerms}
-                onChange={(v) => setPayTerms(v === "credit" ? "credit" : "cash")}
-                searchable={false}
-                triggerClassName="h-11 leading-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#39566F]">Medio de pago DIAN</label>
-              <SearchableSelect
-                options={PAYMENT_MEANS}
-                value={meansPaymentId}
-                onChange={setMeansPaymentId}
-                searchable={false}
-                triggerClassName="h-11 leading-none"
-              />
-            </div>
-            {payTerms === "credit" ? (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Vencimiento crédito</label>
-                <input type="date" className={fieldCls} value={creditDueDate} onChange={(e) => setCreditDueDate(e.target.value)} required />
-              </div>
-            ) : (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#39566F]">Referencia de pago</label>
-                <input className={fieldCls} value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} placeholder="Opcional (ej. ref. Wompi)" />
-              </div>
-            )}
-            <div className="sm:col-span-2 lg:col-span-3">
-              <label className="mb-1 block text-xs font-semibold text-[#39566F]">Observaciones</label>
-              <textarea
-                rows={2}
-                className="w-full rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-sm text-[#102F4B]"
-                value={invoiceNotes}
-                onChange={(e) => setInvoiceNotes(e.target.value)}
-                placeholder="Notas adicionales para la factura..."
-              />
-            </div>
-            <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => navigate("/admin/facturacion")}
-                className="rounded-xl border border-[#D9ECFA] bg-white px-4 py-2.5 text-sm font-semibold text-[#39566F]"
-              >
-                Ver facturas
-              </button>
-              <button
-                type="submit"
-                disabled={creating}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#246FC1] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1D5FA8] disabled:opacity-50"
-              >
-                <ReceiptText size={16} />
-                {creating ? "Creando..." : "Guardar factura"}
-              </button>
-            </div>
-          </section>
-        </form>
+        <AdminInvoiceBuilder
+          environment={environment}
+          onCreated={(invoiceId) => {
+            invalidateAll();
+            navigate("/admin/facturacion");
+            if (invoiceId) setDetailInvoiceId(invoiceId);
+          }}
+        />
       )}
 
       {/* SECTION: Facturas */}

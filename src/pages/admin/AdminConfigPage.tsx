@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   CreditCard,
   Eye,
   EyeOff,
   KeyRound,
+  Link2,
   Loader2,
   RefreshCw,
   Settings,
@@ -14,6 +17,7 @@ import {
   Wifi,
 } from "lucide-react";
 import apiClient from "@/api/client";
+import { API_URL } from "@/config/env";
 import { toast } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -80,6 +84,23 @@ export function AdminConfigPage() {
   const [showPrivate, setShowPrivate] = useState(false);
   const [showEvents, setShowEvents] = useState(false);
   const [showIntegrity, setShowIntegrity] = useState(false);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
+
+  const webhookUrl = useMemo(
+    () => `${API_URL.replace(/\/+$/, "")}/webhooks/wompi/`,
+    []
+  );
+
+  const handleCopyWebhook = async () => {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopiedWebhook(true);
+      toast.success("URL copiada", "Pégala en Wompi → Desarrolladores → URL de Eventos.");
+      setTimeout(() => setCopiedWebhook(false), 2200);
+    } catch {
+      toast.error("No se pudo copiar", "Selecciona y copia la URL manualmente.");
+    }
+  };
 
   const configQuery = useQuery({
     queryKey: ["admin-wompi-config"],
@@ -398,6 +419,43 @@ export function AdminConfigPage() {
                       {showIntegrity ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Seguimiento de transacciones — URL de Eventos (Webhook) */}
+              <div className="rounded-2xl border border-[#BFDDFB] bg-[#F4F9FF] p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Link2 size={15} className="text-[#246FC1]" />
+                    <span className="text-xs font-extrabold text-[#102F4B]">
+                      Seguimiento de transacciones · URL de Eventos (Webhook)
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-white border border-[#D9ECFA] px-2.5 py-0.5 text-[10px] font-bold text-[#246FC1]">
+                    POST · {environment === "sandbox" ? "Pruebas" : "Producción"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#39566F]">
+                  Copia esta URL y pégala en tu panel de Wompi en{" "}
+                  <strong>Desarrolladores → Seguimiento de transacciones → URL de Eventos</strong>{" "}
+                  para que NUVVI confirme pagos, active suscripciones y cree facturas automáticamente.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input
+                    type="text"
+                    readOnly
+                    value={webhookUrl}
+                    onFocus={(e) => e.target.select()}
+                    className="h-10 flex-1 rounded-xl border border-[#D9ECFA] bg-white px-3 font-mono text-xs font-semibold text-[#102F4B] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyWebhook}
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#246FC1] px-4 text-xs font-bold text-white transition hover:bg-[#1F5FA8]"
+                  >
+                    {copiedWebhook ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedWebhook ? "¡Copiada!" : "Copiar URL"}
+                  </button>
                 </div>
               </div>
 
