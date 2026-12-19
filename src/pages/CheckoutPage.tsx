@@ -664,9 +664,22 @@ export function CheckoutPage() {
                       ))}
                     </div>
                     {saving && billingCycle === "yearly" && (
-                      <p className="font-bold text-[#178C68]">
-                        Ahorras {money(saving.amount)} ({percent(saving.percent)}%) al año
-                      </p>
+                      <div className="space-y-1 border-t border-[#E6F1FA] pt-2.5 text-xs">
+                        <div className="flex justify-between text-[#6C8398]">
+                          <span>Precio sin descuento (12 meses)</span>
+                          <span className="line-through tabular-nums">
+                            {formatCop(Number(currentOffer.monthlyPrice) * 12)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between font-bold text-[#178C68]">
+                          <span>Descuento pago anual ({percent(saving.percent)}%)</span>
+                          <span className="tabular-nums">- {money(saving.amount)}</span>
+                        </div>
+                        <div className="flex justify-between font-extrabold text-[#102F4B] pt-1">
+                          <span>Total a pagar</span>
+                          <span className="text-[#246FC1] tabular-nums">{formatCop(activePrice)}</span>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}
@@ -1149,6 +1162,17 @@ export function CheckoutPage() {
                     </div>
                   ) : (
                     <>
+                      {wompiConfig?.environment === "sandbox" && (
+                        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
+                          <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                          <div>
+                            <p className="font-bold">Modo de pruebas activo (Wompi Sandbox)</p>
+                            <p className="mt-0.5 leading-relaxed text-amber-800/90">
+                              Los pagos realizados en este ambiente son simulados con credenciales de prueba de Wompi y <strong>no generan cobros reales</strong>.
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       <div
                         role="radiogroup"
                         aria-label="Métodos de pago habilitados"
@@ -1484,16 +1508,25 @@ export function CheckoutPage() {
                       </div>
 
                       <div className="space-y-2 border-y border-[#E6F1FA] py-4 text-sm">
-                        <div className="flex justify-between text-[#526E85]">
-                          <span>Suscripción {billingCycle === "monthly" ? "mensual" : "anual"}</span>
-                          <span className="font-semibold text-[#102F4B] tabular-nums">
-                            {formatCop(activePrice)}
-                          </span>
-                        </div>
-                        {saving && billingCycle === "yearly" && (
-                          <div className="flex justify-between text-xs font-bold text-[#178C68]">
-                            <span>Ahorro pago anual ({percent(saving.percent)}%)</span>
-                            <span className="tabular-nums">- {money(saving.amount)}</span>
+                        {saving && billingCycle === "yearly" ? (
+                          <>
+                            <div className="flex justify-between text-[#526E85]">
+                              <span>Precio sin descuento (12 meses)</span>
+                              <span className="font-medium text-[#6C8398] line-through tabular-nums">
+                                {formatCop(Number(currentOffer.monthlyPrice) * 12)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-xs font-bold text-[#178C68]">
+                              <span>Descuento pago anual ({percent(saving.percent)}%)</span>
+                              <span className="tabular-nums">- {money(saving.amount)}</span>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex justify-between text-[#526E85]">
+                            <span>Suscripción {billingCycle === "monthly" ? "mensual" : "anual"}</span>
+                            <span className="font-semibold text-[#102F4B] tabular-nums">
+                              {formatCop(activePrice)}
+                            </span>
                           </div>
                         )}
                         <div className="flex items-baseline justify-between pt-2">

@@ -184,6 +184,24 @@ export function AdminConfigPage() {
     },
   });
 
+  const toggleGatewayMutation = useMutation({
+    mutationFn: async (nextEnabled: boolean) =>
+      (await apiClient.put<WompiConfigData>("/billing/wompi-config/", { is_enabled: nextEnabled })).data,
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["admin-wompi-config"], updated);
+      setIsEnabled(updated.is_enabled);
+      toast.success(
+        updated.is_enabled ? "Pasarela Wompi activada" : "Pasarela Wompi pausada",
+        updated.is_enabled
+          ? `Los medios habilitados (${updated.environment === "sandbox" ? "Sandbox" : "Producción"}) ya aparecen en /pago.`
+          : "Los medios de pago ya no se mostrarán en /pago hasta reactivarla."
+      );
+    },
+    onError: (err: any) => {
+      toast.error("No se pudo cambiar el estado", err?.response?.data?.detail || "Intenta de nuevo.");
+    },
+  });
+
   const toggleMethodMutation = useMutation({
     mutationFn: async ({ method, enabled }: { method: string; enabled: boolean }) =>
       (await apiClient.post<WompiConfigData>("/billing/wompi-config/toggle-method/", { method, enabled })).data,
@@ -278,10 +296,11 @@ export function AdminConfigPage() {
                 type="button"
                 role="switch"
                 aria-checked={isEnabled}
-                onClick={() => setIsEnabled((v) => !v)}
+                disabled={toggleGatewayMutation.isPending}
+                onClick={() => toggleGatewayMutation.mutate(!isEnabled)}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition",
-                  isEnabled ? "border-[#BFE6D7] bg-[#ECF9F3] text-[#147A5A]" : "border-[#D9ECFA] bg-white text-[#526E85]"
+                  "inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition disabled:opacity-60",
+                  isEnabled ? "border-[#BFE6D7] bg-[#ECF9F3] text-[#147A5A]" : "border-[#F5D487] bg-[#FFF8E6] text-[#946200]"
                 )}
               >
                 <span
@@ -302,6 +321,14 @@ export function AdminConfigPage() {
             </div>
 
             <div className="mt-5 space-y-4">
+              {!isEnabled && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F5D487] bg-[#FFF8E6] px-4 py-3 text-xs font-semibold text-[#946200]">
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    La pasarela está pausada. Activa el interruptor «Pasarela pausada» arriba para mostrar los medios en <strong>/pago</strong>.
+                  </span>
+                </div>
+              )}
               {/* Selector de ambiente */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEF6FC] bg-[#F8FCFF] p-3.5">
                 <div>
