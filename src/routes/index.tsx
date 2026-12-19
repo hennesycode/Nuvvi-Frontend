@@ -99,7 +99,12 @@ export function AppRoutes() {
         <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         <Route path="/admin/planes" element={<AdminPlansPage />} />
         <Route path="/admin/suscripciones" element={<AdminSubscriptionsPage />} />
-        <Route path="/admin/facturacion" element={<AdminInvoicingPage />} />
+        <Route path="/admin/facturacion" element={<AdminInvoicingPage section="invoices" />} />
+        <Route path="/admin/facturacion/nueva" element={<AdminInvoicingPage section="new" />} />
+        <Route path="/admin/facturacion/notas-credito" element={<AdminInvoicingPage section="credit_notes" />} />
+        <Route path="/admin/facturacion/notas-debito" element={<AdminInvoicingPage section="debit_notes" />} />
+        <Route path="/admin/facturacion/radian" element={<AdminInvoicingPage section="radian" />} />
+        <Route path="/admin/facturacion/emisor" element={<AdminInvoicingPage section="issuer" />} />
         <Route path="/admin/configuracion" element={<AdminConfigPage />} />
         <Route path="/admin/cobros-pagos" element={<Navigate to="/admin/suscripciones?tab=cobros" replace />} />
         <Route path="/admin/perfil" element={<AdminProfilePage />} />

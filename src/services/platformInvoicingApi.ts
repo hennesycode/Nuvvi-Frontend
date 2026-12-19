@@ -138,6 +138,38 @@ export async function createPlatformServiceInvoice(payload: ServiceInvoicePayloa
   return data;
 }
 
+export type MatiasCatalogOptionRow = {
+  id?: string | number;
+  code?: string | number;
+  name?: string;
+  description?: string;
+  document_name?: string;
+  abbreviation?: string;
+  name_city?: string;
+  name_department?: string;
+  country_name?: string;
+  department_id?: string | number;
+  department?: { id?: string | number; name_department?: string };
+};
+
+export type AdminCompanyCatalogs = {
+  countries?: MatiasCatalogOptionRow[];
+  departments?: MatiasCatalogOptionRow[];
+  cities?: MatiasCatalogOptionRow[];
+  identity_documents?: MatiasCatalogOptionRow[];
+  organization_types?: MatiasCatalogOptionRow[];
+  accounting_regimes?: MatiasCatalogOptionRow[];
+  fiscal_regimes?: MatiasCatalogOptionRow[];
+  payment_means?: MatiasCatalogOptionRow[];
+};
+
+export async function fetchAdminCatalogs(environment: "sandbox" | "production") {
+  const { data } = await apiClient.get<AdminCompanyCatalogs>("/admin/companies/catalogs/", {
+    params: { environment },
+  });
+  return data;
+}
+
 export async function updatePlatformServiceInvoice(invoiceId: string, payload: ServiceInvoicePayload) {
   const { data } = await apiClient.put(`/invoicing/platform/service-invoices/${invoiceId}/`, payload);
   return data;

@@ -33,9 +33,9 @@ const STATE_BADGES: Record<string, { label: string; cls: string }> = {
   requires_attention: { label: "Requiere atención", cls: "bg-[#FFF5F6] text-[#9B2C3F] border-[#F5C6CD]" },
 };
 
-export default function RadianPage() {
-  const { portal } = useOutletContext<{ portal?: PortalContextData }>();
-  const companyId = portal?.active_company?.id || "";
+export default function RadianPage({ companyIdOverride }: { companyIdOverride?: string } = {}) {
+  const outletCtx = useOutletContext<{ portal?: PortalContextData } | undefined>();
+  const companyId = companyIdOverride || outletCtx?.portal?.active_company?.id || "";
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<"received" | "issued" | "mailbox" | "history">("received");

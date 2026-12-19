@@ -10,7 +10,12 @@ import {
   UserCog,
   CreditCard,
   RefreshCw,
-  ReceiptText,
+  Plus,
+  FileText,
+  FileMinus2,
+  FilePlus2,
+  FileCheck2,
+  Building2,
   Menu,
   X,
   LogOut,
@@ -27,6 +32,7 @@ type SidebarItem = {
   icon: typeof LayoutDashboard;
   label: string;
   superadminOnly?: boolean;
+  exact?: boolean;
 };
 
 type SidebarSection = {
@@ -51,9 +57,14 @@ const sidebarSections: SidebarSection[] = [
     ],
   },
   {
-    title: "Facturación propia",
+    title: "Facturación",
     items: [
-      { to: "/admin/facturacion", icon: ReceiptText, label: "Facturación electrónica", superadminOnly: true },
+      { to: "/admin/facturacion/nueva", icon: Plus, label: "Crear factura", superadminOnly: true },
+      { to: "/admin/facturacion", icon: FileText, label: "Facturas", superadminOnly: true, exact: true },
+      { to: "/admin/facturacion/notas-credito", icon: FileMinus2, label: "Notas crédito", superadminOnly: true },
+      { to: "/admin/facturacion/notas-debito", icon: FilePlus2, label: "Notas débito", superadminOnly: true },
+      { to: "/admin/facturacion/radian", icon: FileCheck2, label: "RADIAN", superadminOnly: true },
+      { to: "/admin/facturacion/emisor", icon: Building2, label: "Emisor y Resoluciones", superadminOnly: true },
     ],
   },
   {
@@ -93,7 +104,9 @@ function SidebarNavList({
             </div>
           )}
           {section.items.map((item) => {
-            const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
+            const isActive = item.exact
+              ? pathname === item.to
+              : pathname === item.to || pathname.startsWith(`${item.to}/`);
             return (
               <button
                 key={item.to}
