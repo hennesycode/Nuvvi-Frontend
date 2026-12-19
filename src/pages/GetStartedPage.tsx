@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   FileText,
   Mail,
+  MapPin,
   ShieldCheck,
   Sparkles,
   Store,
@@ -43,6 +44,8 @@ import {
   needsPayrollModule,
 } from "@/utils/planRecommendation";
 import { syncPublicLead } from "@/services/leadsApi";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { COLOMBIA_DEPARTMENTS, MAIN_CITIES_BY_DEPARTMENT } from "@/data/colombiaLocations";
 
 type StepId = 1 | 2 | 3;
 
@@ -164,6 +167,9 @@ export function GetStartedPage() {
     personType: boolean;
     companyName: boolean;
     documentNumber: boolean;
+    department: boolean;
+    city: boolean;
+    address: boolean;
     docVolume: boolean;
     payrollSize: boolean;
   }>({
@@ -176,6 +182,9 @@ export function GetStartedPage() {
     personType: false,
     companyName: false,
     documentNumber: false,
+    department: false,
+    city: false,
+    address: false,
     docVolume: false,
     payrollSize: false,
   });
@@ -185,9 +194,31 @@ export function GetStartedPage() {
   const [companyName, setCompanyName] = useState("");
   const [documentType, setDocumentType] = useState<FiscalDocumentType>("NIT");
   const [documentDigits, setDocumentDigits] = useState("");
+  const [department, setDepartment] = useState("");
+  const [city, setCity] = useState("");
+  const [address, setAddress] = useState("");
   const [modules, setModules] = useState<string[]>(["Facturación electrónica"]);
   const [docVolume, setDocVolume] = useState<DocVolumeOption | null>(null);
   const [payrollSize, setPayrollSize] = useState<PayrollSizeOption | null>(null);
+
+  const departmentOptions = useMemo(
+    () => COLOMBIA_DEPARTMENTS.map((dept) => ({ value: dept, label: dept })),
+    [],
+  );
+  const availableCities = useMemo(
+    () => (department ? MAIN_CITIES_BY_DEPARTMENT[department] ?? [] : []),
+    [department],
+  );
+  const cityOptions = useMemo(
+    () => availableCities.map((c) => ({ value: c, label: c })),
+    [availableCities],
+  );
+  const handleSelectDepartment = (nextDept: string) => {
+    setDepartment(nextDept);
+    setTouched((prev) => ({ ...prev, department: true }));
+    const nextCities = MAIN_CITIES_BY_DEPARTMENT[nextDept] ?? [];
+    setCity(nextCities.length === 1 ? nextCities[0] : "");
+  };
 
   useEffect(() => {
     document.documentElement.classList.remove("dark");
@@ -290,6 +321,9 @@ export function GetStartedPage() {
     personType !== null,
     companyValidation.valid,
     documentValidation.valid,
+    Boolean(department.trim()),
+    Boolean(city.trim()),
+    address.trim().length >= 5,
     modules.length > 0,
     ...(showDocVolumeQuestion ? [docVolume !== null] : []),
     ...(showPayrollSizeQuestion ? [payrollSize !== null] : []),
@@ -379,6 +413,11 @@ export function GetStartedPage() {
       doc_volume: showDocVolumeQuestion ? docVolume || "" : "",
       payroll_size: showPayrollSizeQuestion ? payrollSize || "" : "",
       preferred_plan_id: selectedPlan || "",
+      extra_data: {
+        department: department.trim(),
+        city: city.trim(),
+        address: address.trim(),
+      },
       funnel_stage: "step_2",
     });
     setStep(3);
@@ -452,6 +491,11 @@ export function GetStartedPage() {
       payroll_size: showPayrollSizeQuestion ? payrollSize || "" : "",
       billing_cycle: chosenOffer?.billingCycle || "",
       selected_offer: chosenOffer || {},
+      extra_data: {
+        department: department.trim(),
+        city: city.trim(),
+        address: address.trim(),
+      },
       funnel_stage: "pending_payment",
     });
 
@@ -470,6 +514,9 @@ export function GetStartedPage() {
       documentNumber: documentDigits,
       verificationDigit: documentValidation.verificationDigit,
       nit: documentType === "NIT" ? documentDigits : "",
+      department: department.trim(),
+      city: city.trim(),
+      address: address.trim(),
       modules,
       docVolume: showDocVolumeQuestion ? docVolume : null,
       payrollSize: showPayrollSizeQuestion ? payrollSize : null,
@@ -1367,6 +1414,130 @@ export function GetStartedPage() {
                               ? `NIT completo: ${formattedDocumentDisplay} · DV automático`
                               : "Sin dígito de verificación · lo calculamos por ti"
                             : "Cédula de ciudadanía · entre 6 y 10 dígitos"}
+                        </p>
+                      )}
+                    </div>
+                  </motion.div>
+
+                  {/* Ubicación y dirección */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.12, ease: STEP_FIELD_EASE }}
+                    className="mt-5 grid gap-4 sm:grid-cols-2"
+                  >
+                    <div className="min-w-0">
+                      <label className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Departamento *</span>
+                        {department && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold normal-case text-[#178C68]">
+                            <CheckCircle2 size={13} />
+                            Listo
+                          </span>
+                        )}
+                      </label>
+                      <SearchableSelect
+                        options={departmentOptions}
+                        value={department}
+                        onChange={handleSelectDepartment}
+                        placeholder="Selecciona departamento"
+                        searchPlaceholder="Buscar departamento…"
+                        ariaLabel="Departamento"
+                        triggerClassName={`h-11 font-medium ${
+                          department
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "bg-[#F8FCFF] hover:bg-white"
+                        }`}
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <label className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Ciudad / Municipio *</span>
+                        {city && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold normal-case text-[#178C68]">
+                            <CheckCircle2 size={13} />
+                            Listo
+                          </span>
+                        )}
+                      </label>
+                      {availableCities.length > 0 ? (
+                        <SearchableSelect
+                          options={cityOptions}
+                          value={city}
+                          onChange={(val) => {
+                            setCity(val);
+                            setTouched((prev) => ({ ...prev, city: true }));
+                          }}
+                          placeholder="Selecciona ciudad"
+                          searchPlaceholder="Buscar ciudad o municipio…"
+                          ariaLabel="Ciudad o municipio"
+                          triggerClassName={`h-11 font-medium ${
+                            city
+                              ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                              : "bg-[#F8FCFF] hover:bg-white"
+                          }`}
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={city}
+                          onChange={(e) => {
+                            setCity(e.target.value.toLocaleUpperCase("es-CO"));
+                            if (!touched.city) setTouched((prev) => ({ ...prev, city: true }));
+                          }}
+                          placeholder="Escribe tu ciudad"
+                          className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case placeholder:text-[#94A8BA] outline-none transition-all ${
+                            city
+                              ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                              : "border-[#D9ECFA] bg-[#F8FCFF] focus:border-[#4F9FF0] focus:bg-white"
+                          }`}
+                        />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 sm:col-span-2">
+                      <label
+                        htmlFor="onboarding-address"
+                        className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]"
+                      >
+                        <span>Dirección *</span>
+                        {address.trim().length >= 5 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold normal-case text-[#178C68]">
+                            <CheckCircle2 size={13} />
+                            Lista
+                          </span>
+                        )}
+                      </label>
+                      <div className="relative">
+                        <MapPin
+                          size={16}
+                          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6C8398]"
+                        />
+                        <input
+                          id="onboarding-address"
+                          type="text"
+                          autoComplete="street-address"
+                          placeholder="Ej. Carrera 6 # 33-33"
+                          value={address}
+                          onChange={(e) => {
+                            setAddress(e.target.value.toLocaleUpperCase("es-CO"));
+                            if (!touched.address) setTouched((prev) => ({ ...prev, address: true }));
+                          }}
+                          onBlur={() => setTouched((prev) => ({ ...prev, address: true }))}
+                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case placeholder:text-[#94A8BA] outline-none transition-all ${
+                            address.trim().length >= 5
+                              ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                              : touched.address
+                                ? "border-[#DC2626] bg-white ring-2 ring-[#DC2626]/10"
+                                : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:bg-white focus:ring-2 focus:ring-[#4F9FF0]/15"
+                          }`}
+                        />
+                      </div>
+                      {touched.address && address.trim().length < 5 && (
+                        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                          <AlertCircle size={13} />
+                          Ingresa una dirección válida (mínimo 5 caracteres).
                         </p>
                       )}
                     </div>

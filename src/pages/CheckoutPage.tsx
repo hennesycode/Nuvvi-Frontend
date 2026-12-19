@@ -53,6 +53,9 @@ interface CheckoutNavState {
     personType?: "juridica" | "natural" | null;
     documentType?: "NIT" | "CC";
     documentNumber?: string;
+    department?: string;
+    city?: string;
+    address?: string;
     selectedOffer?: {
       kind: "plan" | "bundle";
       id: number;
@@ -177,9 +180,9 @@ export function CheckoutPage() {
   const [phoneDigits, setPhoneDigits] = useState(
     onlyDigits(initialOnboarding?.phone ?? "").slice(-10),
   );
-  const [department, setDepartment] = useState("Bogotá D.C.");
-  const [city, setCity] = useState("Bogotá");
-  const [address, setAddress] = useState("");
+  const [department, setDepartment] = useState(initialOnboarding?.department ?? "");
+  const [city, setCity] = useState(initialOnboarding?.city ?? "");
+  const [address, setAddress] = useState(initialOnboarding?.address ?? "");
   const [taxRegime, setTaxRegime] = useState(
     initialOnboarding?.personType === "juridica" ? "responsable_iva" : "no_responsable_iva",
   );
@@ -693,12 +696,33 @@ export function CheckoutPage() {
                         </p>
                       </div>
                     </div>
-                    {billingValid && (
-                      <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-[#D8F5EB] px-2.5 py-1 text-[11px] font-bold text-[#178C68]">
-                        <CheckCircle2 size={13} />
-                        Completo
-                      </span>
-                    )}
+                    {(() => {
+                      const pendingItems = [
+                        Boolean(documentNumber.length >= 6),
+                        Boolean(legalName.trim().length >= 2),
+                        Boolean(billingEmail.includes("@")),
+                        Boolean(phoneDigits.length === 10),
+                        Boolean(department.trim()),
+                        Boolean(city.trim()),
+                        Boolean(address.trim().length >= 5),
+                        Boolean(taxRegime),
+                      ];
+                      const missingCount = pendingItems.filter((ok) => !ok).length;
+                      if (billingValid || missingCount === 0) {
+                        return (
+                          <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-[#D8F5EB] px-2.5 py-1 text-[11px] font-bold text-[#178C68]">
+                            <CheckCircle2 size={13} />
+                            Completo
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                          <AlertCircle size={13} />
+                          {missingCount} {missingCount === 1 ? "pendiente" : "pendientes"}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Persona tipo */}
@@ -749,13 +773,23 @@ export function CheckoutPage() {
                     <label className="min-w-0 space-y-1.5">
                       <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
                         <span>Número (sin puntos) *</span>
-                        {documentType === "NIT" && computedDv && (
-                          <span className="text-[11px] font-bold normal-case text-[#178C68]">
-                            DV {computedDv}
-                          </span>
+                        {documentNumber.length >= 6 ? (
+                          documentType === "NIT" && computedDv ? (
+                            <span className="text-[11px] font-bold normal-case text-[#178C68]">
+                              DV {computedDv}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold normal-case text-[#178C68]">Listo</span>
+                          )
+                        ) : (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
                         )}
                       </span>
-                      <div className="flex overflow-hidden rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] focus-within:border-[#4F9FF0] focus-within:bg-white">
+                      <div className={`flex overflow-hidden rounded-xl border transition-colors ${
+                        documentNumber.length >= 6
+                          ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                          : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 focus-within:border-[#4F9FF0] focus-within:bg-white"
+                      }`}>
                         <input
                           type="text"
                           inputMode="numeric"
@@ -774,40 +808,57 @@ export function CheckoutPage() {
 
                     {/* Razón social */}
                     <label className="min-w-0 space-y-1.5 sm:col-span-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        {personType === "juridica" ? "Razón social *" : "Nombre completo *"}
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>{personType === "juridica" ? "Razón social *" : "Nombre completo *"}</span>
+                        {legalName.trim().length < 2 && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       <input
                         type="text"
                         value={legalName}
-                        onChange={(e) => setLegalName(e.target.value)}
+                        onChange={(e) => setLegalName(e.target.value.toLocaleUpperCase("es-CO"))}
                         placeholder={
                           personType === "juridica"
                             ? "Ej. Comercializadora Nuvvi S.A.S."
                             : "Ej. Laura Sofía Martínez Gómez"
                         }
-                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                        className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case outline-none transition-colors ${
+                          legalName.trim().length >= 2
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 focus:border-[#4F9FF0] focus:bg-white"
+                        }`}
                       />
                     </label>
 
                     {/* Correo factura electrónica */}
                     <label className="min-w-0 space-y-1.5">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        Correo para factura XML/PDF *
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Correo para factura XML/PDF *</span>
+                        {!billingEmail.includes("@") && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       <input
                         type="email"
                         value={billingEmail}
-                        onChange={(e) => setBillingEmail(e.target.value)}
+                        onChange={(e) => setBillingEmail(e.target.value.toLocaleUpperCase("es-CO"))}
                         placeholder="facturacion@empresa.co"
-                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                        className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case outline-none transition-colors ${
+                          billingEmail.includes("@")
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 focus:border-[#4F9FF0] focus:bg-white"
+                        }`}
                       />
                     </label>
 
                     {/* Celular */}
                     <label className="min-w-0 space-y-1.5">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        Celular (+57) *
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Celular (+57) *</span>
+                        {phoneDigits.length !== 10 && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       <input
                         type="tel"
@@ -815,14 +866,21 @@ export function CheckoutPage() {
                         value={phoneDigits}
                         onChange={(e) => setPhoneDigits(onlyDigits(e.target.value).slice(0, 10))}
                         placeholder="3001234567"
-                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white tabular-nums"
+                        className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium text-[#102F4B] outline-none tabular-nums transition-colors ${
+                          phoneDigits.length === 10
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 focus:border-[#4F9FF0] focus:bg-white"
+                        }`}
                       />
                     </label>
 
                     {/* Departamento */}
                     <div className="min-w-0 space-y-1.5">
-                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        Departamento *
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Departamento *</span>
+                        {!department && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       <SearchableSelect
                         options={departmentOptions}
@@ -831,14 +889,21 @@ export function CheckoutPage() {
                         placeholder="Selecciona departamento"
                         searchPlaceholder="Buscar departamento…"
                         ariaLabel="Departamento"
-                        triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                        triggerClassName={`h-11 font-medium transition-colors ${
+                          department
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 hover:bg-white"
+                        }`}
                       />
                     </div>
 
                     {/* Ciudad */}
                     <div className="min-w-0 space-y-1.5">
-                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        Ciudad / Municipio *
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Ciudad / Municipio *</span>
+                        {!city && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       {availableCities.length > 0 ? (
                         <SearchableSelect
@@ -848,37 +913,55 @@ export function CheckoutPage() {
                           placeholder="Selecciona ciudad"
                           searchPlaceholder="Buscar ciudad o municipio…"
                           ariaLabel="Ciudad o municipio"
-                          triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                          triggerClassName={`h-11 font-medium transition-colors ${
+                            city
+                              ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                              : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 hover:bg-white"
+                          }`}
                         />
                       ) : (
                         <input
                           type="text"
                           value={city}
-                          onChange={(e) => setCity(e.target.value)}
+                          onChange={(e) => setCity(e.target.value.toLocaleUpperCase("es-CO"))}
                           placeholder="Escribe tu ciudad"
-                          className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                          className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case outline-none transition-colors ${
+                            city.trim()
+                              ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                              : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 focus:border-[#4F9FF0] focus:bg-white"
+                          }`}
                         />
                       )}
                     </div>
 
                     {/* Dirección fiscal */}
                     <label className="min-w-0 space-y-1.5">
-                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        Dirección fiscal *
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Dirección fiscal *</span>
+                        {address.trim().length < 5 && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       <input
                         type="text"
                         value={address}
-                        onChange={(e) => setAddress(e.target.value)}
+                        onChange={(e) => setAddress(e.target.value.toLocaleUpperCase("es-CO"))}
                         placeholder="Ej. Cra 15 # 93-47 Of. 402"
-                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                        className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium uppercase text-[#102F4B] placeholder:normal-case outline-none transition-colors ${
+                          address.trim().length >= 5
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 focus:border-[#4F9FF0] focus:bg-white"
+                        }`}
                       />
                     </label>
 
                     {/* Responsabilidad / Régimen fiscal */}
                     <div className="min-w-0 space-y-1.5">
-                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                        Responsabilidad fiscal DIAN *
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Responsabilidad fiscal DIAN *</span>
+                        {!taxRegime && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold normal-case text-amber-800">Pendiente</span>
+                        )}
                       </span>
                       <SearchableSelect
                         options={taxRegimeOptions}
@@ -887,7 +970,11 @@ export function CheckoutPage() {
                         placeholder="Selecciona responsabilidad"
                         searchPlaceholder="Buscar régimen o código…"
                         ariaLabel="Responsabilidad fiscal DIAN"
-                        triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                        triggerClassName={`h-11 font-medium transition-colors ${
+                          taxRegime
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : "border-amber-400 bg-amber-50/75 ring-2 ring-amber-200/60 hover:bg-white"
+                        }`}
                       />
                     </div>
                   </div>
