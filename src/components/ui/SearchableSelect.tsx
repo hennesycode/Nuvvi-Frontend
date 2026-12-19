@@ -28,6 +28,7 @@ interface SearchableSelectProps {
   name?: string;
   ariaLabel?: string;
   className?: string;
+  triggerClassName?: string;
   menuClassName?: string;
 }
 
@@ -55,6 +56,7 @@ export function SearchableSelect({
   name,
   ariaLabel,
   className,
+  triggerClassName,
   menuClassName,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
@@ -248,14 +250,15 @@ export function SearchableSelect({
         aria-invalid={invalid || undefined}
         aria-label={ariaLabel}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-white pl-3 text-left text-sm outline-none transition-all",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-white pl-3 text-left text-sm leading-none outline-none transition-all",
           clearable && selectedOption ? "pr-16" : "pr-9",
           invalid
             ? "border-[#E3A6AE] ring-2 ring-[#C94455]/15"
             : open
             ? "border-[#246FC1] ring-2 ring-[#4F9FF0]/25"
             : "border-[#D9ECFA] hover:border-[#B6D8F4]",
-          (disabled || loading) && "cursor-not-allowed bg-[#F8FCFF] text-[#8AA0B3]"
+          (disabled || loading) && "cursor-not-allowed bg-[#F8FCFF] text-[#8AA0B3]",
+          triggerClassName
         )}
       >
         <span className={cn("truncate", selectedOption ? "font-semibold text-[#102F4B]" : "text-[#6C8398]")}>

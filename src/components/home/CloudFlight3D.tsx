@@ -212,3 +212,128 @@ export function CloudFlightOverlay({
     </AnimatePresence>
   );
 }
+
+const FREEFALL_CLOUDS: ReadonlyArray<{
+  id: number;
+  x: string;
+  width: number;
+  delay: number;
+  duration: number;
+  startScale: number;
+  endScale: number;
+  blur: number;
+  opacity: number;
+}> = [
+  { id: 1, x: "12%", width: 320, delay: 0.0, duration: 0.85, startScale: 0.7, endScale: 1.85, blur: 1, opacity: 0.92 },
+  { id: 2, x: "82%", width: 340, delay: 0.05, duration: 0.82, startScale: 0.65, endScale: 1.95, blur: 2, opacity: 0.9 },
+  { id: 3, x: "48%", width: 420, delay: 0.09, duration: 0.78, startScale: 0.55, endScale: 2.3, blur: 0, opacity: 0.96 },
+  { id: 4, x: "26%", width: 290, delay: 0.14, duration: 0.76, startScale: 0.6, endScale: 1.9, blur: 2, opacity: 0.85 },
+  { id: 5, x: "70%", width: 310, delay: 0.18, duration: 0.74, startScale: 0.6, endScale: 2.0, blur: 2, opacity: 0.85 },
+  { id: 6, x: "38%", width: 360, delay: 0.24, duration: 0.72, startScale: 0.75, endScale: 2.15, blur: 1, opacity: 0.9 },
+  { id: 7, x: "62%", width: 300, delay: 0.28, duration: 0.7, startScale: 0.65, endScale: 1.95, blur: 3, opacity: 0.8 },
+];
+
+const VERTICAL_STREAKS = [
+  { id: 1, left: "10%", delay: 0.02, height: 150 },
+  { id: 2, left: "22%", delay: 0.1, height: 190 },
+  { id: 3, left: "34%", delay: 0.06, height: 130 },
+  { id: 4, left: "66%", delay: 0.08, height: 170 },
+  { id: 5, left: "78%", delay: 0.03, height: 210 },
+  { id: 6, left: "90%", delay: 0.12, height: 140 },
+];
+
+export function CloudFreeFallOverlay({
+  active,
+  title = "Descendiendo hacia tu pago seguro...",
+  onSkip,
+}: {
+  active: boolean;
+  title?: string;
+  onSkip?: () => void;
+}) {
+  return (
+    <AnimatePresence>
+      {active && (
+        <motion.div
+          key="cloud-freefall-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.22, ease: "easeOut" } }}
+          exit={{ opacity: 0, transition: { duration: 0.35, ease: "easeOut" } }}
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-gradient-to-b from-[#69B4F8] via-[#BBE0FF] to-[#F3F9FF]"
+          style={{ perspective: "900px" }}
+        >
+          {/* Vertical wind streaks rushing upward to sell free-fall */}
+          {VERTICAL_STREAKS.map((streak) => (
+            <motion.div
+              key={streak.id}
+              initial={{ y: "110vh", opacity: 0 }}
+              animate={{ y: "-35vh", opacity: [0, 0.85, 0.85, 0] }}
+              transition={{ duration: 0.62, delay: streak.delay, repeat: 1, ease: "easeIn" }}
+              style={{ left: streak.left, height: streak.height }}
+              className="pointer-events-none absolute top-0 w-[2px] rounded-full bg-gradient-to-b from-transparent via-white to-transparent"
+            />
+          ))}
+
+          {/* Volumetric clouds rushing UP past the viewer */}
+          {FREEFALL_CLOUDS.map((cloud) => (
+            <motion.div
+              key={cloud.id}
+              initial={{ y: "115vh", scale: cloud.startScale, opacity: 0 }}
+              animate={{
+                y: "-45vh",
+                scale: cloud.endScale,
+                opacity: [0, cloud.opacity, cloud.opacity, 0],
+              }}
+              transition={{
+                duration: cloud.duration,
+                delay: cloud.delay,
+                ease: [0.32, 0, 0.67, 0.85],
+              }}
+              style={{
+                left: cloud.x,
+                top: 0,
+                width: cloud.width,
+                filter: cloud.blur ? `blur(${cloud.blur}px)` : undefined,
+              }}
+              className="pointer-events-none absolute -translate-x-1/2"
+            >
+              <VolumetricCloudSvg idSuffix={`freefall-${cloud.id}`} />
+            </motion.div>
+          ))}
+
+          {/* Center emblem dropping gently through the sky */}
+          <motion.div
+            initial={{ y: -90, scale: 0.86, opacity: 0 }}
+            animate={{ y: [-90, 0, 12], scale: [0.86, 1.04, 1], opacity: [0, 1, 1] }}
+            transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex flex-col items-center px-6 text-center"
+          >
+            <motion.div
+              animate={{ y: [0, -6, 0] }}
+              transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }}
+              className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D9ECFA] bg-white/95 shadow-[0_18px_46px_rgba(36,111,193,0.3)]"
+            >
+              <img src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="h-10 w-10" />
+            </motion.div>
+            <p className="mt-4 font-manrope text-lg font-extrabold tracking-tight text-[#102F4B] drop-shadow-sm">
+              {title}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-[#246FC1]">
+              Cifrado SSL · Pasarela Wompi
+            </p>
+          </motion.div>
+
+          {onSkip && (
+            <button
+              type="button"
+              onClick={onSkip}
+              className="absolute bottom-8 right-8 z-20 rounded-full border border-white/70 bg-white/75 px-4 py-1.5 text-xs font-semibold text-[#102F4B] backdrop-blur-md transition hover:bg-white"
+            >
+              Saltar animación
+            </button>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

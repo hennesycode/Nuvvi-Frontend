@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import {
@@ -17,7 +17,11 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { AmbientCloudSky3D, CloudFlightOverlay } from "@/components/home/CloudFlight3D";
+import {
+  AmbientCloudSky3D,
+  CloudFlightOverlay,
+  CloudFreeFallOverlay,
+} from "@/components/home/CloudFlight3D";
 import {
   StepActivationPlan,
   type ChosenOfferPayload,
@@ -38,6 +42,7 @@ import {
   needsInvoicingModule,
   needsPayrollModule,
 } from "@/utils/planRecommendation";
+import { syncPublicLead } from "@/services/leadsApi";
 
 type StepId = 1 | 2 | 3;
 
@@ -138,6 +143,8 @@ export function GetStartedPage() {
   const selectedPlan = searchParams.get("plan");
 
   const [flightActive, setFlightActive] = useState(true);
+  const [freeFallActive, setFreeFallActive] = useState(false);
+  const freeFallTimerRef = useRef<number | null>(null);
   const [step, setStep] = useState<StepId>(1);
 
   // Step 1 fields
@@ -187,6 +194,7 @@ export function GetStartedPage() {
     const timer = window.setTimeout(() => setFlightActive(false), 1200);
     return () => {
       window.clearTimeout(timer);
+      if (freeFallTimerRef.current) window.clearTimeout(freeFallTimerRef.current);
       document.documentElement.classList.add("dark");
     };
   }, []);
@@ -311,6 +319,9 @@ export function GetStartedPage() {
     );
   };
 
+  const sourcePath = `${window.location.pathname}${window.location.search}`;
+  const lastOfferKeyRef = useRef("");
+
   const handleStep1Submit = (e: React.FormEvent) => {
     e.preventDefault();
     setTouched((prev) => ({
@@ -323,6 +334,18 @@ export function GetStartedPage() {
       privacy: true,
     }));
     if (!isStep1Complete) return;
+    void syncPublicLead({
+      source: "comenzar",
+      source_path: sourcePath,
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      phone: `+57${phoneDigits}`,
+      email: email.trim(),
+      accepted_terms: acceptedTerms,
+      accepted_privacy: acceptedPrivacy,
+      preferred_plan_id: selectedPlan || "",
+      funnel_stage: "step_1",
+    });
     setStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -338,43 +361,141 @@ export function GetStartedPage() {
       payrollSize: showPayrollSizeQuestion,
     }));
     if (!isStep2Complete) return;
+    void syncPublicLead({
+      source: "comenzar",
+      source_path: sourcePath,
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      phone: `+57${phoneDigits}`,
+      email: email.trim(),
+      accepted_terms: acceptedTerms,
+      accepted_privacy: acceptedPrivacy,
+      person_type: personType || "",
+      company_name: companyName.trim(),
+      document_type: documentType,
+      document_number: documentDigits,
+      verification_digit: documentValidation.verificationDigit,
+      modules,
+      doc_volume: showDocVolumeQuestion ? docVolume || "" : "",
+      payroll_size: showPayrollSizeQuestion ? payrollSize || "" : "",
+      preferred_plan_id: selectedPlan || "",
+      funnel_stage: "step_2",
+    });
     setStep(3);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  const handleOfferSnapshot = useCallback(
+    (payload: {
+      recommendedOffer: ChosenOfferPayload | null;
+      selectedOffer: ChosenOfferPayload | null;
+      billingCycle: "monthly" | "yearly";
+    }) => {
+      const key = JSON.stringify([
+        payload.recommendedOffer?.kind,
+        payload.recommendedOffer?.id,
+        payload.selectedOffer?.kind,
+        payload.selectedOffer?.id,
+        payload.billingCycle,
+      ]);
+      if (key === lastOfferKeyRef.current) return;
+      lastOfferKeyRef.current = key;
+      void syncPublicLead({
+        source: "comenzar",
+        source_path: sourcePath,
+        billing_cycle: payload.billingCycle,
+        recommended_offer: payload.recommendedOffer || {},
+        selected_offer: payload.selectedOffer || {},
+        funnel_stage: "step_3",
+      });
+    },
+    [sourcePath],
+  );
 
   const formattedDocumentDisplay =
     documentType === "NIT" && documentValidation.verificationDigit
       ? `${formatFiscalDocument(documentDigits, "NIT")}-${documentValidation.verificationDigit}`
       : formatFiscalDocument(documentDigits, documentType);
 
+  const pendingCheckoutStateRef = useRef<{
+    pathname: string;
+    state: Record<string, unknown>;
+  } | null>(null);
+
+  const navigateNowFromFreeFall = () => {
+    if (freeFallTimerRef.current) {
+      window.clearTimeout(freeFallTimerRef.current);
+      freeFallTimerRef.current = null;
+    }
+    const target = pendingCheckoutStateRef.current;
+    pendingCheckoutStateRef.current = null;
+    if (target) {
+      navigate(target.pathname, { state: target.state });
+    }
+  };
+
   const handleCompleteOnboarding = (chosenOffer: ChosenOfferPayload | null) => {
-    navigate("/login", {
-      state: {
-        prefillEmail: email.trim(),
-        intent: chosenOffer?.quoteOnly ? "quote" : "purchase",
-        onboarding: {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          phone: `+57${phoneDigits}`,
-          email: email.trim(),
-          consents: {
-            terms: acceptedTerms,
-            privacy: acceptedPrivacy,
-          },
-          companyName: companyName.trim(),
-          personType,
-          documentType,
-          documentNumber: documentDigits,
-          verificationDigit: documentValidation.verificationDigit,
-          nit: documentType === "NIT" ? documentDigits : "",
-          modules,
-          docVolume: showDocVolumeQuestion ? docVolume : null,
-          payrollSize: showPayrollSizeQuestion ? payrollSize : null,
-          planId: chosenOffer?.kind === "plan" ? String(chosenOffer.id) : selectedPlan,
-          selectedOffer: chosenOffer,
-        },
-      },
+    void syncPublicLead({
+      source: "comenzar",
+      source_path: sourcePath,
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      phone: `+57${phoneDigits}`,
+      email: email.trim(),
+      person_type: personType || "",
+      company_name: companyName.trim(),
+      document_type: documentType,
+      document_number: documentDigits,
+      verification_digit: documentValidation.verificationDigit,
+      modules,
+      doc_volume: showDocVolumeQuestion ? docVolume || "" : "",
+      payroll_size: showPayrollSizeQuestion ? payrollSize || "" : "",
+      billing_cycle: chosenOffer?.billingCycle || "",
+      selected_offer: chosenOffer || {},
+      funnel_stage: "pending_payment",
     });
+
+    const onboardingPayload = {
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      phone: `+57${phoneDigits}`,
+      email: email.trim(),
+      consents: {
+        terms: acceptedTerms,
+        privacy: acceptedPrivacy,
+      },
+      companyName: companyName.trim(),
+      personType,
+      documentType,
+      documentNumber: documentDigits,
+      verificationDigit: documentValidation.verificationDigit,
+      nit: documentType === "NIT" ? documentDigits : "",
+      modules,
+      docVolume: showDocVolumeQuestion ? docVolume : null,
+      payrollSize: showPayrollSizeQuestion ? payrollSize : null,
+      planId: chosenOffer?.kind === "plan" ? String(chosenOffer.id) : selectedPlan,
+      selectedOffer: chosenOffer,
+    };
+
+    if (chosenOffer?.quoteOnly) {
+      navigate("/login", {
+        state: {
+          prefillEmail: email.trim(),
+          intent: "quote",
+          onboarding: onboardingPayload,
+        },
+      });
+      return;
+    }
+
+    pendingCheckoutStateRef.current = {
+      pathname: "/pago",
+      state: { onboarding: onboardingPayload },
+    };
+    setFreeFallActive(true);
+    freeFallTimerRef.current = window.setTimeout(() => {
+      navigateNowFromFreeFall();
+    }, 900);
   };
 
   return (
@@ -382,6 +503,11 @@ export function GetStartedPage() {
     <div className="relative min-h-screen overflow-x-hidden text-[#102F4B] font-sans antialiased">
       <AmbientCloudSky3D />
       <CloudFlightOverlay active={flightActive} onSkip={() => setFlightActive(false)} />
+      <CloudFreeFallOverlay
+        active={freeFallActive}
+        title="Descendiendo hacia tu pago seguro..."
+        onSkip={navigateNowFromFreeFall}
+      />
 
       {/* Top Navigation */}
       <header className="relative z-20 mx-auto flex max-w-[1200px] items-center justify-between px-5 py-5 md:px-8">
@@ -1483,6 +1609,7 @@ export function GetStartedPage() {
                     setStep(2);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
+                  onOfferSnapshot={handleOfferSnapshot}
                   onComplete={handleCompleteOnboarding}
                 />
               )}

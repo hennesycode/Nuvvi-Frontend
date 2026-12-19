@@ -1,0 +1,1449 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { motion, MotionConfig } from "framer-motion";
+import axios from "axios";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Building2,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  CreditCard,
+  ExternalLink,
+  Landmark,
+  Loader2,
+  Lock,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
+import { AmbientCloudSky3D } from "@/components/home/CloudFlight3D";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { API_URL } from "@/config/env";
+import type { ApiResponse, Plan, PlanBundle } from "@/types";
+import { annualSaving, money, percent } from "@/pages/admin/planPresentation";
+import {
+  DIAN_DOC_TYPES,
+  DIAN_TAX_REGIME_OPTIONS,
+  COLOMBIA_DEPARTMENTS,
+  MAIN_CITIES_BY_DEPARTMENT,
+} from "@/data/colombiaLocations";
+import {
+  calculateNitVerificationDigit,
+  onlyDigits,
+} from "@/utils/colombianDocuments";
+import { getStoredLeadSessionToken } from "@/services/leadsApi";
+import {
+  wompiCheckoutApi,
+  type WompiPublicMethod,
+} from "@/services/wompiCheckoutApi";
+
+interface CheckoutNavState {
+  onboarding?: {
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    email?: string;
+    companyName?: string;
+    personType?: "juridica" | "natural" | null;
+    documentType?: "NIT" | "CC";
+    documentNumber?: string;
+    selectedOffer?: {
+      kind: "plan" | "bundle";
+      id: number;
+      name: string;
+      billingCycle: "monthly" | "yearly";
+      price: string | null;
+      quoteOnly?: boolean;
+    } | null;
+  };
+}
+
+const CHECKOUT_DRAFT_KEY = "nuvvi_checkout_draft";
+
+const formatCop = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === "") return "A medida";
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return "A medida";
+  return new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  }).format(num);
+};
+
+const extractRows = <T,>(data?: ApiResponse<T> | T[]): T[] =>
+  Array.isArray(data) ? data : data?.results ?? [];
+
+const METHOD_ICON: Record<string, typeof CreditCard> = {
+  CARD: CreditCard,
+  PSE: Landmark,
+  NEQUI: Smartphone,
+  DAVIPLATA: Wallet,
+  BANCOLOMBIA_TRANSFER: Landmark,
+  BANCOLOMBIA_QR: QrCode,
+  BANCOLOMBIA_BNPL: Wallet,
+  BANCOLOMBIA_COLLECT: Building2,
+  SU_PLUS: Wallet,
+};
+
+const METHOD_HINT: Record<string, string> = {
+  CARD: "Crédito o débito · Tokenización segura PCI-DSS",
+  PSE: "Débito desde cualquier banco en Colombia",
+  NEQUI: "Aprobación instantánea desde tu app Nequi",
+  DAVIPLATA: "Pago rápido con tu billetera Daviplata",
+  BANCOLOMBIA_TRANSFER: "Aprobación directa con tu cuenta Bancolombia",
+  BANCOLOMBIA_QR: "Escanea el código QR desde tu app bancaria",
+  BANCOLOMBIA_BNPL: "Financiación a cuotas con Wompi",
+  BANCOLOMBIA_COLLECT: "Pago en efectivo en corresponsal bancario",
+  SU_PLUS: "Financiación digital SU+Pay",
+};
+
+function detectCardBrand(num: string): string {
+  const digits = onlyDigits(num);
+  if (/^4/.test(digits)) return "Visa";
+  if (/^5[1-5]|^2[2-7]/.test(digits)) return "Mastercard";
+  if (/^3[47]/.test(digits)) return "Amex";
+  return "";
+}
+
+function formatCardNumber(num: string): string {
+  return onlyDigits(num)
+    .slice(0, 16)
+    .replace(/(\d{4})(?=\d)/g, "$1 ");
+}
+
+function formatExpiry(raw: string): string {
+  const d = onlyDigits(raw).slice(0, 4);
+  if (d.length <= 2) return d;
+  return `${d.slice(0, 2)}/${d.slice(2)}`;
+}
+
+export function CheckoutPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const initialOnboarding = useMemo(() => {
+    const state = (location.state as CheckoutNavState | null)?.onboarding;
+    if (state) {
+      try {
+        window.sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(state));
+      } catch {
+        // ignore
+      }
+      return state;
+    }
+    try {
+      const saved = window.sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+      return saved ? (JSON.parse(saved) as CheckoutNavState["onboarding"]) : null;
+    } catch {
+      return null;
+    }
+  }, [location.state]);
+
+  // Offer state
+  const [offerKind, setOfferKind] = useState<"plan" | "bundle">(
+    initialOnboarding?.selectedOffer?.kind ?? "plan",
+  );
+  const [offerId, setOfferId] = useState<number>(
+    initialOnboarding?.selectedOffer?.id ?? 2,
+  );
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
+    initialOnboarding?.selectedOffer?.billingCycle ?? "monthly",
+  );
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
+
+  // DIAN Billing Data
+  const [personType, setPersonType] = useState<"juridica" | "natural">(
+    initialOnboarding?.personType === "natural" ? "natural" : "juridica",
+  );
+  const [documentType, setDocumentType] = useState<"NIT" | "CC" | "CE" | "PP" | "TI" | "DIE">(
+    initialOnboarding?.documentType ??
+      (initialOnboarding?.personType === "natural" ? "CC" : "NIT"),
+  );
+  const [documentNumber, setDocumentNumber] = useState(
+    onlyDigits(initialOnboarding?.documentNumber ?? ""),
+  );
+  const [legalName, setLegalName] = useState(
+    initialOnboarding?.companyName ||
+      `${initialOnboarding?.firstName ?? ""} ${initialOnboarding?.lastName ?? ""}`.trim(),
+  );
+  const [billingEmail, setBillingEmail] = useState(initialOnboarding?.email ?? "");
+  const [phoneDigits, setPhoneDigits] = useState(
+    onlyDigits(initialOnboarding?.phone ?? "").slice(-10),
+  );
+  const [department, setDepartment] = useState("Bogotá D.C.");
+  const [city, setCity] = useState("Bogotá");
+  const [address, setAddress] = useState("");
+  const [taxRegime, setTaxRegime] = useState(
+    initialOnboarding?.personType === "juridica" ? "responsable_iva" : "no_responsable_iva",
+  );
+
+  // Optional separate Account Holder data ("¿Crear cuenta con los mismos datos de facturación?")
+  const [sameAccountAsBilling, setSameAccountAsBilling] = useState(true);
+  const [acctFirstName, setAcctFirstName] = useState(initialOnboarding?.firstName ?? "");
+  const [acctLastName, setAcctLastName] = useState(initialOnboarding?.lastName ?? "");
+  const [acctDocType, setAcctDocType] = useState<"NIT" | "CC" | "CE" | "PP" | "TI" | "DIE">("CC");
+  const [acctDocNumber, setAcctDocNumber] = useState("");
+  const [acctEmail, setAcctEmail] = useState(initialOnboarding?.email ?? "");
+  const [acctPhone, setAcctPhone] = useState(onlyDigits(initialOnboarding?.phone ?? "").slice(-10));
+
+  // Payment method state
+  const [selectedMethodKey, setSelectedMethodKey] = useState<string>("");
+  const [nequiPhone, setNequiPhone] = useState(
+    onlyDigits(initialOnboarding?.phone ?? "").slice(-10),
+  );
+  const [pseBankCode, setPseBankCode] = useState("");
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardHolder, setCardHolder] = useState(legalName);
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvc, setCardCvc] = useState("");
+  const [cardInstallments, setCardInstallments] = useState("1");
+
+  // Acceptance & submission state
+  const [acceptWompiTerms, setAcceptWompiTerms] = useState(false);
+  const [acceptWompiData, setAcceptWompiData] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Queries
+  const plansQuery = useQuery({
+    queryKey: ["checkout-public-plans"],
+    queryFn: async () =>
+      extractRows(
+        (await axios.get<ApiResponse<Plan> | Plan[]>(`${API_URL}/plans/commercial-proposals/`)).data,
+      ),
+    staleTime: 60_000,
+  });
+
+  const bundlesQuery = useQuery({
+    queryKey: ["checkout-public-bundles"],
+    queryFn: async () =>
+      extractRows(
+        (await axios.get<ApiResponse<PlanBundle> | PlanBundle[]>(`${API_URL}/plan-bundles/`)).data,
+      ),
+    staleTime: 60_000,
+  });
+
+  const wompiQuery = useQuery({
+    queryKey: ["checkout-wompi-methods"],
+    queryFn: () => wompiCheckoutApi.getMethods(),
+    refetchOnWindowFocus: true,
+    staleTime: 15_000,
+  });
+
+  const wompiConfig = wompiQuery.data;
+  const enabledMethods = useMemo(() => wompiConfig?.methods ?? [], [wompiConfig?.methods]);
+
+  const selectedMethod: WompiPublicMethod | undefined = useMemo(
+    () => enabledMethods.find((m) => m.key === selectedMethodKey) ?? enabledMethods[0],
+    [enabledMethods, selectedMethodKey],
+  );
+
+  // Keep selected method valid if admin disables it dynamically
+  useEffect(() => {
+    if (enabledMethods.length === 0) {
+      if (selectedMethodKey) setSelectedMethodKey("");
+      return;
+    }
+    if (!enabledMethods.some((m) => m.key === selectedMethodKey)) {
+      setSelectedMethodKey(enabledMethods[0].key);
+    }
+  }, [enabledMethods, selectedMethodKey]);
+
+  const pseBanksQuery = useQuery({
+    queryKey: ["checkout-pse-banks"],
+    queryFn: () => wompiCheckoutApi.getPseBanks(),
+    enabled: Boolean(wompiConfig?.is_enabled && selectedMethod?.wompi_code === "PSE"),
+    staleTime: 1_800_000,
+  });
+
+  const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
+  const bundles = useMemo(() => bundlesQuery.data ?? [], [bundlesQuery.data]);
+
+  const currentOffer = useMemo(() => {
+    if (offerKind === "bundle") {
+      const b = bundles.find((item) => item.id === offerId);
+      if (b) {
+        return {
+          kind: "bundle" as const,
+          id: b.id,
+          name: `Combo ${b.name}`,
+          subtitle: `${b.billing_plan_details.name} + ${b.payroll_plan_details.name}`,
+          monthlyPrice: b.monthly_price,
+          yearlyPrice: b.yearly_price,
+          quoteOnly: b.quote_only,
+          discountPercent: b.discount_percent,
+        };
+      }
+    }
+    const p =
+      plans.find((item) => item.id === offerId) ??
+      plans.find((item) => !item.quote_only && item.plan_type === "invoicing");
+    if (!p) return null;
+    return {
+      kind: "plan" as const,
+      id: p.id,
+      name: p.name,
+      subtitle: p.short_description || "Suscripción Nuvvi",
+      monthlyPrice: p.monthly_price,
+      yearlyPrice: p.yearly_price,
+      quoteOnly: p.quote_only,
+      discountPercent: 0,
+    };
+  }, [offerKind, offerId, plans, bundles]);
+
+  // Sync resolved fallback offer id if initial id doesn't exist
+  useEffect(() => {
+    if (currentOffer && (currentOffer.id !== offerId || currentOffer.kind !== offerKind)) {
+      setOfferKind(currentOffer.kind);
+      setOfferId(currentOffer.id);
+    }
+  }, [currentOffer, offerId, offerKind]);
+
+  const activePrice = currentOffer
+    ? billingCycle === "monthly"
+      ? currentOffer.monthlyPrice
+      : currentOffer.yearlyPrice
+    : null;
+  const saving = currentOffer
+    ? annualSaving(currentOffer.monthlyPrice, currentOffer.yearlyPrice)
+    : null;
+
+  const computedDv =
+    documentType === "NIT" ? calculateNitVerificationDigit(documentNumber) : "";
+
+  const availableCities = useMemo(
+    () => MAIN_CITIES_BY_DEPARTMENT[department] ?? [],
+    [department],
+  );
+
+  const docTypeOptions = useMemo(
+    () => DIAN_DOC_TYPES.map((opt) => ({ value: opt.value, label: opt.label })),
+    [],
+  );
+
+  const departmentOptions = useMemo(
+    () => COLOMBIA_DEPARTMENTS.map((dept) => ({ value: dept, label: dept })),
+    [],
+  );
+
+  const cityOptions = useMemo(
+    () => availableCities.map((c) => ({ value: c, label: c })),
+    [availableCities],
+  );
+
+  const taxRegimeOptions = useMemo(
+    () =>
+      DIAN_TAX_REGIME_OPTIONS.map((reg) => ({
+        value: reg.value,
+        label: reg.label,
+        sublabel: reg.code,
+        keywords: reg.helper,
+      })),
+    [],
+  );
+
+  const pseBankOptions = useMemo(
+    () => (pseBanksQuery.data ?? []).map((bank) => ({ value: bank.code, label: bank.name })),
+    [pseBanksQuery.data],
+  );
+
+  const installmentOptions = useMemo(
+    () =>
+      [1, 2, 3, 6, 12, 24, 36].map((n) => ({
+        value: String(n),
+        label: `${n} ${n === 1 ? "cuota" : "cuotas"}`,
+      })),
+    [],
+  );
+
+  const handleDepartmentChange = (nextDept: string) => {
+    setDepartment(nextDept);
+    const list = MAIN_CITIES_BY_DEPARTMENT[nextDept] ?? [];
+    setCity(list[0] ?? "");
+  };
+
+  // Validations
+  const billingValid =
+    documentNumber.length >= 5 &&
+    legalName.trim().length >= 2 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(billingEmail.trim()) &&
+    phoneDigits.length === 10 &&
+    department.trim().length > 0 &&
+    city.trim().length >= 2 &&
+    address.trim().length >= 5;
+
+  const cardDigits = onlyDigits(cardNumber);
+  const [expMonth, expYear] = cardExpiry.split("/");
+  const methodValid = useMemo(() => {
+    if (!wompiConfig?.ready_for_online_payment) return true;
+    if (!selectedMethod) return false;
+    if (selectedMethod.wompi_code === "NEQUI") return nequiPhone.length === 10;
+    if (selectedMethod.wompi_code === "PSE") return pseBankCode.length > 0;
+    if (selectedMethod.wompi_code === "CARD") {
+      if (!wompiConfig.can_charge_direct_api) return true;
+      return (
+        cardDigits.length >= 13 &&
+        cardHolder.trim().length >= 3 &&
+        expMonth?.length === 2 &&
+        expYear?.length === 2 &&
+        onlyDigits(cardCvc).length >= 3
+      );
+    }
+    return true;
+  }, [wompiConfig, selectedMethod, nequiPhone, pseBankCode, cardDigits, cardHolder, expMonth, expYear, cardCvc]);
+
+  const acceptanceRequired = Boolean(wompiConfig?.ready_for_online_payment);
+  const acceptanceOk =
+    !acceptanceRequired ||
+    (acceptWompiTerms &&
+      (!wompiConfig?.acceptance.presigned_personal_data_auth?.acceptance_token || acceptWompiData));
+
+  const accountValid =
+    sameAccountAsBilling ||
+    (acctFirstName.trim().length >= 2 &&
+      acctLastName.trim().length >= 2 &&
+      acctDocNumber.length >= 5 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(acctEmail.trim()) &&
+      acctPhone.length === 10);
+
+  const canSubmit = Boolean(
+    currentOffer &&
+      !currentOffer.quoteOnly &&
+      billingValid &&
+      accountValid &&
+      methodValid &&
+      acceptanceOk &&
+      !submitting,
+  );
+
+  const handlePay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError("");
+    if (!currentOffer) return;
+
+    if (!billingValid) {
+      setSubmitError("Completa todos los datos de facturación electrónica DIAN antes de continuar.");
+      return;
+    }
+    if (!accountValid) {
+      setSubmitError("Completa los datos para crear tu cuenta de acceso (nombres, apellidos, documento, correo y celular).");
+      return;
+    }
+    if (!methodValid) {
+      setSubmitError("Completa los datos del método de pago seleccionado.");
+      return;
+    }
+    if (!acceptanceOk) {
+      setSubmitError("Debes aceptar las políticas de Wompi para continuar con el pago.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const selectedRegimeMeta = DIAN_TAX_REGIME_OPTIONS.find((r) => r.value === taxRegime);
+      const orderResp = await wompiCheckoutApi.createOrder({
+        offer_kind: currentOffer.kind,
+        offer_id: currentOffer.id,
+        billing_cycle: billingCycle,
+        payment_method_key: selectedMethod?.key ?? "",
+        session_token: getStoredLeadSessionToken(),
+        billing_data: {
+          person_type: personType,
+          document_type: documentType,
+          document_number: documentNumber,
+          legal_name: legalName.trim(),
+          email: billingEmail.trim().toLowerCase(),
+          phone: phoneDigits,
+          department,
+          city: city.trim(),
+          address: address.trim(),
+          tax_regime: taxRegime,
+          fiscal_responsibilities: selectedRegimeMeta?.code ?? "R-99-PN",
+        },
+        account_data: sameAccountAsBilling
+          ? { same_as_billing: true }
+          : {
+              same_as_billing: false,
+              first_name: acctFirstName.trim(),
+              last_name: acctLastName.trim(),
+              document_type: acctDocType,
+              document_number: acctDocNumber,
+              email: acctEmail.trim().toLowerCase(),
+              phone: acctPhone,
+            },
+      });
+
+      const { order, web_checkout_url, wompi_ready } = orderResp;
+
+      // If Wompi is not yet configured in admin, show saved pending order cleanly
+      if (!wompi_ready || !selectedMethod) {
+        navigate(`/pago/resultado?ref=${encodeURIComponent(order.reference)}&mode=offline`);
+        return;
+      }
+
+      const acceptanceToken =
+        wompiConfig?.acceptance.presigned_acceptance?.acceptance_token || "";
+      const personalAuthToken =
+        wompiConfig?.acceptance.presigned_personal_data_auth?.acceptance_token || "";
+
+      // If direct API charge isn't available or method uses hosted Web Checkout, redirect to Wompi
+      const hostedOnlyTypes = new Set([
+        "DAVIPLATA",
+        "BANCOLOMBIA_BNPL",
+        "BANCOLOMBIA_COLLECT",
+        "SU_PLUS",
+      ]);
+      if (
+        !wompiConfig?.can_charge_direct_api ||
+        !acceptanceToken ||
+        hostedOnlyTypes.has(selectedMethod.wompi_code)
+      ) {
+        if (web_checkout_url) {
+          window.location.href = web_checkout_url;
+          return;
+        }
+        navigate(`/pago/resultado?ref=${encodeURIComponent(order.reference)}`);
+        return;
+      }
+
+      let paymentData: Record<string, unknown> = {};
+      if (selectedMethod.wompi_code === "CARD") {
+        const cardToken = await wompiCheckoutApi.tokenizeCard(
+          wompiConfig.public_key,
+          wompiConfig.environment,
+          {
+            number: cardDigits,
+            cvc: onlyDigits(cardCvc),
+            exp_month: expMonth ?? "",
+            exp_year: expYear ?? "",
+            card_holder: cardHolder.trim(),
+          },
+        );
+        paymentData = {
+          token: cardToken,
+          installments: Number(cardInstallments) || 1,
+        };
+      } else if (selectedMethod.wompi_code === "NEQUI") {
+        paymentData = { phone_number: nequiPhone };
+      } else if (selectedMethod.wompi_code === "PSE") {
+        paymentData = { financial_institution_code: pseBankCode };
+      }
+
+      const chargeResp = await wompiCheckoutApi.chargeOrder(order.reference, {
+        acceptance_token: acceptanceToken,
+        accept_personal_auth: personalAuthToken,
+        payment_data: paymentData,
+      });
+
+      if (chargeResp.async_payment_url) {
+        window.location.href = chargeResp.async_payment_url;
+        return;
+      }
+      if (chargeResp.use_web_checkout && chargeResp.web_checkout_url) {
+        window.location.href = chargeResp.web_checkout_url;
+        return;
+      }
+
+      navigate(`/pago/resultado?ref=${encodeURIComponent(order.reference)}`);
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError(err)
+        ? (err.response?.data as { detail?: string; error?: { reason?: string } } | undefined)?.detail ||
+          (err.response?.data as { error?: { reason?: string } } | undefined)?.error?.reason ||
+          err.message
+        : err instanceof Error
+          ? err.message
+          : "No pudimos iniciar el pago. Intenta de nuevo.";
+      setSubmitError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="relative min-h-screen overflow-x-hidden text-[#102F4B] font-sans antialiased">
+        <AmbientCloudSky3D />
+
+        {/* Header */}
+        <header className="relative z-20 mx-auto flex max-w-[1160px] items-center justify-between px-4 py-4 sm:px-6 md:px-8">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#D9ECFA] bg-white/85 px-3 py-1.5 backdrop-blur-md shadow-sm transition hover:bg-white"
+          >
+            <img src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="h-7 w-7" />
+            <span className="font-manrope text-sm font-extrabold tracking-tight text-[#102F4B]">
+              NUVVI
+            </span>
+          </Link>
+
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A7E6D1] bg-[#EBFBF5]/95 px-3 py-1.5 text-[11px] font-bold text-[#178C68] shadow-sm">
+              <Lock size={12} />
+              <span className="hidden sm:inline">Pago seguro cifrado con</span> Wompi
+            </span>
+            <Link
+              to="/comenzar"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#D9ECFA] bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#39566F] transition hover:bg-white hover:text-[#102F4B]"
+            >
+              <ArrowLeft size={14} />
+              <span className="hidden sm:inline">Volver</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Main checkout body */}
+        <main className="relative z-20 mx-auto max-w-[1160px] px-4 pb-16 pt-2 sm:px-6 md:px-8">
+          <motion.div
+            initial={{ opacity: 0, y: -18, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="mb-5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#D9ECFA] px-3 py-1 text-xs font-bold text-[#246FC1] shadow-sm">
+                <Sparkles size={13} />
+                Finalizar suscripción
+              </span>
+              <h1 className="mt-2 font-manrope text-2xl font-extrabold tracking-tight text-[#102F4B] sm:text-3xl">
+                Pago seguro y facturación DIAN
+              </h1>
+              <p className="mt-1 text-sm text-[#526E85]">
+                Completa tus datos fiscales y elige tu medio de pago habilitado en Wompi.
+              </p>
+            </div>
+
+            {/* Mobile collapsible order summary */}
+            {currentOffer && (
+              <div className="mb-4 overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white/95 shadow-sm lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileSummaryOpen((o) => !o)}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left"
+                >
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#246FC1]">
+                      Resumen del pedido
+                    </p>
+                    <p className="font-manrope text-sm font-extrabold text-[#102F4B]">
+                      {currentOffer.name} · {billingCycle === "monthly" ? "Mensual" : "Anual"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-manrope text-base font-extrabold text-[#102F4B] tabular-nums">
+                      {formatCop(activePrice)}
+                    </span>
+                    {mobileSummaryOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  </div>
+                </button>
+                {mobileSummaryOpen && (
+                  <div className="border-t border-[#E6F1FA] bg-[#F8FCFF] p-4 space-y-3 text-xs">
+                    <p className="text-[#526E85]">{currentOffer.subtitle}</p>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-white border border-[#D9ECFA] p-1">
+                      {(["monthly", "yearly"] as const).map((cycle) => (
+                        <button
+                          key={cycle}
+                          type="button"
+                          onClick={() => setBillingCycle(cycle)}
+                          className={`rounded-lg py-1.5 font-bold transition ${
+                            billingCycle === cycle
+                              ? "bg-[#102F4B] text-white"
+                              : "text-[#39566F]"
+                          }`}
+                        >
+                          {cycle === "monthly" ? "Mensual" : "Anual · Ahorra"}
+                        </button>
+                      ))}
+                    </div>
+                    {saving && billingCycle === "yearly" && (
+                      <p className="font-bold text-[#178C68]">
+                        Ahorras {money(saving.amount)} ({percent(saving.percent)}%) al año
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <form
+              onSubmit={handlePay}
+              noValidate
+              className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_370px] lg:items-start"
+            >
+              {/* LEFT COLUMN: 3 modular sections */}
+              <div className="space-y-5 min-w-0">
+                {/* SECTION 1: Datos de facturación DIAN */}
+                <section className="rounded-[22px] border border-[#D9ECFA] bg-white/95 p-5 shadow-[0_12px_36px_rgba(16,47,75,0.06)] backdrop-blur-xl sm:p-6">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#EEF6FC] pb-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#246FC1] text-xs font-extrabold text-white">
+                        1
+                      </span>
+                      <div>
+                        <h2 className="font-manrope text-base font-extrabold text-[#102F4B] sm:text-lg">
+                          Datos de facturación electrónica (DIAN)
+                        </h2>
+                        <p className="text-xs text-[#6C8398]">
+                          Emitiremos tu factura electrónica con estos datos legales.
+                        </p>
+                      </div>
+                    </div>
+                    {billingValid && (
+                      <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-[#D8F5EB] px-2.5 py-1 text-[11px] font-bold text-[#178C68]">
+                        <CheckCircle2 size={13} />
+                        Completo
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Persona tipo */}
+                  <div className="mt-5 grid grid-cols-2 gap-2.5">
+                    {(["juridica", "natural"] as const).map((pt) => {
+                      const active = personType === pt;
+                      return (
+                        <button
+                          key={pt}
+                          type="button"
+                          onClick={() => {
+                            setPersonType(pt);
+                            if (!documentNumber) {
+                              setDocumentType(pt === "juridica" ? "NIT" : "CC");
+                            }
+                            setTaxRegime(pt === "juridica" ? "responsable_iva" : "no_responsable_iva");
+                          }}
+                          className={`rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition sm:text-sm ${
+                            active
+                              ? "border-[#246FC1] bg-[#EDF8FF] text-[#246FC1] ring-2 ring-[#246FC1]/10"
+                              : "border-[#D9ECFA] bg-[#F8FCFF] text-[#39566F] hover:border-[#4F9FF0]"
+                          }`}
+                        >
+                          {pt === "juridica" ? "Persona jurídica" : "Persona natural"}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    {/* Tipo doc */}
+                    <div className="min-w-0 space-y-1.5">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Tipo de documento *
+                      </span>
+                      <SearchableSelect
+                        options={docTypeOptions}
+                        value={documentType}
+                        onChange={(val) => setDocumentType(val as typeof documentType)}
+                        placeholder="Selecciona tipo"
+                        searchPlaceholder="Buscar documento (NIT, CC, CE)…"
+                        ariaLabel="Tipo de documento"
+                        triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                      />
+                    </div>
+
+                    {/* Número doc sin puntos ni comas + DV */}
+                    <label className="min-w-0 space-y-1.5">
+                      <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        <span>Número (sin puntos) *</span>
+                        {documentType === "NIT" && computedDv && (
+                          <span className="text-[11px] font-bold normal-case text-[#178C68]">
+                            DV {computedDv}
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex overflow-hidden rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] focus-within:border-[#4F9FF0] focus-within:bg-white">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={documentNumber}
+                          onChange={(e) => setDocumentNumber(onlyDigits(e.target.value).slice(0, 15))}
+                          placeholder={documentType === "NIT" ? "901234567" : "1020345678"}
+                          className="h-11 w-full min-w-0 flex-1 bg-transparent px-3 text-sm font-medium text-[#102F4B] outline-none tabular-nums"
+                        />
+                        {documentType === "NIT" && computedDv && (
+                          <span className="flex items-center border-l border-[#BCE8D7] bg-[#EBFBF5] px-3 text-xs font-extrabold text-[#178C68] tabular-nums">
+                            DV {computedDv}
+                          </span>
+                        )}
+                      </div>
+                    </label>
+
+                    {/* Razón social */}
+                    <label className="min-w-0 space-y-1.5 sm:col-span-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        {personType === "juridica" ? "Razón social *" : "Nombre completo *"}
+                      </span>
+                      <input
+                        type="text"
+                        value={legalName}
+                        onChange={(e) => setLegalName(e.target.value)}
+                        placeholder={
+                          personType === "juridica"
+                            ? "Ej. Comercializadora Nuvvi S.A.S."
+                            : "Ej. Laura Sofía Martínez Gómez"
+                        }
+                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                      />
+                    </label>
+
+                    {/* Correo factura electrónica */}
+                    <label className="min-w-0 space-y-1.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Correo para factura XML/PDF *
+                      </span>
+                      <input
+                        type="email"
+                        value={billingEmail}
+                        onChange={(e) => setBillingEmail(e.target.value)}
+                        placeholder="facturacion@empresa.co"
+                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                      />
+                    </label>
+
+                    {/* Celular */}
+                    <label className="min-w-0 space-y-1.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Celular (+57) *
+                      </span>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        value={phoneDigits}
+                        onChange={(e) => setPhoneDigits(onlyDigits(e.target.value).slice(0, 10))}
+                        placeholder="3001234567"
+                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white tabular-nums"
+                      />
+                    </label>
+
+                    {/* Departamento */}
+                    <div className="min-w-0 space-y-1.5">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Departamento *
+                      </span>
+                      <SearchableSelect
+                        options={departmentOptions}
+                        value={department}
+                        onChange={handleDepartmentChange}
+                        placeholder="Selecciona departamento"
+                        searchPlaceholder="Buscar departamento…"
+                        ariaLabel="Departamento"
+                        triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                      />
+                    </div>
+
+                    {/* Ciudad */}
+                    <div className="min-w-0 space-y-1.5">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Ciudad / Municipio *
+                      </span>
+                      {availableCities.length > 0 ? (
+                        <SearchableSelect
+                          options={cityOptions}
+                          value={city}
+                          onChange={setCity}
+                          placeholder="Selecciona ciudad"
+                          searchPlaceholder="Buscar ciudad o municipio…"
+                          ariaLabel="Ciudad o municipio"
+                          triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          placeholder="Escribe tu ciudad"
+                          className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                        />
+                      )}
+                    </div>
+
+                    {/* Dirección fiscal */}
+                    <label className="min-w-0 space-y-1.5">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Dirección fiscal *
+                      </span>
+                      <input
+                        type="text"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder="Ej. Cra 15 # 93-47 Of. 402"
+                        className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                      />
+                    </label>
+
+                    {/* Responsabilidad / Régimen fiscal */}
+                    <div className="min-w-0 space-y-1.5">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Responsabilidad fiscal DIAN *
+                      </span>
+                      <SearchableSelect
+                        options={taxRegimeOptions}
+                        value={taxRegime}
+                        onChange={setTaxRegime}
+                        placeholder="Selecciona responsabilidad"
+                        searchPlaceholder="Buscar régimen o código…"
+                        ariaLabel="Responsabilidad fiscal DIAN"
+                        triggerClassName="h-11 bg-[#F8FCFF] font-medium hover:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Account Creation Option */}
+                  <div className="mt-5 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4 space-y-3.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#246FC1]">
+                          Cuenta de acceso a Nuvvi
+                        </p>
+                        <p className="mt-0.5 text-sm font-bold text-[#102F4B]">
+                          ¿Quieres crear tu cuenta con estos mismos datos de facturación?
+                        </p>
+                      </div>
+                      <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-[#D9ECFA] bg-white p-1">
+                        <button
+                          type="button"
+                          onClick={() => setSameAccountAsBilling(true)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            sameAccountAsBilling
+                              ? "bg-[#246FC1] text-white shadow-sm"
+                              : "text-[#39566F] hover:text-[#102F4B]"
+                          }`}
+                        >
+                          Sí, los mismos
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSameAccountAsBilling(false)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            !sameAccountAsBilling
+                              ? "bg-[#246FC1] text-white shadow-sm"
+                              : "text-[#39566F] hover:text-[#102F4B]"
+                          }`}
+                        >
+                          No, otros datos
+                        </button>
+                      </div>
+                    </div>
+
+                    {sameAccountAsBilling ? (
+                      <p className="rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] px-3.5 py-2.5 text-xs leading-relaxed text-[#178C68]">
+                        Tu usuario de ingreso será{" "}
+                        <strong className="tabular-nums">{documentNumber || "tu número de documento"}</strong>{" "}
+                        y enviaremos el enlace seguro para crear tu contraseña a{" "}
+                        <strong>{billingEmail.trim() || "tu correo"}</strong>.
+                      </p>
+                    ) : (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="grid gap-3.5 pt-1 sm:grid-cols-2"
+                      >
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                            Nombres *
+                          </span>
+                          <input
+                            type="text"
+                            value={acctFirstName}
+                            onChange={(e) => setAcctFirstName(e.target.value)}
+                            placeholder="Ej. Laura Sofía"
+                            className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0]"
+                          />
+                        </label>
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                            Apellidos *
+                          </span>
+                          <input
+                            type="text"
+                            value={acctLastName}
+                            onChange={(e) => setAcctLastName(e.target.value)}
+                            placeholder="Ej. Martínez Gómez"
+                            className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0]"
+                          />
+                        </label>
+                        <div className="min-w-0 space-y-1">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                            Tipo de documento *
+                          </span>
+                          <SearchableSelect
+                            options={docTypeOptions}
+                            value={acctDocType}
+                            onChange={(val) => setAcctDocType(val as typeof acctDocType)}
+                            placeholder="Selecciona tipo"
+                            searchPlaceholder="Buscar tipo…"
+                            ariaLabel="Tipo de documento de la cuenta"
+                            triggerClassName="h-11 bg-white font-medium"
+                          />
+                        </div>
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                            Número de documento (usuario) *
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={acctDocNumber}
+                            onChange={(e) => setAcctDocNumber(onlyDigits(e.target.value).slice(0, 15))}
+                            placeholder="1020345678"
+                            className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
+                          />
+                        </label>
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                            Correo de acceso *
+                          </span>
+                          <input
+                            type="email"
+                            value={acctEmail}
+                            onChange={(e) => setAcctEmail(e.target.value)}
+                            placeholder="usuario@empresa.co"
+                            className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0]"
+                          />
+                          <p className="text-[11px] text-[#6C8398]">
+                            Aquí llegarán tus credenciales. La factura irá a {billingEmail.trim() || "tu correo fiscal"}.
+                          </p>
+                        </label>
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                            Celular (+57) *
+                          </span>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            value={acctPhone}
+                            onChange={(e) => setAcctPhone(onlyDigits(e.target.value).slice(0, 10))}
+                            placeholder="3001234567"
+                            className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
+                          />
+                        </label>
+                      </motion.div>
+                    )}
+                  </div>
+                </section>
+
+                {/* SECTION 2: Método de pago dinámico (Wompi) */}
+                <section className="rounded-[22px] border border-[#D9ECFA] bg-white/95 p-5 shadow-[0_12px_36px_rgba(16,47,75,0.06)] backdrop-blur-xl sm:p-6">
+                  <div className="flex items-center gap-3 border-b border-[#EEF6FC] pb-4">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#246FC1] text-xs font-extrabold text-white">
+                      2
+                    </span>
+                    <div>
+                      <h2 className="font-manrope text-base font-extrabold text-[#102F4B] sm:text-lg">
+                        Método de pago
+                      </h2>
+                      <p className="text-xs text-[#6C8398]">
+                        Medios habilitados en tiempo real desde nuestra pasarela Wompi.
+                      </p>
+                    </div>
+                  </div>
+
+                  {wompiQuery.isLoading ? (
+                    <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                      {[0, 1, 2, 3].map((idx) => (
+                        <div key={idx} className="h-16 animate-pulse rounded-2xl bg-[#F4F9FF]" />
+                      ))}
+                    </div>
+                  ) : !wompiConfig?.ready_for_online_payment || enabledMethods.length === 0 ? (
+                    <div className="mt-5 rounded-2xl border border-[#F5D487] bg-[#FFF8E6] p-4 text-sm text-[#946200]">
+                      <p className="font-bold">
+                        Pasarela Wompi temporalmente en configuración
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed">
+                        {wompiConfig?.reason ||
+                          "Aún no hay medios de pago activos en este entorno."}{" "}
+                        Puedes confirmar tu orden ahora y nuestro equipo te enviará el enlace seguro de pago Wompi.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        role="radiogroup"
+                        aria-label="Métodos de pago habilitados"
+                        className="mt-5 grid gap-2.5 sm:grid-cols-2"
+                      >
+                        {enabledMethods.map((method) => {
+                          const active = selectedMethod?.key === method.key;
+                          const Icon = METHOD_ICON[method.wompi_code] ?? CreditCard;
+                          return (
+                            <motion.button
+                              key={method.key}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              whileHover={{ y: -1 }}
+                              whileTap={{ scale: 0.985 }}
+                              onClick={() => setSelectedMethodKey(method.key)}
+                              className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
+                                active
+                                  ? "border-[#246FC1] bg-[#EDF8FF]/90 ring-2 ring-[#246FC1]/12 shadow-sm"
+                                  : "border-[#D9ECFA] bg-[#F8FCFF] hover:border-[#4F9FF0] hover:bg-white"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                                  active
+                                    ? "bg-[#246FC1] text-white"
+                                    : "border border-[#D9ECFA] bg-white text-[#246FC1]"
+                                }`}
+                              >
+                                <Icon size={18} />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-manrope text-sm font-extrabold text-[#102F4B]">
+                                  {method.label}
+                                </p>
+                                <p className="truncate text-[11px] text-[#6C8398]">
+                                  {method.category}
+                                </p>
+                              </div>
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                                  active
+                                    ? "border-[#178C68] bg-[#178C68] text-white"
+                                    : "border-[#BFDDFB] bg-white"
+                                }`}
+                              >
+                                {active && <Check size={12} strokeWidth={3} />}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Context-aware subform for selected Wompi payment method */}
+                      {selectedMethod && (
+                        <motion.div
+                          key={selectedMethod.key}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.22 }}
+                          className="mt-4 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4 space-y-3"
+                        >
+                          <p className="text-xs font-semibold text-[#246FC1]">
+                            {METHOD_HINT[selectedMethod.wompi_code] ?? "Procesamiento seguro vía Wompi."}
+                          </p>
+
+                          {selectedMethod.wompi_code === "NEQUI" && (
+                            <label className="block space-y-1">
+                              <span className="text-xs font-bold text-[#39566F]">
+                                Número celular registrado en Nequi *
+                              </span>
+                              <input
+                                type="tel"
+                                inputMode="numeric"
+                                value={nequiPhone}
+                                onChange={(e) => setNequiPhone(onlyDigits(e.target.value).slice(0, 10))}
+                                placeholder="3001234567"
+                                className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums sm:max-w-xs"
+                              />
+                            </label>
+                          )}
+
+                          {selectedMethod.wompi_code === "PSE" && (
+                            <div className="space-y-1">
+                              <span className="block text-xs font-bold text-[#39566F]">
+                                Selecciona tu banco *
+                              </span>
+                              <SearchableSelect
+                                options={pseBankOptions}
+                                value={pseBankCode}
+                                onChange={setPseBankCode}
+                                loading={pseBanksQuery.isLoading}
+                                placeholder="Elige tu banco"
+                                searchPlaceholder="Buscar banco (Bancolombia, Davivienda…)…"
+                                ariaLabel="Banco PSE"
+                                triggerClassName="h-11 bg-white font-medium"
+                              />
+                            </div>
+                          )}
+
+                          {selectedMethod.wompi_code === "CARD" && wompiConfig.can_charge_direct_api && (
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <label className="space-y-1 sm:col-span-2">
+                                <span className="flex items-center justify-between text-xs font-bold text-[#39566F]">
+                                  <span>Número de tarjeta *</span>
+                                  {detectCardBrand(cardNumber) && (
+                                    <span className="text-[#246FC1]">{detectCardBrand(cardNumber)}</span>
+                                  )}
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={formatCardNumber(cardNumber)}
+                                  onChange={(e) => setCardNumber(e.target.value)}
+                                  placeholder="4532 0151 1283 0366"
+                                  className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
+                                />
+                              </label>
+                              <label className="space-y-1 sm:col-span-2">
+                                <span className="text-xs font-bold text-[#39566F]">
+                                  Nombre como aparece en la tarjeta *
+                                </span>
+                                <input
+                                  type="text"
+                                  value={cardHolder}
+                                  onChange={(e) => setCardHolder(e.target.value)}
+                                  placeholder="LAURA MARTINEZ"
+                                  className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm uppercase text-[#102F4B] outline-none focus:border-[#4F9FF0]"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="text-xs font-bold text-[#39566F]">Vence (MM/AA) *</span>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={formatExpiry(cardExpiry)}
+                                  onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+                                  placeholder="08/29"
+                                  className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
+                                />
+                              </label>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <label className="space-y-1">
+                                  <span className="text-xs font-bold text-[#39566F]">CVV *</span>
+                                  <input
+                                    type="password"
+                                    inputMode="numeric"
+                                    value={onlyDigits(cardCvc).slice(0, 4)}
+                                    onChange={(e) => setCardCvc(onlyDigits(e.target.value).slice(0, 4))}
+                                    placeholder="123"
+                                    className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
+                                  />
+                                </label>
+                                <div className="space-y-1">
+                                  <span className="block text-xs font-bold text-[#39566F]">Cuotas</span>
+                                  <SearchableSelect
+                                    options={installmentOptions}
+                                    value={cardInstallments}
+                                    onChange={setCardInstallments}
+                                    searchable={false}
+                                    placeholder="Cuotas"
+                                    ariaLabel="Número de cuotas"
+                                    triggerClassName="h-11 bg-white font-medium"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {selectedMethod.wompi_code === "CARD" && !wompiConfig.can_charge_direct_api && (
+                            <p className="text-xs text-[#526E85]">
+                              Al continuar te redirigiremos al checkout seguro de Wompi para ingresar tu tarjeta.
+                            </p>
+                          )}
+                        </motion.div>
+                      )}
+                    </>
+                  )}
+                </section>
+
+                {/* SECTION 3: Autorización y pago */}
+                <section className="rounded-[22px] border border-[#D9ECFA] bg-white/95 p-5 shadow-[0_12px_36px_rgba(16,47,75,0.06)] backdrop-blur-xl sm:p-6">
+                  {acceptanceRequired && (
+                    <div className="mb-4 space-y-2.5 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4 text-xs text-[#39566F]">
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={acceptWompiTerms}
+                          onChange={(e) => setAcceptWompiTerms(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-[#BFDDFB] text-[#246FC1]"
+                        />
+                        <span>
+                          Acepto haber leído los{" "}
+                          {wompiConfig?.acceptance.presigned_acceptance?.permalink ? (
+                            <a
+                              href={wompiConfig.acceptance.presigned_acceptance.permalink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 font-bold text-[#246FC1] underline"
+                            >
+                              términos y reglamento de Wompi
+                              <ExternalLink size={11} />
+                            </a>
+                          ) : (
+                            <strong>términos y reglamento de Wompi</strong>
+                          )}
+                          .
+                        </span>
+                      </label>
+                      {wompiConfig?.acceptance.presigned_personal_data_auth?.acceptance_token && (
+                        <label className="flex cursor-pointer items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={acceptWompiData}
+                            onChange={(e) => setAcceptWompiData(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 rounded border-[#BFDDFB] text-[#246FC1]"
+                          />
+                          <span>
+                            Autorizo el{" "}
+                            {wompiConfig.acceptance.presigned_personal_data_auth.permalink ? (
+                              <a
+                                href={wompiConfig.acceptance.presigned_personal_data_auth.permalink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 font-bold text-[#246FC1] underline"
+                              >
+                                tratamiento de datos personales de Wompi
+                                <ExternalLink size={11} />
+                              </a>
+                            ) : (
+                              <strong>tratamiento de datos personales de Wompi</strong>
+                            )}
+                            .
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#F8B4B4] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]">
+                      <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
+
+                  <motion.button
+                    type="submit"
+                    disabled={!canSubmit}
+                    whileHover={canSubmit ? { scale: 1.01 } : undefined}
+                    whileTap={canSubmit ? { scale: 0.985 } : undefined}
+                    className={`flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 font-manrope text-base font-extrabold transition-all ${
+                      canSubmit
+                        ? "bg-[#246FC1] text-white shadow-[0_10px_28px_rgba(36,111,193,0.3)] hover:bg-[#1B59A1]"
+                        : "cursor-not-allowed bg-[#D9ECFA] text-[#6C8398]"
+                    }`}
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 size={18} className="animate-spin" />
+                        <span>Procesando orden segura...</span>
+                      </>
+                    ) : wompiConfig?.ready_for_online_payment ? (
+                      <>
+                        <Lock size={17} />
+                        <span>Pagar {formatCop(activePrice)} con Wompi</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck size={17} />
+                        <span>Confirmar orden y recibir enlace de pago</span>
+                      </>
+                    )}
+                  </motion.button>
+                </section>
+              </div>
+
+              {/* RIGHT COLUMN: Sticky Order Summary (desktop) */}
+              <aside className="hidden lg:block lg:sticky lg:top-6">
+                <div className="overflow-hidden rounded-[22px] border border-[#D9ECFA] bg-white/95 p-6 shadow-[0_16px_42px_rgba(16,47,75,0.08)] backdrop-blur-xl space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#246FC1]">
+                      Resumen de compra
+                    </span>
+                    {wompiConfig?.environment === "sandbox" && wompiConfig.is_enabled && (
+                      <span className="rounded-full bg-[#FFF8E6] border border-[#F5D487] px-2 py-0.5 text-[10px] font-bold text-[#946200]">
+                        Modo pruebas
+                      </span>
+                    )}
+                  </div>
+
+                  {!currentOffer ? (
+                    <div className="h-28 animate-pulse rounded-2xl bg-[#F4F9FF]" />
+                  ) : (
+                    <>
+                      <div className="rounded-2xl border border-[#D9ECFA] bg-gradient-to-br from-[#F4FAFF] to-[#EDF8FF] p-4">
+                        <h3 className="font-manrope text-xl font-extrabold text-[#102F4B]">
+                          {currentOffer.name}
+                        </h3>
+                        <p className="mt-1 text-xs text-[#526E85]">{currentOffer.subtitle}</p>
+                        {currentOffer.discountPercent > 0 && (
+                          <span className="mt-2 inline-flex rounded-full bg-[#D8F5EB] px-2.5 py-0.5 text-[11px] font-bold text-[#178C68]">
+                            {currentOffer.discountPercent}% dto. combo
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Billing Cycle Toggle */}
+                      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#D9ECFA] bg-[#F4F9FF] p-1">
+                        <button
+                          type="button"
+                          onClick={() => setBillingCycle("monthly")}
+                          className={`rounded-lg py-2 text-xs font-bold transition ${
+                            billingCycle === "monthly"
+                              ? "bg-[#102F4B] text-white shadow-sm"
+                              : "text-[#39566F] hover:text-[#102F4B]"
+                          }`}
+                        >
+                          Mensual
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBillingCycle("yearly")}
+                          className={`rounded-lg py-2 text-xs font-bold transition ${
+                            billingCycle === "yearly"
+                              ? "bg-[#102F4B] text-white shadow-sm"
+                              : "text-[#39566F] hover:text-[#102F4B]"
+                          }`}
+                        >
+                          Anual · Ahorra
+                        </button>
+                      </div>
+
+                      <div className="space-y-2 border-y border-[#E6F1FA] py-4 text-sm">
+                        <div className="flex justify-between text-[#526E85]">
+                          <span>Suscripción {billingCycle === "monthly" ? "mensual" : "anual"}</span>
+                          <span className="font-semibold text-[#102F4B] tabular-nums">
+                            {formatCop(activePrice)}
+                          </span>
+                        </div>
+                        {saving && billingCycle === "yearly" && (
+                          <div className="flex justify-between text-xs font-bold text-[#178C68]">
+                            <span>Ahorro pago anual ({percent(saving.percent)}%)</span>
+                            <span className="tabular-nums">- {money(saving.amount)}</span>
+                          </div>
+                        )}
+                        <div className="flex items-baseline justify-between pt-2">
+                          <span className="font-manrope text-base font-extrabold text-[#102F4B]">
+                            Total a pagar
+                          </span>
+                          <span className="font-manrope text-2xl font-extrabold text-[#246FC1] tabular-nums">
+                            {formatCop(activePrice)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#6C8398]">
+                          COP · El valor final se verifica en servidor al crear la orden.
+                        </p>
+                      </div>
+                    </>
+                  )}
+
+                  <ul className="space-y-2 text-xs text-[#39566F]">
+                    <li className="flex items-center gap-2">
+                      <ShieldCheck size={15} className="shrink-0 text-[#178C68]" />
+                      <span>Transacción cifrada TLS 256-bit vía Wompi</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-[#178C68]" />
+                      <span>Factura electrónica DIAN enviada a tu correo</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Lock size={15} className="shrink-0 text-[#246FC1]" />
+                      <span>Nunca almacenamos los datos de tu tarjeta</span>
+                    </li>
+                  </ul>
+                </div>
+              </aside>
+            </form>
+          </motion.div>
+        </main>
+      </div>
+    </MotionConfig>
+  );
+}

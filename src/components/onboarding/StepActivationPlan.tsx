@@ -75,6 +75,11 @@ export interface ChosenOfferPayload {
 interface StepActivationPlanProps {
   summary: StepActivationSummaryData;
   onEditStep2: () => void;
+  onOfferSnapshot?: (payload: {
+    recommendedOffer: ChosenOfferPayload | null;
+    selectedOffer: ChosenOfferPayload | null;
+    billingCycle: BillingCycle;
+  }) => void;
   onComplete: (offer: ChosenOfferPayload | null) => void;
 }
 
@@ -176,6 +181,7 @@ function isSameOffer(a: SelectedOffer | null, b: SelectedOffer | null): boolean 
 export function StepActivationPlan({
   summary,
   onEditStep2,
+  onOfferSnapshot,
   onComplete,
 }: StepActivationPlanProps) {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
@@ -252,6 +258,43 @@ export function StepActivationPlan({
     () => plans.filter((p) => p.plan_type === "payroll_addon"),
     [plans],
   );
+
+  const recommendedDetails = useMemo(
+    () => getOfferDetails(recommendation.offer, plans, bundles),
+    [recommendation.offer, plans, bundles],
+  );
+
+  // Sync recommended/selected plan changes upstream in real time for lead tracking
+  useEffect(() => {
+    if (!onOfferSnapshot || !recommendedDetails || !activeDetails) return;
+    onOfferSnapshot({
+      recommendedOffer: {
+        kind: recommendedDetails.kind,
+        id: recommendedDetails.id,
+        name: recommendedDetails.name,
+        billingCycle,
+        price:
+          billingCycle === "monthly"
+            ? recommendedDetails.monthlyPrice
+            : recommendedDetails.yearlyPrice,
+        quoteOnly: recommendedDetails.quoteOnly,
+        isRecommended: true,
+      },
+      selectedOffer: {
+        kind: activeDetails.kind,
+        id: activeDetails.id,
+        name: activeDetails.name,
+        billingCycle,
+        price:
+          billingCycle === "monthly"
+            ? activeDetails.monthlyPrice
+            : activeDetails.yearlyPrice,
+        quoteOnly: activeDetails.quoteOnly,
+        isRecommended: isUsingRecommended,
+      },
+      billingCycle,
+    });
+  }, [onOfferSnapshot, recommendedDetails, activeDetails, billingCycle, isUsingRecommended]);
 
   const saving = activeDetails
     ? annualSaving(activeDetails.monthlyPrice, activeDetails.yearlyPrice)

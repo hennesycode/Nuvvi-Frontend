@@ -5,12 +5,16 @@ import { PortalLayout } from "@/components/layout/PortalLayout";
 import { isInternalAdmin, useCurrentUser } from "@/hooks/use-auth";
 import { HomePage } from "@/pages/HomePage";
 import { GetStartedPage } from "@/pages/GetStartedPage";
+import { CheckoutPage } from "@/pages/CheckoutPage";
+import { CheckoutResultPage } from "@/pages/CheckoutResultPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { TenantsPage } from "@/pages/TenantsPage";
 import { PlansPage } from "@/pages/PlansPage";
 import { SubscriptionsPage } from "@/pages/SubscriptionsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { AdminDashboardPage } from "@/pages/admin/AdminDashboardPage";
+import { AdminProspectsPage } from "@/pages/admin/AdminProspectsPage";
+import { AdminInvoicingPage } from "@/pages/admin/AdminInvoicingPage";
 import { ClientsPage } from "@/pages/admin/ClientsPage";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
 import { AdminProfilePage } from "@/pages/admin/AdminProfilePage";
@@ -73,6 +77,8 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/comenzar" element={<GetStartedPage />} />
+      <Route path="/pago" element={<CheckoutPage />} />
+      <Route path="/pago/resultado" element={<CheckoutResultPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/facturacion/api/documentacion" element={<ApiDocsPage />} />
       <Route path="/crear-contrasena/:token" element={<CreatePasswordPage />} />
@@ -87,11 +93,13 @@ export function AppRoutes() {
         }
       >
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+        <Route path="/admin/prospectos" element={<AdminProspectsPage />} />
         <Route path="/admin/clientes" element={<ClientsPage />} />
         <Route path="/admin/empresas" element={<Navigate to="/admin/clientes" replace />} />
         <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         <Route path="/admin/planes" element={<AdminPlansPage />} />
         <Route path="/admin/suscripciones" element={<AdminSubscriptionsPage />} />
+        <Route path="/admin/facturacion" element={<AdminInvoicingPage />} />
         <Route path="/admin/configuracion" element={<AdminConfigPage />} />
         <Route path="/admin/cobros-pagos" element={<Navigate to="/admin/suscripciones?tab=cobros" replace />} />
         <Route path="/admin/perfil" element={<AdminProfilePage />} />

@@ -1,160 +1,324 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { motion } from "framer-motion";
-import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { motion, MotionConfig } from "framer-motion";
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { toast } from "@/lib/notify";
-import apiClient from "@/api/client";
-import { Button } from "@/components/ui/button";
-import { env } from "@/config/env";
+import axios from "axios";
+import { API_URL, env } from "@/config/env";
+import { AmbientCloudSky3D } from "@/components/home/CloudFlight3D";
 import { cn } from "@/lib/utils";
 
-const STAR_COUNT = 110;
-
-function useStarfield() {
-  return useMemo(() => Array.from({ length: STAR_COUNT }, (_, i) => ({
-    id: i,
-    left: Math.random() * 100,
-    top: Math.random() * 100,
-    size: Math.random() * 2.2 + 0.5,
-    delay: Math.random() * 6,
-    duration: Math.random() * 3 + 2,
-    opacityBase: Math.random() * 0.5 + 0.15,
-  })), []);
-}
-
-function validatePassword(password: string, confirmPassword: string) {
-  const errors: { password?: string; confirmPassword?: string } = {};
-  if (password.length < 8) errors.password = "La contraseña debe tener mínimo 8 caracteres.";
-  if (confirmPassword && password !== confirmPassword) errors.confirmPassword = "Las contraseñas no coinciden.";
-  if (!confirmPassword) errors.confirmPassword = "Confirma tu contraseña.";
-  return errors;
+interface InvitationInfo {
+  full_name: string;
+  email: string;
+  username?: string;
+  identification_type?: string;
+  identification_number?: string;
+  is_company_account?: boolean;
 }
 
 export function CreatePasswordPage() {
   const { token = "" } = useParams();
   const navigate = useNavigate();
-  const stars = useStarfield();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [touched, setTouched] = useState({ password: false, confirmPassword: false });
-  const errors = validatePassword(password, confirmPassword);
+  const [submitError, setSubmitError] = useState("");
+  const [completed, setCompleted] = useState(false);
+
+  const hasMinLen = password.length >= 8;
+  const hasMatch = Boolean(confirmPassword) && password === confirmPassword;
+  const isValid = hasMinLen && hasMatch;
 
   const invitationQuery = useQuery({
     queryKey: ["password-setup", token],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ full_name: string; email: string }>(`/auth/set-password/${token}/`);
+      const { data } = await axios.get<InvitationInfo>(`${API_URL}/auth/set-password/${token}/`);
       return data;
     },
     retry: false,
-    enabled: !!token,
+    enabled: Boolean(token),
   });
 
   const setupMutation = useMutation({
-    mutationFn: async () => apiClient.post(`/auth/set-password/${token}/`, {
-      password,
-      password_confirm: confirmPassword,
-    }),
+    mutationFn: async () =>
+      axios.post(`${API_URL}/auth/set-password/${token}/`, {
+        password,
+        password_confirm: confirmPassword,
+      }),
     onSuccess: () => {
-      toast.success("Contraseña creada correctamente. Ahora puedes iniciar sesión.");
-      navigate("/login", { replace: true });
+      setSubmitError("");
+      setCompleted(true);
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.detail || "No se pudo crear la contraseña.");
+    onError: (error: unknown) => {
+      const msg = axios.isAxiosError(error)
+        ? (error.response?.data as { detail?: string; password?: string[] } | undefined)?.detail ||
+          (error.response?.data as { password?: string[] } | undefined)?.password?.[0] ||
+          "No se pudo crear la contraseña."
+        : "No se pudo crear la contraseña.";
+      setSubmitError(msg);
     },
   });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTouched({ password: true, confirmPassword: true });
-    if (Object.keys(errors).length) return;
+    setSubmitError("");
+    if (!isValid) return;
     setupMutation.mutate();
   };
 
+  const info = invitationQuery.data;
+  const displayUsername = info?.username || info?.identification_number || info?.email || "";
+
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0C1E33] p-4">
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 -left-40 h-[500px] w-[500px] animate-float-slow rounded-full bg-[#579BE9]/20 blur-[100px]" />
-        <div className="absolute -bottom-32 -right-32 h-[420px] w-[420px] animate-float-slower rounded-full bg-[#80B9F7]/15 blur-[85px]" />
-        <div className="absolute inset-0">
-          {stars.map((star) => (
-            <div
-              key={star.id}
-              className="absolute rounded-full bg-white"
-              style={{
-                left: `${star.left}%`,
-                top: `${star.top}%`,
-                width: `${star.size}px`,
-                height: `${star.size}px`,
-                opacity: star.opacityBase,
-                animation: `twinkle ${star.duration}s ease-in-out ${star.delay}s infinite`,
-              }}
-            />
-          ))}
-        </div>
-      </div>
+    <MotionConfig reducedMotion="user">
+      <div className="relative flex min-h-screen items-center justify-center overflow-x-hidden px-4 py-12 font-sans antialiased text-[#102F4B]">
+        <AmbientCloudSky3D />
 
-      <style>{`
-        @keyframes twinkle {
-          0%, 100% { opacity: .2; transform: scale(1); }
-          50% { opacity: .9; transform: scale(1.35); }
-        }
-      `}</style>
-
-      <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.55, ease: "easeOut" }} className="relative w-full max-w-md">
-        <div className="glass rounded-[32px] p-8 shadow-2xl shadow-[#579BE9]/10 md:p-10">
-          <div className="text-center">
-            <motion.img initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.15, type: "spring", stiffness: 180, damping: 14 }} src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="mx-auto h-28 w-28 object-contain drop-shadow-[0_0_20px_rgba(87,155,233,0.4)]" />
-            <h1 className="mt-2 text-3xl font-bold uppercase tracking-wider text-gradient">{env.APP_NAME}</h1>
-            <p className="mt-1 text-sm text-muted">Activación de cuenta administrativa</p>
-          </div>
-
-          {invitationQuery.isLoading && (
-            <div className="mt-8 rounded-2xl border border-card-border bg-white/5 p-4 text-center text-sm text-muted">Validando enlace seguro...</div>
-          )}
-
-          {invitationQuery.isError && (
-            <div className="mt-8 space-y-4 rounded-2xl border border-red-500/20 bg-red-500/10 p-5 text-center">
-              <AlertCircle className="mx-auto text-red-400" size={28} />
-              <h2 className="font-bold text-foreground">Enlace no disponible</h2>
-              <p className="text-sm leading-6 text-muted">El enlace no existe, expiró o ya fue utilizado. Solicita una nueva invitación al equipo administrador.</p>
-              <Button onClick={() => navigate("/login")} className="h-11 rounded-xl">Ir al login</Button>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96, y: 20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="relative z-20 w-full max-w-md"
+        >
+          <div className="rounded-[26px] border border-[#D9ECFA] bg-white/95 p-6 shadow-[0_24px_64px_rgba(16,47,75,0.12)] backdrop-blur-xl sm:p-8">
+            <div className="text-center">
+              <Link to="/" className="inline-flex flex-col items-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D9ECFA] bg-white shadow-md">
+                  <img src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="h-10 w-10" />
+                </div>
+                <span className="mt-3 font-manrope text-xl font-extrabold tracking-tight text-[#102F4B]">
+                  {env.APP_NAME.toUpperCase()}
+                </span>
+              </Link>
+              <p className="mt-1 text-xs font-semibold text-[#6C8398]">
+                {info?.is_company_account === false
+                  ? "Activación de cuenta administrativa"
+                  : "Activación de tu cuenta Nuvvi"}
+              </p>
             </div>
-          )}
 
-          {invitationQuery.data && (
-            <motion.form initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }} onSubmit={submit} className="mt-8 space-y-5">
-              <div className="rounded-2xl border border-[#579BE9]/25 bg-[#579BE9]/10 p-4">
-                <div className="mb-2 flex items-center gap-2 text-[#9CCBFF]"><ShieldCheck size={18} /><span className="text-sm font-bold">Enlace seguro verificado</span></div>
-                <p className="text-sm leading-6 text-muted">Hola <strong className="text-foreground">{invitationQuery.data.full_name}</strong>, necesitas crear una contraseña para activar tu cuenta administrativa.</p>
+            {invitationQuery.isLoading && (
+              <div className="mt-7 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-5 text-center text-sm text-[#526E85]">
+                Validando enlace seguro...
               </div>
+            )}
 
-              <label className="block space-y-1.5">
-                <span className="text-xs text-muted">Nueva contraseña</span>
-                <div className="relative">
-                  <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                  <input type="password" autoComplete="new-password" value={password} onBlur={() => setTouched((current) => ({ ...current, password: true }))} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo 8 caracteres" className={cn("h-11 w-full rounded-xl border bg-white/5 pl-10 pr-3 text-sm text-foreground outline-none transition-all placeholder:text-muted/50 focus:ring-2 focus:ring-[#579BE9]/30", touched.password && errors.password ? "border-red-500/50" : "border-card-border")} />
+            {invitationQuery.isError && !completed && (
+              <div className="mt-7 space-y-4 rounded-2xl border border-[#F8B4B4] bg-[#FEF2F2] p-5 text-center">
+                <AlertCircle className="mx-auto text-[#C94455]" size={30} />
+                <h2 className="font-manrope text-lg font-extrabold text-[#102F4B]">
+                  Enlace no disponible
+                </h2>
+                <p className="text-xs leading-relaxed text-[#526E85]">
+                  Este enlace no existe, expiró o ya fue utilizado. Si ya creaste tu contraseña, ingresa normalmente.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate("/login")}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-5 py-3 text-sm font-bold text-white hover:bg-[#1B59A1]"
+                >
+                  Ir a iniciar sesión
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {completed && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: "spring", stiffness: 320, damping: 24 }}
+                className="mt-7 space-y-5 text-center"
+              >
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68]">
+                  <CheckCircle2 size={34} />
                 </div>
-                {touched.password && errors.password && <p className="text-xs text-red-400">{errors.password}</p>}
-              </label>
-
-              <label className="block space-y-1.5">
-                <span className="text-xs text-muted">Confirmar contraseña</span>
-                <div className="relative">
-                  <CheckCircle2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                  <input type="password" autoComplete="new-password" value={confirmPassword} onBlur={() => setTouched((current) => ({ ...current, confirmPassword: true }))} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Repite tu contraseña" className={cn("h-11 w-full rounded-xl border bg-white/5 pl-10 pr-3 text-sm text-foreground outline-none transition-all placeholder:text-muted/50 focus:ring-2 focus:ring-[#579BE9]/30", touched.confirmPassword && errors.confirmPassword ? "border-red-500/50" : "border-card-border")} />
+                <div>
+                  <h1 className="font-manrope text-2xl font-extrabold text-[#102F4B]">
+                    ¡Contraseña creada correctamente!
+                  </h1>
+                  <p className="mt-1.5 text-sm text-[#526E85]">
+                    Tu cuenta ya está activa y lista para empezar a usar Nuvvi.
+                  </p>
                 </div>
-                {touched.confirmPassword && errors.confirmPassword && <p className="text-xs text-red-400">{errors.confirmPassword}</p>}
-              </label>
+                {displayUsername && (
+                  <div className="rounded-2xl border border-[#D9ECFA] bg-[#F6FAFE] p-4 text-left text-xs space-y-1">
+                    <p className="font-bold uppercase tracking-wider text-[#6C8398]">Tu acceso</p>
+                    <p className="text-sm text-[#102F4B]">
+                      Usuario: <strong className="tabular-nums">{displayUsername}</strong>
+                    </p>
+                    {info?.email && <p className="text-[#526E85]">{info.email}</p>}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate("/login", {
+                      replace: true,
+                      state: { prefillEmail: displayUsername || info?.email },
+                    })
+                  }
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-6 py-3.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(36,111,193,0.28)] transition hover:bg-[#1B59A1]"
+                >
+                  Ir a iniciar sesión
+                  <ArrowRight size={16} />
+                </button>
+              </motion.div>
+            )}
 
-              <Button type="submit" disabled={setupMutation.isPending} className="h-11 w-full rounded-xl">
-                {setupMutation.isPending ? "Guardando..." : "Guardar contraseña"}
-              </Button>
-            </motion.form>
-          )}
-        </div>
-      </motion.div>
-    </div>
+            {info && !completed && (
+              <motion.form
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.08 }}
+                onSubmit={submit}
+                noValidate
+                className="mt-6 space-y-4"
+              >
+                {/* Verified User Summary */}
+                <div className="rounded-2xl border border-[#BFDDFB] bg-[#EDF8FF]/80 p-4 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#246FC1]">
+                    <ShieldCheck size={15} />
+                    Enlace seguro verificado
+                  </div>
+                  <p className="font-manrope text-base font-extrabold text-[#102F4B]">
+                    {info.full_name}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#39566F]">
+                    <span className="inline-flex items-center gap-1">
+                      <UserCheck size={13} className="text-[#178C68]" />
+                      Usuario: <strong className="tabular-nums">{displayUsername}</strong>
+                    </span>
+                    {info.identification_type && info.identification_number && (
+                      <span className="text-[#6C8398] tabular-nums">
+                        {info.identification_type} {info.identification_number}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#526E85] break-all">{info.email}</p>
+                </div>
+
+                {/* New Password */}
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                    Nueva contraseña *
+                  </span>
+                  <div className="relative">
+                    <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+                    <input
+                      type={showPwd ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={password}
+                      onBlur={() => setTouched((c) => ({ ...c, password: true }))}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 8 caracteres"
+                      className={cn(
+                        "h-11 w-full rounded-xl border bg-[#F8FCFF] pl-10 pr-10 text-sm font-medium text-[#102F4B] outline-none transition focus:bg-white",
+                        touched.password && !hasMinLen
+                          ? "border-[#DC2626] ring-2 ring-[#DC2626]/10"
+                          : hasMinLen
+                            ? "border-[#178C68] ring-2 ring-[#178C68]/10"
+                            : "border-[#D9ECFA] focus:border-[#4F9FF0]",
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6C8398] hover:text-[#102F4B]"
+                      aria-label={showPwd ? "Ocultar contraseña" : "Ver contraseña"}
+                    >
+                      {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </label>
+
+                {/* Confirm Password */}
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                    Confirmar contraseña *
+                  </span>
+                  <div className="relative">
+                    <KeyRound size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+                    <input
+                      type={showConfirm ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onBlur={() => setTouched((c) => ({ ...c, confirmPassword: true }))}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repite tu contraseña"
+                      className={cn(
+                        "h-11 w-full rounded-xl border bg-[#F8FCFF] pl-10 pr-10 text-sm font-medium text-[#102F4B] outline-none transition focus:bg-white",
+                        touched.confirmPassword && !hasMatch
+                          ? "border-[#DC2626] ring-2 ring-[#DC2626]/10"
+                          : hasMatch
+                            ? "border-[#178C68] ring-2 ring-[#178C68]/10"
+                            : "border-[#D9ECFA] focus:border-[#4F9FF0]",
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirm((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6C8398] hover:text-[#102F4B]"
+                      aria-label={showConfirm ? "Ocultar contraseña" : "Ver contraseña"}
+                    >
+                      {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </label>
+
+                {/* Live password checklist */}
+                <div className="space-y-1 rounded-xl bg-[#F8FCFF] border border-[#E6F1FA] px-3.5 py-2.5 text-xs">
+                  <p className={`flex items-center gap-1.5 font-medium ${hasMinLen ? "text-[#178C68]" : "text-[#6C8398]"}`}>
+                    <Check size={13} strokeWidth={2.5} />
+                    Mínimo 8 caracteres
+                  </p>
+                  <p className={`flex items-center gap-1.5 font-medium ${hasMatch ? "text-[#178C68]" : "text-[#6C8398]"}`}>
+                    <Check size={13} strokeWidth={2.5} />
+                    Ambas contraseñas coinciden
+                  </p>
+                </div>
+
+                {submitError && (
+                  <p className="flex items-center gap-1.5 rounded-xl border border-[#F8B4B4] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#B91C1C]">
+                    <AlertCircle size={14} className="shrink-0" />
+                    {submitError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!isValid || setupMutation.isPending}
+                  className={cn(
+                    "inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-bold transition-all",
+                    isValid && !setupMutation.isPending
+                      ? "bg-[#246FC1] text-white shadow-[0_8px_24px_rgba(36,111,193,0.28)] hover:bg-[#1B59A1]"
+                      : "cursor-not-allowed bg-[#D9ECFA] text-[#6C8398]",
+                  )}
+                >
+                  {setupMutation.isPending ? "Guardando contraseña..." : "Crear contraseña"}
+                  <ArrowRight size={16} />
+                </button>
+              </motion.form>
+            )}
+          </div>
+        </motion.div>
+      </div>
+    </MotionConfig>
   );
 }

@@ -6,9 +6,11 @@ import {
   Activity,
   PlugZap,
   Users,
+  UserPlus,
   UserCog,
   CreditCard,
   RefreshCw,
+  ReceiptText,
   Menu,
   X,
   LogOut,
@@ -42,9 +44,16 @@ const sidebarSections: SidebarSection[] = [
   {
     title: "Gestión comercial",
     items: [
+      { to: "/admin/prospectos", icon: UserPlus, label: "Prospectos" },
       { to: "/admin/clientes", icon: Users, label: "Clientes" },
       { to: "/admin/planes", icon: CreditCard, label: "Planes", superadminOnly: true },
       { to: "/admin/suscripciones", icon: RefreshCw, label: "Suscripciones y Cobros" },
+    ],
+  },
+  {
+    title: "Facturación propia",
+    items: [
+      { to: "/admin/facturacion", icon: ReceiptText, label: "Facturación electrónica", superadminOnly: true },
     ],
   },
   {
