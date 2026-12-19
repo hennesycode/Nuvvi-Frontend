@@ -1,26 +1,70 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Building2,
   Check,
   CheckCircle2,
+  FileText,
   Mail,
   ShieldCheck,
   Sparkles,
+  Store,
   User,
-  AlertCircle,
+  UserRound,
+  Users,
 } from "lucide-react";
 import { AmbientCloudSky3D, CloudFlightOverlay } from "@/components/home/CloudFlight3D";
+import {
+  StepActivationPlan,
+  type ChosenOfferPayload,
+} from "@/components/onboarding/StepActivationPlan";
+import {
+  type FiscalDocumentType,
+  type PersonType,
+  formatFiscalDocument,
+  sanitizeDocumentInput,
+  validateCompanyName,
+  validateFiscalDocument,
+} from "@/utils/colombianDocuments";
+import {
+  DOC_VOLUME_OPTIONS,
+  PAYROLL_SIZE_OPTIONS,
+  type DocVolumeOption,
+  type PayrollSizeOption,
+  needsInvoicingModule,
+  needsPayrollModule,
+} from "@/utils/planRecommendation";
 
 type StepId = 1 | 2 | 3;
 
 const STEPS: ReadonlyArray<{ id: StepId; label: string; subtitle: string }> = [
-  { id: 1, label: "¿Quién eres?", subtitle: "Tus datos personales" },
-  { id: 2, label: "Tu empresa", subtitle: "Operación y módulos" },
-  { id: 3, label: "Activación", subtitle: "Resumen y acceso" },
+  { id: 1, label: "¿Quién eres?", subtitle: "Datos y permisos" },
+  { id: 2, label: "Tu empresa", subtitle: "Identidad y volumen" },
+  { id: 3, label: "Activación", subtitle: "Plan recomendado" },
+];
+
+const PERSON_TYPE_OPTIONS: ReadonlyArray<{
+  value: PersonType;
+  title: string;
+  subtitle: string;
+  defaultDoc: FiscalDocumentType;
+}> = [
+  {
+    value: "juridica",
+    title: "Persona jurídica",
+    subtitle: "S.A.S., Ltda., S.A. o entidad",
+    defaultDoc: "NIT",
+  },
+  {
+    value: "natural",
+    title: "Persona natural",
+    subtitle: "Independiente o negocio propio",
+    defaultDoc: "CC",
+  },
 ];
 
 const OPERATION_MODULES = [
@@ -31,6 +75,8 @@ const OPERATION_MODULES = [
   "Nómina electrónica",
   "API & Webhooks",
 ] as const;
+
+const STEP_FIELD_EASE = [0.22, 1, 0.36, 1] as const;
 
 const NAME_REGEX = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü\s'-]{2,60}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -99,24 +145,42 @@ export function GetStartedPage() {
   const [lastName, setLastName] = useState("");
   const [phoneDigits, setPhoneDigits] = useState("");
   const [email, setEmail] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [touched, setTouched] = useState<{
     firstName: boolean;
     lastName: boolean;
     phone: boolean;
     email: boolean;
+    terms: boolean;
+    privacy: boolean;
+    personType: boolean;
     companyName: boolean;
+    documentNumber: boolean;
+    docVolume: boolean;
+    payrollSize: boolean;
   }>({
     firstName: false,
     lastName: false,
     phone: false,
     email: false,
+    terms: false,
+    privacy: false,
+    personType: false,
     companyName: false,
+    documentNumber: false,
+    docVolume: false,
+    payrollSize: false,
   });
 
   // Step 2 fields
+  const [personType, setPersonType] = useState<PersonType | null>(null);
   const [companyName, setCompanyName] = useState("");
-  const [nit, setNit] = useState("");
+  const [documentType, setDocumentType] = useState<FiscalDocumentType>("NIT");
+  const [documentDigits, setDocumentDigits] = useState("");
   const [modules, setModules] = useState<string[]>(["Facturación electrónica"]);
+  const [docVolume, setDocVolume] = useState<DocVolumeOption | null>(null);
+  const [payrollSize, setPayrollSize] = useState<PayrollSizeOption | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.remove("dark");
@@ -184,21 +248,62 @@ export function GetStartedPage() {
     return { valid: true, message: "Correo electrónico verificado", suggestion: null as string | null };
   }, [email]);
 
+  const step1TotalRequired = 6;
   const step1ValidCount = [
     firstNameValidation.valid,
     lastNameValidation.valid,
     phoneValidation.valid,
     emailValidation.valid,
+    acceptedTerms,
+    acceptedPrivacy,
   ].filter(Boolean).length;
 
-  const isStep1Complete = step1ValidCount === 4;
+  const isStep1Complete = step1ValidCount === step1TotalRequired;
 
-  const companyValidation = useMemo(() => {
-    const trimmed = companyName.trim();
-    if (!trimmed) return { valid: false, message: "Ingresa el nombre o razón social de tu empresa." };
-    if (trimmed.length < 2) return { valid: false, message: "Mínimo 2 caracteres." };
-    return { valid: true, message: "Empresa válida" };
-  }, [companyName]);
+  const companyValidation = useMemo(
+    () => validateCompanyName(companyName, personType),
+    [companyName, personType],
+  );
+
+  const documentValidation = useMemo(
+    () => validateFiscalDocument(documentDigits, documentType),
+    [documentDigits, documentType],
+  );
+
+  const fullOwnerName = useMemo(
+    () => `${firstName.trim()} ${lastName.trim()}`.trim(),
+    [firstName, lastName],
+  );
+
+  const showDocVolumeQuestion = useMemo(() => needsInvoicingModule(modules), [modules]);
+  const showPayrollSizeQuestion = useMemo(() => needsPayrollModule(modules), [modules]);
+
+  const step2Checks = [
+    personType !== null,
+    companyValidation.valid,
+    documentValidation.valid,
+    modules.length > 0,
+    ...(showDocVolumeQuestion ? [docVolume !== null] : []),
+    ...(showPayrollSizeQuestion ? [payrollSize !== null] : []),
+  ];
+  const step2TotalRequired = step2Checks.length;
+  const step2ValidCount = step2Checks.filter(Boolean).length;
+
+  const isStep2Complete = step2ValidCount === step2TotalRequired;
+
+  const handleSelectPersonType = (nextType: PersonType) => {
+    setPersonType(nextType);
+    setTouched((prev) => ({ ...prev, personType: true }));
+    if (!documentDigits) {
+      setDocumentType(nextType === "juridica" ? "NIT" : "CC");
+    }
+  };
+
+  const handleSelectDocumentType = (nextDoc: FiscalDocumentType) => {
+    if (nextDoc === documentType) return;
+    setDocumentType(nextDoc);
+    setDocumentDigits((prev) => sanitizeDocumentInput(prev, nextDoc));
+  };
 
   const toggleModule = (mod: string) => {
     setModules((prev) =>
@@ -214,19 +319,66 @@ export function GetStartedPage() {
       lastName: true,
       phone: true,
       email: true,
+      terms: true,
+      privacy: true,
     }));
     if (!isStep1Complete) return;
     setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleStep2Submit = (e: React.FormEvent) => {
     e.preventDefault();
-    setTouched((prev) => ({ ...prev, companyName: true }));
-    if (!companyValidation.valid) return;
+    setTouched((prev) => ({
+      ...prev,
+      personType: true,
+      companyName: true,
+      documentNumber: true,
+      docVolume: showDocVolumeQuestion,
+      payrollSize: showPayrollSizeQuestion,
+    }));
+    if (!isStep2Complete) return;
     setStep(3);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const formattedDocumentDisplay =
+    documentType === "NIT" && documentValidation.verificationDigit
+      ? `${formatFiscalDocument(documentDigits, "NIT")}-${documentValidation.verificationDigit}`
+      : formatFiscalDocument(documentDigits, documentType);
+
+  const handleCompleteOnboarding = (chosenOffer: ChosenOfferPayload | null) => {
+    navigate("/login", {
+      state: {
+        prefillEmail: email.trim(),
+        intent: chosenOffer?.quoteOnly ? "quote" : "purchase",
+        onboarding: {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          phone: `+57${phoneDigits}`,
+          email: email.trim(),
+          consents: {
+            terms: acceptedTerms,
+            privacy: acceptedPrivacy,
+          },
+          companyName: companyName.trim(),
+          personType,
+          documentType,
+          documentNumber: documentDigits,
+          verificationDigit: documentValidation.verificationDigit,
+          nit: documentType === "NIT" ? documentDigits : "",
+          modules,
+          docVolume: showDocVolumeQuestion ? docVolume : null,
+          payrollSize: showPayrollSizeQuestion ? payrollSize : null,
+          planId: chosenOffer?.kind === "plan" ? String(chosenOffer.id) : selectedPlan,
+          selectedOffer: chosenOffer,
+        },
+      },
+    });
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="relative min-h-screen overflow-x-hidden text-[#102F4B] font-sans antialiased">
       <AmbientCloudSky3D />
       <CloudFlightOverlay active={flightActive} onSkip={() => setFlightActive(false)} />
@@ -261,7 +413,11 @@ export function GetStartedPage() {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-20 mx-auto max-w-[820px] px-5 pb-16 pt-4 md:px-8 md:pt-6">
+      <main
+        className={`relative z-20 mx-auto px-4 pb-16 pt-3 transition-[max-width] duration-300 sm:px-6 md:px-8 md:pt-6 ${
+          step === 3 ? "max-w-[960px]" : "max-w-[820px]"
+        }`}
+      >
         <motion.div
           initial={{ opacity: 0, y: 24, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -315,7 +471,7 @@ export function GetStartedPage() {
           </div>
 
           {/* Wizard Card */}
-          <div className="rounded-[24px] border border-[#D9ECFA] bg-white/95 p-6 shadow-[0_20px_60px_rgba(16,47,75,0.10)] backdrop-blur-xl sm:p-9">
+          <div className="rounded-[22px] border border-[#D9ECFA] bg-white/95 p-4 shadow-[0_20px_60px_rgba(16,47,75,0.10)] backdrop-blur-xl sm:rounded-[24px] sm:p-8 lg:p-9">
             <AnimatePresence mode="wait">
               {step === 1 && (
                 <motion.form
@@ -345,9 +501,17 @@ export function GetStartedPage() {
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6C8398]">
                         Validación
                       </p>
-                      <p className="font-manrope text-sm font-extrabold text-[#246FC1]">
-                        {step1ValidCount} / 4 listos
-                      </p>
+                      <motion.p
+                        key={step1ValidCount}
+                        initial={{ scale: 0.9, opacity: 0.7 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                        className={`font-manrope text-sm font-extrabold ${
+                          isStep1Complete ? "text-[#178C68]" : "text-[#246FC1]"
+                        }`}
+                      >
+                        {step1ValidCount} / {step1TotalRequired} listos
+                      </motion.p>
                     </div>
                   </div>
 
@@ -355,14 +519,14 @@ export function GetStartedPage() {
                   <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-[#EDF8FF]">
                     <motion.div
                       className="h-full rounded-full bg-gradient-to-r from-[#4F9FF0] to-[#178C68]"
-                      animate={{ width: `${(step1ValidCount / 4) * 100}%` }}
-                      transition={{ duration: 0.3 }}
+                      animate={{ width: `${(step1ValidCount / step1TotalRequired) * 100}%` }}
+                      transition={{ duration: 0.3, ease: STEP_FIELD_EASE }}
                     />
                   </div>
 
                   <div className="mt-7 grid gap-5 sm:grid-cols-2">
                     {/* Nombres */}
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="onboarding-first-name"
                         className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]"
@@ -411,7 +575,7 @@ export function GetStartedPage() {
                     </div>
 
                     {/* Apellidos */}
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="onboarding-last-name"
                         className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]"
@@ -460,7 +624,7 @@ export function GetStartedPage() {
                     </div>
 
                     {/* Número de teléfono (+57 Colombia por defecto) */}
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="onboarding-phone"
                         className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]"
@@ -503,7 +667,7 @@ export function GetStartedPage() {
                             }
                           }}
                           onBlur={() => setTouched((prev) => ({ ...prev, phone: true }))}
-                          className="w-full bg-transparent px-3.5 py-3 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none"
+                          className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none sm:px-3.5"
                         />
                       </div>
                       {touched.phone && !phoneValidation.valid ? (
@@ -519,7 +683,7 @@ export function GetStartedPage() {
                     </div>
 
                     {/* Correo electrónico */}
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="onboarding-email"
                         className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#39566F]"
@@ -581,14 +745,127 @@ export function GetStartedPage() {
                     </div>
                   </div>
 
+                  {/* Consentimientos legales y WhatsApp */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.1, ease: STEP_FIELD_EASE }}
+                    className="mt-6 space-y-2.5 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4"
+                  >
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#39566F]">
+                      Permisos y privacidad
+                    </p>
+
+                    {/* Términos y condiciones (obligatorio) */}
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl px-1 py-1 text-xs leading-relaxed text-[#39566F] transition hover:text-[#102F4B] sm:text-sm">
+                      <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => {
+                            setAcceptedTerms(e.target.checked);
+                            setTouched((prev) => ({ ...prev, terms: true }));
+                          }}
+                          className="peer sr-only"
+                        />
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-md border transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-[#4F9FF0] peer-focus-visible:ring-offset-1 ${
+                            acceptedTerms
+                              ? "border-[#178C68] bg-[#178C68] text-white"
+                              : touched.terms && !acceptedTerms
+                                ? "border-[#DC2626] bg-white"
+                                : "border-[#BFDDFB] bg-white"
+                          }`}
+                        >
+                          {acceptedTerms && (
+                            <motion.span
+                              initial={{ scale: 0 }}
+                              animate={{ scale: 1 }}
+                              transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                            >
+                              <Check size={13} strokeWidth={3} />
+                            </motion.span>
+                          )}
+                        </span>
+                      </span>
+                      <span>
+                        Acepto los{" "}
+                        <Link
+                          to="/terminos-y-condiciones"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-[#246FC1] underline underline-offset-2 hover:text-[#102F4B]"
+                        >
+                          Términos y condiciones
+                        </Link>{" "}
+                        de Nuvvi. <span className="text-[#DC2626]">*</span>
+                      </span>
+                    </label>
+
+                    {/* Política de privacidad (obligatorio) */}
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl px-1 py-1 text-xs leading-relaxed text-[#39566F] transition hover:text-[#102F4B] sm:text-sm">
+                      <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={acceptedPrivacy}
+                          onChange={(e) => {
+                            setAcceptedPrivacy(e.target.checked);
+                            setTouched((prev) => ({ ...prev, privacy: true }));
+                          }}
+                          className="peer sr-only"
+                        />
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-md border transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-[#4F9FF0] peer-focus-visible:ring-offset-1 ${
+                            acceptedPrivacy
+                              ? "border-[#178C68] bg-[#178C68] text-white"
+                              : touched.privacy && !acceptedPrivacy
+                                ? "border-[#DC2626] bg-white"
+                                : "border-[#BFDDFB] bg-white"
+                          }`}
+                        >
+                          {acceptedPrivacy && (
+                            <motion.span
+                              initial={{ scale: 0 }}
+                              animate={{ scale: 1 }}
+                              transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                            >
+                              <Check size={13} strokeWidth={3} />
+                            </motion.span>
+                          )}
+                        </span>
+                      </span>
+                      <span>
+                        Acepto la{" "}
+                        <Link
+                          to="/politica-de-privacidad"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-[#246FC1] underline underline-offset-2 hover:text-[#102F4B]"
+                        >
+                          Política de privacidad
+                        </Link>{" "}
+                        y el tratamiento de datos personales. <span className="text-[#DC2626]">*</span>
+                      </span>
+                    </label>
+
+                    {((touched.terms && !acceptedTerms) || (touched.privacy && !acceptedPrivacy)) && (
+                      <p className="flex items-center gap-1 pt-0.5 text-xs font-medium text-[#DC2626]">
+                        <AlertCircle size={13} className="shrink-0" />
+                        Debes aceptar los términos y la política de privacidad para continuar.
+                      </p>
+                    )}
+                  </motion.div>
+
                   <div className="mt-8 flex flex-col-reverse items-center justify-between gap-4 border-t border-[#E6F1FA] pt-6 sm:flex-row">
                     <p className="flex items-center gap-2 text-xs text-[#6C8398]">
                       <ShieldCheck size={15} className="shrink-0 text-[#4F9FF0]" />
                       Tus datos están protegidos bajo estándares de seguridad Nuvvi.
                     </p>
-                    <button
+                    <motion.button
                       type="submit"
                       disabled={!isStep1Complete}
+                      whileHover={isStep1Complete ? { scale: 1.015 } : undefined}
+                      whileTap={isStep1Complete ? { scale: 0.985 } : undefined}
                       className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all sm:w-auto ${
                         isStep1Complete
                           ? "bg-[#246FC1] text-white shadow-[0_8px_24px_rgba(36,111,193,0.28)] hover:bg-[#1B59A1]"
@@ -597,7 +874,7 @@ export function GetStartedPage() {
                     >
                       <span>Continuar al paso 2</span>
                       <ArrowRight size={16} />
-                    </button>
+                    </motion.button>
                   </div>
                 </motion.form>
               )}
@@ -612,227 +889,608 @@ export function GetStartedPage() {
                   onSubmit={handleStep2Submit}
                   noValidate
                 >
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EDF8FF] px-3 py-1 text-xs font-bold text-[#246FC1]">
-                    <Building2 size={13} />
-                    Paso 2 de 3
-                  </span>
-                  <h2 className="mt-3 font-manrope text-2xl font-extrabold tracking-tight text-[#102F4B] sm:text-3xl">
-                    Cuéntanos sobre tu empresa
-                  </h2>
-                  <p className="mt-1.5 text-sm text-[#6C8398]">
-                    Prepararemos el entorno ideal para{" "}
-                    <strong className="text-[#102F4B]">
-                      {firstName.trim()} {lastName.trim()}
-                    </strong>
-                    .
-                  </p>
-
-                  <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <label
-                        htmlFor="onboarding-company"
-                        className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#39566F]"
-                      >
-                        Nombre o razón social *
-                      </label>
-                      <input
-                        id="onboarding-company"
-                        type="text"
-                        placeholder="Ej. Comercializadora Nuvvi S.A.S."
-                        value={companyName}
-                        onChange={(e) => {
-                          setCompanyName(e.target.value);
-                          if (!touched.companyName) {
-                            setTouched((prev) => ({ ...prev, companyName: true }));
-                          }
-                        }}
-                        onBlur={() => setTouched((prev) => ({ ...prev, companyName: true }))}
-                        className={`w-full rounded-xl border bg-[#F8FCFF] px-4 py-3 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all ${
-                          companyValidation.valid
-                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
-                            : touched.companyName
-                              ? "border-[#DC2626] bg-white ring-2 ring-[#DC2626]/10"
-                              : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:bg-white"
-                        }`}
-                      />
-                      {touched.companyName && !companyValidation.valid && (
-                        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
-                          <AlertCircle size={13} />
-                          {companyValidation.message}
-                        </p>
-                      )}
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EDF8FF] px-3 py-1 text-xs font-bold text-[#246FC1]">
+                        <Building2 size={13} />
+                        Paso 2 de 3
+                      </span>
+                      <h2 className="mt-3 font-manrope text-2xl font-extrabold tracking-tight text-[#102F4B] sm:text-3xl">
+                        Tu empresa
+                      </h2>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#6C8398]">
+                        Solo lo esencial para preparar tu entorno,{" "}
+                        <strong className="text-[#102F4B]">
+                          {firstName.trim() || "tu negocio"}
+                        </strong>
+                        .
+                      </p>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="onboarding-nit"
-                        className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#39566F]"
+                    <div className="rounded-xl border border-[#D9ECFA] bg-[#F6FAFE] px-3.5 py-2 text-right">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6C8398]">
+                        Validación
+                      </p>
+                      <motion.p
+                        key={`${step2ValidCount}-${step2TotalRequired}`}
+                        initial={{ scale: 0.9, opacity: 0.7 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                        className={`font-manrope text-sm font-extrabold ${
+                          isStep2Complete ? "text-[#178C68]" : "text-[#246FC1]"
+                        }`}
                       >
-                        NIT (opcional)
-                      </label>
-                      <input
-                        id="onboarding-nit"
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="Ej. 901234567"
-                        value={nit}
-                        onChange={(e) => setNit(e.target.value.replace(/[^\d-]/g, "").slice(0, 14))}
-                        className="w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-4 py-3 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all focus:border-[#4F9FF0] focus:bg-white"
-                      />
+                        {step2ValidCount} / {step2TotalRequired} listos
+                      </motion.p>
                     </div>
                   </div>
 
-                  <div className="mt-6">
-                    <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-[#39566F]">
-                      Módulos que necesitas activar
-                    </p>
+                  {/* Progress Bar */}
+                  <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-[#EDF8FF]">
+                    <motion.div
+                      className="h-full rounded-full bg-gradient-to-r from-[#4F9FF0] to-[#178C68]"
+                      animate={{ width: `${(step2ValidCount / step2TotalRequired) * 100}%` }}
+                      transition={{ duration: 0.3, ease: STEP_FIELD_EASE }}
+                    />
+                  </div>
+
+                  {/* Tipo de empresa */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.04, ease: STEP_FIELD_EASE }}
+                    className="mt-7"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Tipo de empresa *
+                      </span>
+                      {personType && (
+                        <motion.span
+                          key={`person-selected-${personType}`}
+                          initial={{ opacity: 0, scale: 0.85 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ type: "spring", stiffness: 460, damping: 24 }}
+                          className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#178C68]"
+                        >
+                          <CheckCircle2 size={13} />
+                          Seleccionado
+                        </motion.span>
+                      )}
+                    </div>
+
+                    <div
+                      role="radiogroup"
+                      aria-label="Tipo de empresa"
+                      className="grid gap-3 sm:grid-cols-2"
+                    >
+                      {PERSON_TYPE_OPTIONS.map((option) => {
+                        const isSelected = personType === option.value;
+                        const Icon = option.value === "juridica" ? Building2 : UserRound;
+                        return (
+                          <motion.button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            whileHover={{ y: -2 }}
+                            whileTap={{ scale: 0.985 }}
+                            transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                            onClick={() => handleSelectPersonType(option.value)}
+                            className={`group relative flex items-center gap-3.5 rounded-2xl border p-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#4F9FF0] focus-visible:ring-offset-2 ${
+                              isSelected
+                                ? "border-[#246FC1] bg-[#EDF8FF]/90 shadow-[0_6px_20px_rgba(36,111,193,0.12)] ring-2 ring-[#246FC1]/10"
+                                : touched.personType && !personType
+                                  ? "border-[#FCA5A5] bg-[#FEF2F2]/40 hover:border-[#4F9FF0]"
+                                  : "border-[#D9ECFA] bg-[#F8FCFF] hover:border-[#4F9FF0] hover:bg-white"
+                            }`}
+                          >
+                            <span
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                                isSelected
+                                  ? "bg-[#246FC1] text-white shadow-sm"
+                                  : "bg-white text-[#246FC1] border border-[#D9ECFA] group-hover:border-[#4F9FF0]/60"
+                              }`}
+                            >
+                              <Icon size={20} />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-manrope text-sm font-extrabold text-[#102F4B]">
+                                {option.title}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[#6C8398]">
+                                {option.subtitle}
+                              </p>
+                            </div>
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                isSelected
+                                  ? "border-[#178C68] bg-[#178C68] text-white"
+                                  : "border-[#BFDDFB] bg-white"
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {isSelected && (
+                                <motion.span
+                                  initial={{ scale: 0, rotate: -25 }}
+                                  animate={{ scale: 1, rotate: 0 }}
+                                  transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                                >
+                                  <Check size={12} strokeWidth={3} />
+                                </motion.span>
+                              )}
+                            </span>
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                    {touched.personType && !personType && (
+                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                        <AlertCircle size={13} />
+                        Elige si eres persona jurídica o persona natural.
+                      </p>
+                    )}
+                  </motion.div>
+
+                  {/* Razón social + NIT o Cédula */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.09, ease: STEP_FIELD_EASE }}
+                    className="mt-6 grid gap-5 sm:grid-cols-2"
+                  >
+                    {/* Razón social */}
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="onboarding-company"
+                        className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-[#39566F]"
+                      >
+                        <motion.span
+                          key={personType === "natural" ? "natural-label" : "juridica-label"}
+                          initial={{ opacity: 0, y: 3 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.16 }}
+                          className="truncate"
+                        >
+                          {personType === "natural" ? "Nombre o razón social *" : "Razón social *"}
+                        </motion.span>
+                        {companyValidation.valid && (
+                          <motion.span
+                            initial={{ opacity: 0, scale: 0.85 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ type: "spring", stiffness: 460, damping: 24 }}
+                            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold normal-case text-[#178C68]"
+                          >
+                            <CheckCircle2 size={13} />
+                            Correcto
+                          </motion.span>
+                        )}
+                      </label>
+                      <div className="relative">
+                        {personType === "natural" ? (
+                          <Store
+                            size={16}
+                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6C8398]"
+                          />
+                        ) : (
+                          <Building2
+                            size={16}
+                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6C8398]"
+                          />
+                        )}
+                        <input
+                          id="onboarding-company"
+                          type="text"
+                          autoComplete="organization"
+                          placeholder={
+                            personType === "natural"
+                              ? "Ej. Tienda La Esquina o tu nombre"
+                              : "Ej. Comercializadora Nuvvi S.A.S."
+                          }
+                          value={companyName}
+                          onChange={(e) => {
+                            setCompanyName(e.target.value);
+                            if (!touched.companyName) {
+                              setTouched((prev) => ({ ...prev, companyName: true }));
+                            }
+                          }}
+                          onBlur={() => setTouched((prev) => ({ ...prev, companyName: true }))}
+                          className={`w-full rounded-xl border bg-[#F8FCFF] py-3 pl-10 pr-4 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none transition-all ${
+                            companyValidation.valid
+                              ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                              : touched.companyName
+                                ? "border-[#DC2626] bg-white ring-2 ring-[#DC2626]/10"
+                                : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:bg-white focus:ring-2 focus:ring-[#4F9FF0]/15"
+                          }`}
+                        />
+                      </div>
+                      {touched.companyName && !companyValidation.valid && (
+                        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                          <AlertCircle size={13} className="shrink-0" />
+                          <span>{companyValidation.message}</span>
+                        </p>
+                      )}
+                      {personType === "natural" &&
+                        fullOwnerName &&
+                        companyName.trim().toLowerCase() !== fullOwnerName.toLowerCase() && (
+                          <motion.button
+                            type="button"
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.18 }}
+                            onClick={() => {
+                              setCompanyName(fullOwnerName);
+                              setTouched((prev) => ({ ...prev, companyName: true }));
+                            }}
+                            className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-lg bg-[#EDF8FF] px-2.5 py-1 text-left text-[11px] font-semibold text-[#246FC1] transition hover:bg-[#DCEFFE]"
+                          >
+                            <Sparkles size={11} className="shrink-0" />
+                            <span className="truncate">Usar mi nombre: {fullOwnerName}</span>
+                          </motion.button>
+                        )}
+                    </div>
+
+                    {/* NIT o Cédula con DV DIAN automático */}
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="onboarding-document"
+                        className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-[#39566F]"
+                      >
+                        <span className="truncate">NIT o cédula *</span>
+                        {documentValidation.valid && (
+                          <motion.span
+                            key={`doc-valid-${documentType}-${documentValidation.verificationDigit}`}
+                            initial={{ opacity: 0, scale: 0.85 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ type: "spring", stiffness: 460, damping: 24 }}
+                            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold normal-case text-[#178C68]"
+                          >
+                            <CheckCircle2 size={13} />
+                            {documentType === "NIT"
+                              ? `DV ${documentValidation.verificationDigit}`
+                              : "Válida"}
+                          </motion.span>
+                        )}
+                      </label>
+                      <div
+                        className={`flex w-full min-w-0 items-center overflow-hidden rounded-xl border bg-[#F8FCFF] transition-all ${
+                          documentValidation.valid
+                            ? "border-[#178C68] bg-white ring-2 ring-[#178C68]/10"
+                            : touched.documentNumber
+                              ? "border-[#DC2626] bg-white ring-2 ring-[#DC2626]/10"
+                              : "border-[#D9ECFA] focus-within:border-[#4F9FF0] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#4F9FF0]/15"
+                        }`}
+                      >
+                        {/* Segmented selector NIT | CC with smooth spring slider */}
+                        <div
+                          role="radiogroup"
+                          aria-label="Tipo de documento fiscal"
+                          className="relative grid shrink-0 grid-cols-2 items-center self-stretch border-r border-[#D9ECFA] bg-[#EDF8FF]/70 p-1"
+                        >
+                          <motion.span
+                            aria-hidden="true"
+                            animate={{ x: documentType === "NIT" ? 0 : "100%" }}
+                            transition={{ type: "spring", stiffness: 520, damping: 34 }}
+                            className="pointer-events-none absolute left-1 top-1 bottom-1 w-[calc(50%-4px)] rounded-lg border border-[#D9ECFA] bg-white shadow-sm"
+                          />
+                          {(["NIT", "CC"] as const).map((docOption) => {
+                            const active = documentType === docOption;
+                            return (
+                              <button
+                                key={docOption}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => handleSelectDocumentType(docOption)}
+                                className={`relative z-10 rounded-lg px-2 py-1.5 text-xs font-extrabold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#4F9FF0] sm:px-2.5 ${
+                                  active
+                                    ? "text-[#246FC1]"
+                                    : "text-[#6C8398] hover:text-[#102F4B]"
+                                }`}
+                              >
+                                {docOption}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <input
+                          id="onboarding-document"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder={documentType === "NIT" ? "901234567" : "1020345678"}
+                          value={formatFiscalDocument(documentDigits, documentType)}
+                          onChange={(e) => {
+                            const clean = sanitizeDocumentInput(e.target.value, documentType);
+                            setDocumentDigits(clean);
+                            if (!touched.documentNumber) {
+                              setTouched((prev) => ({ ...prev, documentNumber: true }));
+                            }
+                          }}
+                          onBlur={() => setTouched((prev) => ({ ...prev, documentNumber: true }))}
+                          className="w-full min-w-0 flex-1 bg-transparent px-2.5 py-3 text-sm font-medium text-[#102F4B] placeholder:text-[#94A8BA] outline-none tabular-nums sm:px-3.5"
+                        />
+
+                        {/* Auto-calculated DIAN Verification Digit badge */}
+                        {documentType === "NIT" && documentValidation.verificationDigit && (
+                          <motion.div
+                            key={`dv-${documentValidation.verificationDigit}`}
+                            initial={{ opacity: 0, x: 8, scale: 0.9 }}
+                            animate={{ opacity: 1, x: 0, scale: 1 }}
+                            transition={{ type: "spring", stiffness: 460, damping: 26 }}
+                            className="flex shrink-0 items-center gap-1 self-stretch border-l border-[#BCE8D7] bg-[#EBFBF5] px-2 text-xs font-extrabold text-[#178C68] sm:px-3"
+                            title="Dígito de verificación DIAN calculado automáticamente"
+                          >
+                            <span className="text-[10px] font-bold uppercase opacity-75">DV</span>
+                            <span className="font-manrope text-sm tabular-nums">
+                              {documentValidation.verificationDigit}
+                            </span>
+                          </motion.div>
+                        )}
+                      </div>
+
+                      {touched.documentNumber && !documentValidation.valid ? (
+                        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                          <AlertCircle size={13} />
+                          {documentValidation.message}
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 text-[11px] text-[#6C8398]">
+                          {documentType === "NIT"
+                            ? documentValidation.verificationDigit
+                              ? `NIT completo: ${formattedDocumentDisplay} · DV automático`
+                              : "Sin dígito de verificación · lo calculamos por ti"
+                            : "Cédula de ciudadanía · entre 6 y 10 dígitos"}
+                        </p>
+                      )}
+                    </div>
+                  </motion.div>
+
+                  {/* Módulos que necesitas activar */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.14, ease: STEP_FIELD_EASE }}
+                    className="mt-6"
+                  >
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                        Módulos que necesitas activar
+                      </p>
+                      <span className="text-[11px] font-semibold text-[#6C8398]">
+                        {modules.length} seleccionado{modules.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       {OPERATION_MODULES.map((mod) => {
                         const active = modules.includes(mod);
                         return (
-                          <button
+                          <motion.button
                             key={mod}
                             type="button"
+                            aria-pressed={active}
+                            whileHover={{ y: -1 }}
+                            whileTap={{ scale: 0.96 }}
+                            transition={{ type: "spring", stiffness: 500, damping: 28 }}
                             onClick={() => toggleModule(mod)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#4F9FF0] sm:text-sm ${
                               active
-                                ? "border-[#246FC1] bg-[#EDF8FF] text-[#246FC1]"
+                                ? "border-[#246FC1] bg-[#EDF8FF] text-[#246FC1] shadow-sm"
                                 : "border-[#D9ECFA] bg-white text-[#6C8398] hover:border-[#4F9FF0] hover:text-[#102F4B]"
                             }`}
                           >
-                            {active && <Check size={14} />}
+                            {active && (
+                              <motion.span
+                                initial={{ scale: 0.5, opacity: 0 }}
+                                animate={{ scale: 1, opacity: 1 }}
+                                transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                                className="inline-flex"
+                              >
+                                <Check size={14} strokeWidth={2.5} />
+                              </motion.span>
+                            )}
                             <span>{mod}</span>
-                          </button>
+                          </motion.button>
                         );
                       })}
                     </div>
-                  </div>
+                    <p className="mt-2 text-[11px] text-[#6C8398]">
+                      Podrás activar o cambiar módulos y datos tributarios después desde tu panel.
+                    </p>
+                  </motion.div>
 
-                  <div className="mt-8 flex items-center justify-between gap-4 border-t border-[#E6F1FA] pt-6">
+                  {/* Preguntas rápidas dinámicas para recomendar el plan ideal */}
+                  {showDocVolumeQuestion && (
+                    <motion.div
+                      key="doc-volume-question"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25, ease: STEP_FIELD_EASE }}
+                      className="mt-6 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4"
+                    >
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                          <FileText size={14} className="text-[#246FC1]" />
+                          ¿Cuántos documentos emites al mes? *
+                        </label>
+                        {docVolume && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#178C68]">
+                            <CheckCircle2 size={13} />
+                            Listo
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Volumen mensual de documentos"
+                        className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                      >
+                        {DOC_VOLUME_OPTIONS.map((opt) => {
+                          const selected = docVolume === opt.value;
+                          return (
+                            <motion.button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              whileHover={{ y: -1 }}
+                              whileTap={{ scale: 0.97 }}
+                              transition={{ type: "spring", stiffness: 500, damping: 28 }}
+                              onClick={() => {
+                                setDocVolume(opt.value);
+                                setTouched((prev) => ({ ...prev, docVolume: true }));
+                              }}
+                              className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#4F9FF0] ${
+                                selected
+                                  ? "border-[#246FC1] bg-[#EDF8FF] shadow-sm ring-2 ring-[#246FC1]/10"
+                                  : touched.docVolume && !docVolume
+                                    ? "border-[#FCA5A5] bg-white hover:border-[#4F9FF0]"
+                                    : "border-[#D9ECFA] bg-white hover:border-[#4F9FF0]"
+                              }`}
+                            >
+                              <span className="font-manrope text-xs font-extrabold text-[#102F4B] sm:text-sm">
+                                {opt.label}
+                              </span>
+                              <span className="mt-0.5 text-[11px] text-[#6C8398]">
+                                {opt.helper}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                      {touched.docVolume && !docVolume && (
+                        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                          <AlertCircle size={13} className="shrink-0" />
+                          Elige un rango aproximado para recomendarte el mejor plan.
+                        </p>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {showPayrollSizeQuestion && (
+                    <motion.div
+                      key="payroll-size-question"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25, ease: STEP_FIELD_EASE }}
+                      className="mt-4 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4"
+                    >
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#39566F]">
+                          <Users size={14} className="text-[#246FC1]" />
+                          ¿Cuántos empleados liquidas al mes? *
+                        </label>
+                        {payrollSize && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#178C68]">
+                            <CheckCircle2 size={13} />
+                            Listo
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Cantidad de empleados en nómina"
+                        className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                      >
+                        {PAYROLL_SIZE_OPTIONS.map((opt) => {
+                          const selected = payrollSize === opt.value;
+                          return (
+                            <motion.button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              whileHover={{ y: -1 }}
+                              whileTap={{ scale: 0.97 }}
+                              transition={{ type: "spring", stiffness: 500, damping: 28 }}
+                              onClick={() => {
+                                setPayrollSize(opt.value);
+                                setTouched((prev) => ({ ...prev, payrollSize: true }));
+                              }}
+                              className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#4F9FF0] ${
+                                selected
+                                  ? "border-[#246FC1] bg-[#EDF8FF] shadow-sm ring-2 ring-[#246FC1]/10"
+                                  : touched.payrollSize && !payrollSize
+                                    ? "border-[#FCA5A5] bg-white hover:border-[#4F9FF0]"
+                                    : "border-[#D9ECFA] bg-white hover:border-[#4F9FF0]"
+                              }`}
+                            >
+                              <span className="font-manrope text-xs font-extrabold text-[#102F4B] sm:text-sm">
+                                {opt.label}
+                              </span>
+                              <span className="mt-0.5 text-[11px] text-[#6C8398]">
+                                {opt.helper}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                      {touched.payrollSize && !payrollSize && (
+                        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                          <AlertCircle size={13} className="shrink-0" />
+                          Elige un rango de empleados para calcular tu plan de nómina o combo.
+                        </p>
+                      )}
+                    </motion.div>
+                  )}
+
+                  <div className="mt-8 flex flex-col-reverse items-center justify-between gap-4 border-t border-[#E6F1FA] pt-6 sm:flex-row">
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-4 py-3 text-sm font-semibold text-[#39566F] transition hover:border-[#4F9FF0] hover:text-[#102F4B]"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-4 py-3 text-sm font-semibold text-[#39566F] transition hover:border-[#4F9FF0] hover:text-[#102F4B] sm:w-auto"
                     >
                       <ArrowLeft size={15} />
                       Volver
                     </button>
-                    <button
+                    <motion.button
                       type="submit"
-                      disabled={!companyValidation.valid}
-                      className={`inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all ${
-                        companyValidation.valid
+                      disabled={!isStep2Complete}
+                      whileHover={isStep2Complete ? { scale: 1.015 } : undefined}
+                      whileTap={isStep2Complete ? { scale: 0.98 } : undefined}
+                      className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all sm:w-auto ${
+                        isStep2Complete
                           ? "bg-[#246FC1] text-white shadow-[0_8px_24px_rgba(36,111,193,0.28)] hover:bg-[#1B59A1]"
                           : "cursor-not-allowed bg-[#D9ECFA] text-[#6C8398]"
                       }`}
                     >
-                      <span>Continuar al resumen</span>
+                      <span>Ver plan recomendado</span>
                       <ArrowRight size={16} />
-                    </button>
+                    </motion.button>
                   </div>
                 </motion.form>
               )}
 
               {step === 3 && (
-                <motion.div
+                <StepActivationPlan
                   key="step-3"
-                  initial={{ opacity: 0, x: 16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -16 }}
-                  transition={{ duration: 0.24 }}
-                >
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D8F5EB] px-3 py-1 text-xs font-bold text-[#178C68]">
-                    <CheckCircle2 size={14} />
-                    Paso 3 de 3 · Listo
-                  </span>
-                  <h2 className="mt-3 font-manrope text-2xl font-extrabold tracking-tight text-[#102F4B] sm:text-3xl">
-                    ¡Todo listo para comenzar!
-                  </h2>
-                  <p className="mt-1.5 text-sm text-[#6C8398]">
-                    Revisa tus datos antes de ingresar a la plataforma o solicitar activación comercial.
-                  </p>
-
-                  <div className="mt-6 grid gap-4 rounded-2xl border border-[#D9ECFA] bg-[#F6FAFE] p-5 sm:grid-cols-2">
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
-                        Responsable
-                      </p>
-                      <p className="mt-1 font-manrope text-base font-bold text-[#102F4B]">
-                        {firstName.trim()} {lastName.trim()}
-                      </p>
-                      <p className="mt-1 text-sm text-[#39566F]">{email.trim()}</p>
-                      <p className="mt-0.5 text-sm text-[#39566F]">
-                        +57 {formatColombianPhone(phoneDigits)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
-                        Empresa y módulos
-                      </p>
-                      <p className="mt-1 font-manrope text-base font-bold text-[#102F4B]">
-                        {companyName.trim()}
-                      </p>
-                      {nit.trim() && (
-                        <p className="mt-0.5 text-sm text-[#39566F]">NIT: {nit.trim()}</p>
-                      )}
-                      {selectedPlan && (
-                        <p className="mt-0.5 text-xs font-semibold text-[#246FC1]">
-                          Plan seleccionado #{selectedPlan}
-                        </p>
-                      )}
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {modules.map((m) => (
-                          <span
-                            key={m}
-                            className="rounded-full bg-white border border-[#D9ECFA] px-2.5 py-0.5 text-[11px] font-semibold text-[#246FC1]"
-                          >
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-8 flex flex-col-reverse items-center justify-between gap-4 border-t border-[#E6F1FA] pt-6 sm:flex-row">
-                    <button
-                      type="button"
-                      onClick={() => setStep(2)}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-4 py-3 text-sm font-semibold text-[#39566F] transition hover:border-[#4F9FF0] hover:text-[#102F4B] sm:w-auto"
-                    >
-                      <ArrowLeft size={15} />
-                      Editar datos
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate("/login", {
-                          state: {
-                            prefillEmail: email.trim(),
-                            onboarding: {
-                              firstName: firstName.trim(),
-                              lastName: lastName.trim(),
-                              phone: `+57${phoneDigits}`,
-                              email: email.trim(),
-                              companyName: companyName.trim(),
-                              nit: nit.trim(),
-                              modules,
-                              planId: selectedPlan,
-                            },
-                          },
-                        })
-                      }
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(36,111,193,0.28)] transition hover:bg-[#1B59A1] sm:w-auto"
-                    >
-                      <span>Ir a iniciar sesión</span>
-                      <ArrowRight size={16} />
-                    </button>
-                  </div>
-                </motion.div>
+                  summary={{
+                    ownerName: fullOwnerName,
+                    email: email.trim(),
+                    phoneDisplay: `+57 ${formatColombianPhone(phoneDigits)}`,
+                    companyName: companyName.trim(),
+                    personTypeLabel:
+                      personType === "natural" ? "Persona natural" : "Persona jurídica",
+                    documentLabel: documentDigits
+                      ? `${documentType} ${formattedDocumentDisplay}`
+                      : "",
+                    modules,
+                    docVolume: showDocVolumeQuestion ? docVolume : null,
+                    payrollSize: showPayrollSizeQuestion ? payrollSize : null,
+                    preferredPlanId: selectedPlan,
+                  }}
+                  onEditStep2={() => {
+                    setStep(2);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  onComplete={handleCompleteOnboarding}
+                />
               )}
             </AnimatePresence>
           </div>
         </motion.div>
       </main>
     </div>
+    </MotionConfig>
   );
 }
