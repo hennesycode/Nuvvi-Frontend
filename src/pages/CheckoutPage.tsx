@@ -17,14 +17,25 @@ import {
   Loader2,
   Lock,
   QrCode,
+  RotateCw,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Wallet,
 } from "lucide-react";
 import { AmbientCloudSky3D } from "@/components/home/CloudFlight3D";
+import { PaymentCard3D } from "@/components/checkout/PaymentCard3D";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { API_URL } from "@/config/env";
+import {
+  CARD_BRANDS,
+  CARD_BRAND_ORDER,
+  detectCardBrand,
+  formatCardNumber,
+  formatExpiry,
+  validateCardForm,
+  type CardBrandMeta,
+} from "@/utils/cardPayment";
 import type { ApiResponse, Plan, PlanBundle } from "@/types";
 import { annualSaving, money, percent } from "@/pages/admin/planPresentation";
 import {
@@ -107,25 +118,10 @@ const METHOD_HINT: Record<string, string> = {
   SU_PLUS: "Financiación digital SU+Pay",
 };
 
-function detectCardBrand(num: string): string {
-  const digits = onlyDigits(num);
-  if (/^4/.test(digits)) return "Visa";
-  if (/^5[1-5]|^2[2-7]/.test(digits)) return "Mastercard";
-  if (/^3[47]/.test(digits)) return "Amex";
-  return "";
-}
-
-function formatCardNumber(num: string): string {
-  return onlyDigits(num)
-    .slice(0, 16)
-    .replace(/(\d{4})(?=\d)/g, "$1 ");
-}
-
-function formatExpiry(raw: string): string {
-  const d = onlyDigits(raw).slice(0, 4);
-  if (d.length <= 2) return d;
-  return `${d.slice(0, 2)}/${d.slice(2)}`;
-}
+type CheckoutMethodOption = WompiPublicMethod & {
+  isCardGroup?: boolean;
+  cardBrands?: CardBrandMeta[];
+};
 
 export function CheckoutPage() {
   const location = useLocation();
@@ -207,6 +203,13 @@ export function CheckoutPage() {
   const [cardExpiry, setCardExpiry] = useState("");
   const [cardCvc, setCardCvc] = useState("");
   const [cardInstallments, setCardInstallments] = useState("1");
+  const [cardFlipped, setCardFlipped] = useState(false);
+  const [cardTouched, setCardTouched] = useState({
+    number: false,
+    holder: false,
+    expiry: false,
+    cvc: false,
+  });
 
   // Acceptance & submission state
   const [acceptWompiTerms, setAcceptWompiTerms] = useState(false);
@@ -243,21 +246,52 @@ export function CheckoutPage() {
   const wompiConfig = wompiQuery.data;
   const enabledMethods = useMemo(() => wompiConfig?.methods ?? [], [wompiConfig?.methods]);
 
-  const selectedMethod: WompiPublicMethod | undefined = useMemo(
-    () => enabledMethods.find((m) => m.key === selectedMethodKey) ?? enabledMethods[0],
-    [enabledMethods, selectedMethodKey],
+  // Wompi expone Visa, Mastercard y Amex como métodos CARD independientes.
+  // En el checkout se presentan como un único medio de pago "Tarjeta débito o crédito".
+  const methodOptions = useMemo<CheckoutMethodOption[]>(() => {
+    const cardMethods = enabledMethods.filter((m) => m.wompi_code === "CARD");
+    const cardBrands = CARD_BRAND_ORDER.filter((brandKey) =>
+      cardMethods.some((m) => m.key === brandKey),
+    ).map((brandKey) => CARD_BRANDS[brandKey]);
+    const visibleCardBrands =
+      cardBrands.length > 0 ? cardBrands : CARD_BRAND_ORDER.map((brandKey) => CARD_BRANDS[brandKey]);
+
+    const options: CheckoutMethodOption[] = [];
+    let cardGroupAdded = false;
+    for (const method of enabledMethods) {
+      if (method.wompi_code === "CARD") {
+        if (cardGroupAdded) continue;
+        options.push({
+          key: method.key,
+          label: "Tarjeta débito o crédito",
+          wompi_code: "CARD",
+          category: "Visa · Mastercard · American Express",
+          isCardGroup: true,
+          cardBrands: visibleCardBrands,
+        });
+        cardGroupAdded = true;
+        continue;
+      }
+      options.push(method);
+    }
+    return options;
+  }, [enabledMethods]);
+
+  const selectedMethod: CheckoutMethodOption | undefined = useMemo(
+    () => methodOptions.find((m) => m.key === selectedMethodKey) ?? methodOptions[0],
+    [methodOptions, selectedMethodKey],
   );
 
   // Keep selected method valid if admin disables it dynamically
   useEffect(() => {
-    if (enabledMethods.length === 0) {
+    if (methodOptions.length === 0) {
       if (selectedMethodKey) setSelectedMethodKey("");
       return;
     }
-    if (!enabledMethods.some((m) => m.key === selectedMethodKey)) {
-      setSelectedMethodKey(enabledMethods[0].key);
+    if (!methodOptions.some((m) => m.key === selectedMethodKey)) {
+      setSelectedMethodKey(methodOptions[0].key);
     }
-  }, [enabledMethods, selectedMethodKey]);
+  }, [methodOptions, selectedMethodKey]);
 
   const pseBanksQuery = useQuery({
     queryKey: ["checkout-pse-banks"],
@@ -384,6 +418,18 @@ export function CheckoutPage() {
 
   const cardDigits = onlyDigits(cardNumber);
   const [expMonth, expYear] = cardExpiry.split("/");
+  const cardValidation = useMemo(
+    () =>
+      validateCardForm({
+        number: cardNumber,
+        holder: cardHolder,
+        expiry: cardExpiry,
+        cvc: cardCvc,
+      }),
+    [cardNumber, cardHolder, cardExpiry, cardCvc],
+  );
+  const cardBrand = cardValidation.brand;
+
   const methodValid = useMemo(() => {
     if (!wompiConfig?.ready_for_online_payment) return true;
     if (!selectedMethod) return false;
@@ -391,16 +437,22 @@ export function CheckoutPage() {
     if (selectedMethod.wompi_code === "PSE") return pseBankCode.length > 0;
     if (selectedMethod.wompi_code === "CARD") {
       if (!wompiConfig.can_charge_direct_api) return true;
-      return (
-        cardDigits.length >= 13 &&
-        cardHolder.trim().length >= 3 &&
-        expMonth?.length === 2 &&
-        expYear?.length === 2 &&
-        onlyDigits(cardCvc).length >= 3
-      );
+      return cardValidation.valid;
     }
     return true;
-  }, [wompiConfig, selectedMethod, nequiPhone, pseBankCode, cardDigits, cardHolder, expMonth, expYear, cardCvc]);
+  }, [wompiConfig, selectedMethod, nequiPhone, pseBankCode, cardValidation]);
+
+  const markCardTouched = (field: keyof typeof cardTouched) => {
+    setCardTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
+  const cardFieldError = (field: keyof typeof cardTouched) =>
+    cardTouched[field] ? cardValidation.errors[field] : undefined;
+
+  const handleCardNumberChange = (raw: string) => {
+    const digits = onlyDigits(raw);
+    const nextBrand = detectCardBrand(digits);
+    setCardNumber(digits.slice(0, nextBrand === "amex" ? 15 : 16));
+  };
 
   const acceptanceRequired = Boolean(wompiConfig?.ready_for_online_payment);
   const acceptanceOk =
@@ -440,6 +492,9 @@ export function CheckoutPage() {
       return;
     }
     if (!methodValid) {
+      if (selectedMethod?.wompi_code === "CARD" && wompiConfig?.can_charge_direct_api) {
+        setCardTouched({ number: true, holder: true, expiry: true, cvc: true });
+      }
       setSubmitError("Completa los datos del método de pago seleccionado.");
       return;
     }
@@ -1178,9 +1233,10 @@ export function CheckoutPage() {
                         aria-label="Métodos de pago habilitados"
                         className="mt-5 grid gap-2.5 sm:grid-cols-2"
                       >
-                        {enabledMethods.map((method) => {
+                        {methodOptions.map((method) => {
                           const active = selectedMethod?.key === method.key;
                           const Icon = METHOD_ICON[method.wompi_code] ?? CreditCard;
+                          const isCardGroup = Boolean(method.isCardGroup);
                           return (
                             <motion.button
                               key={method.key}
@@ -1191,6 +1247,8 @@ export function CheckoutPage() {
                               whileTap={{ scale: 0.985 }}
                               onClick={() => setSelectedMethodKey(method.key)}
                               className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
+                                isCardGroup ? "sm:col-span-2" : ""
+                              } ${
                                 active
                                   ? "border-[#246FC1] bg-[#EDF8FF]/90 ring-2 ring-[#246FC1]/12 shadow-sm"
                                   : "border-[#D9ECFA] bg-[#F8FCFF] hover:border-[#4F9FF0] hover:bg-white"
@@ -1209,9 +1267,31 @@ export function CheckoutPage() {
                                 <p className="truncate font-manrope text-sm font-extrabold text-[#102F4B]">
                                   {method.label}
                                 </p>
-                                <p className="truncate text-[11px] text-[#6C8398]">
-                                  {method.category}
-                                </p>
+                                {isCardGroup ? (
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                                    <span className="flex items-center gap-1">
+                                      {(method.cardBrands ?? []).map((brandItem) => (
+                                        <span
+                                          key={brandItem.key}
+                                          className="inline-flex h-6 items-center rounded-md border border-[#E6F1FA] bg-white px-1 shadow-sm"
+                                        >
+                                          <img
+                                            src={brandItem.logo}
+                                            alt={brandItem.label}
+                                            className="h-4 w-auto object-contain"
+                                          />
+                                        </span>
+                                      ))}
+                                    </span>
+                                    <span className="text-[11px] text-[#6C8398]">
+                                      Crédito o débito · Tokenización segura PCI-DSS
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <p className="truncate text-[11px] text-[#6C8398]">
+                                    {method.category}
+                                  </p>
+                                )}
                               </div>
                               <span
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
@@ -1234,11 +1314,19 @@ export function CheckoutPage() {
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ duration: 0.22 }}
-                          className="mt-4 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4 space-y-3"
+                          className="mt-4 space-y-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4 sm:p-5"
                         >
-                          <p className="text-xs font-semibold text-[#246FC1]">
-                            {METHOD_HINT[selectedMethod.wompi_code] ?? "Procesamiento seguro vía Wompi."}
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-[#246FC1]">
+                              {METHOD_HINT[selectedMethod.wompi_code] ?? "Procesamiento seguro vía Wompi."}
+                            </p>
+                            {selectedMethod.wompi_code === "CARD" && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#A7E6D1] bg-[#EBFBF5] px-2.5 py-0.5 text-[10px] font-bold text-[#178C68]">
+                                <ShieldCheck size={12} />
+                                Protección PCI-DSS
+                              </span>
+                            )}
+                          </div>
 
                           {selectedMethod.wompi_code === "NEQUI" && (
                             <label className="block space-y-1">
@@ -1274,79 +1362,286 @@ export function CheckoutPage() {
                             </div>
                           )}
 
-                          {selectedMethod.wompi_code === "CARD" && wompiConfig.can_charge_direct_api && (
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <label className="space-y-1 sm:col-span-2">
-                                <span className="flex items-center justify-between text-xs font-bold text-[#39566F]">
-                                  <span>Número de tarjeta *</span>
-                                  {detectCardBrand(cardNumber) && (
-                                    <span className="text-[#246FC1]">{detectCardBrand(cardNumber)}</span>
-                                  )}
+                          {selectedMethod.wompi_code === "CARD" && (
+                            <div className="space-y-4">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#D9ECFA] bg-white/85 px-3 py-2.5">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6C8398]">
+                                  Tarjetas aceptadas
                                 </span>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={formatCardNumber(cardNumber)}
-                                  onChange={(e) => setCardNumber(e.target.value)}
-                                  placeholder="4532 0151 1283 0366"
-                                  className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
-                                />
-                              </label>
-                              <label className="space-y-1 sm:col-span-2">
-                                <span className="text-xs font-bold text-[#39566F]">
-                                  Nombre como aparece en la tarjeta *
-                                </span>
-                                <input
-                                  type="text"
-                                  value={cardHolder}
-                                  onChange={(e) => setCardHolder(e.target.value)}
-                                  placeholder="LAURA MARTINEZ"
-                                  className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm uppercase text-[#102F4B] outline-none focus:border-[#4F9FF0]"
-                                />
-                              </label>
-                              <label className="space-y-1">
-                                <span className="text-xs font-bold text-[#39566F]">Vence (MM/AA) *</span>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={formatExpiry(cardExpiry)}
-                                  onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
-                                  placeholder="08/29"
-                                  className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3.5 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
-                                />
-                              </label>
-                              <div className="grid grid-cols-2 gap-2.5">
-                                <label className="space-y-1">
-                                  <span className="text-xs font-bold text-[#39566F]">CVV *</span>
-                                  <input
-                                    type="password"
-                                    inputMode="numeric"
-                                    value={onlyDigits(cardCvc).slice(0, 4)}
-                                    onChange={(e) => setCardCvc(onlyDigits(e.target.value).slice(0, 4))}
-                                    placeholder="123"
-                                    className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0] tabular-nums"
-                                  />
-                                </label>
-                                <div className="space-y-1">
-                                  <span className="block text-xs font-bold text-[#39566F]">Cuotas</span>
-                                  <SearchableSelect
-                                    options={installmentOptions}
-                                    value={cardInstallments}
-                                    onChange={setCardInstallments}
-                                    searchable={false}
-                                    placeholder="Cuotas"
-                                    ariaLabel="Número de cuotas"
-                                    triggerClassName="h-11 bg-white font-medium"
-                                  />
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {(selectedMethod.cardBrands ??
+                                    CARD_BRAND_ORDER.map((brandKey) => CARD_BRANDS[brandKey])
+                                  ).map((brandItem) => (
+                                    <span
+                                      key={brandItem.key}
+                                      className="inline-flex h-7 items-center rounded-md border border-[#E6F1FA] bg-white px-1.5 shadow-sm"
+                                    >
+                                      <img
+                                        src={brandItem.logo}
+                                        alt={brandItem.label}
+                                        className="h-5 w-auto object-contain"
+                                      />
+                                    </span>
+                                  ))}
                                 </div>
+                                <span className="ml-auto inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#6C8398]">
+                                  Con
+                                  <img
+                                    src="/images/payments/wompi.png"
+                                    alt="Wompi"
+                                    className="h-3.5 w-auto object-contain opacity-80"
+                                  />
+                                </span>
                               </div>
-                            </div>
-                          )}
 
-                          {selectedMethod.wompi_code === "CARD" && !wompiConfig.can_charge_direct_api && (
-                            <p className="text-xs text-[#526E85]">
-                              Al continuar te redirigiremos al checkout seguro de Wompi para ingresar tu tarjeta.
-                            </p>
+                              {wompiConfig.can_charge_direct_api ? (
+                                <>
+                                  <div className="grid gap-5 md:grid-cols-[minmax(0,280px)_minmax(0,1fr)] md:items-start">
+                                    <div className="mx-auto w-full max-w-[340px] space-y-2.5 md:max-w-none">
+                                      <PaymentCard3D
+                                        number={cardNumber}
+                                        holder={cardHolder}
+                                        expiry={cardExpiry}
+                                        cvc={cardCvc}
+                                        brand={cardBrand}
+                                        flipped={cardFlipped}
+                                        acceptedBrands={
+                                          selectedMethod.cardBrands ??
+                                          CARD_BRAND_ORDER.map((brandKey) => CARD_BRANDS[brandKey])
+                                        }
+                                        onFlip={() => setCardFlipped((value) => !value)}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setCardFlipped((value) => !value)}
+                                        aria-pressed={cardFlipped}
+                                        className="mx-auto flex items-center gap-1.5 rounded-full border border-[#D9ECFA] bg-white px-3 py-1.5 text-[11px] font-bold text-[#39566F] shadow-sm transition hover:border-[#4F9FF0] hover:text-[#246FC1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]/40"
+                                      >
+                                        <RotateCw
+                                          size={12}
+                                          className={`transition-transform duration-300 ${
+                                            cardFlipped ? "rotate-180" : ""
+                                          }`}
+                                        />
+                                        {cardFlipped ? "Ver frente de la tarjeta" : "Ver reverso y CVV"}
+                                      </button>
+                                    </div>
+
+                                    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                                      <label className="min-w-0 space-y-1 sm:col-span-2">
+                                        <span className="flex items-center justify-between gap-2 text-xs font-bold text-[#39566F]">
+                                          <span>Número de tarjeta *</span>
+                                          {cardBrand && (
+                                            <motion.span
+                                              key={cardBrand}
+                                              initial={{ opacity: 0, y: -3 }}
+                                              animate={{ opacity: 1, y: 0 }}
+                                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#246FC1]"
+                                            >
+                                              {CARD_BRANDS[cardBrand].label}
+                                            </motion.span>
+                                          )}
+                                        </span>
+                                        <input
+                                          id="checkout-card-number"
+                                          name="cardNumber"
+                                          type="text"
+                                          inputMode="numeric"
+                                          autoComplete="cc-number"
+                                          autoCorrect="off"
+                                          autoCapitalize="off"
+                                          spellCheck={false}
+                                          value={formatCardNumber(cardNumber, cardBrand)}
+                                          onChange={(e) => handleCardNumberChange(e.target.value)}
+                                          onFocus={() => setCardFlipped(false)}
+                                          onBlur={() => markCardTouched("number")}
+                                          placeholder="4532 0151 1283 0366"
+                                          aria-invalid={Boolean(cardFieldError("number"))}
+                                          aria-describedby={
+                                            cardFieldError("number")
+                                              ? "checkout-card-number-error"
+                                              : undefined
+                                          }
+                                          className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm font-medium text-[#102F4B] outline-none transition-colors tabular-nums focus:ring-2 ${
+                                            cardFieldError("number")
+                                              ? "border-[#E8A0A0] focus:border-[#C94455] focus:ring-[#C94455]/15"
+                                              : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:ring-[#4F9FF0]/15"
+                                          }`}
+                                        />
+                                        {cardFieldError("number") && (
+                                          <p
+                                            id="checkout-card-number-error"
+                                            role="alert"
+                                            className="text-[11px] font-semibold text-[#C94455]"
+                                          >
+                                            {cardFieldError("number")}
+                                          </p>
+                                        )}
+                                      </label>
+
+                                      <label className="min-w-0 space-y-1 sm:col-span-2">
+                                        <span className="text-xs font-bold text-[#39566F]">
+                                          Nombre como aparece en la tarjeta *
+                                        </span>
+                                        <input
+                                          id="checkout-card-holder"
+                                          name="cc-name"
+                                          type="text"
+                                          autoComplete="cc-name"
+                                          autoCorrect="off"
+                                          autoCapitalize="characters"
+                                          spellCheck={false}
+                                          maxLength={80}
+                                          value={cardHolder}
+                                          onChange={(e) => setCardHolder(e.target.value)}
+                                          onFocus={() => setCardFlipped(false)}
+                                          onBlur={() => markCardTouched("holder")}
+                                          placeholder="ALEJANDRO MARTINEZ LOPEZ"
+                                          aria-invalid={Boolean(cardFieldError("holder"))}
+                                          aria-describedby={
+                                            cardFieldError("holder")
+                                              ? "checkout-card-holder-error"
+                                              : undefined
+                                          }
+                                          className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm uppercase text-[#102F4B] outline-none transition-colors focus:ring-2 ${
+                                            cardFieldError("holder")
+                                              ? "border-[#E8A0A0] focus:border-[#C94455] focus:ring-[#C94455]/15"
+                                              : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:ring-[#4F9FF0]/15"
+                                          }`}
+                                        />
+                                        {cardFieldError("holder") && (
+                                          <p
+                                            id="checkout-card-holder-error"
+                                            role="alert"
+                                            className="text-[11px] font-semibold text-[#C94455]"
+                                          >
+                                            {cardFieldError("holder")}
+                                          </p>
+                                        )}
+                                      </label>
+
+                                      <label className="min-w-0 space-y-1">
+                                        <span className="text-xs font-bold text-[#39566F]">
+                                          Vence (MM/AA) *
+                                        </span>
+                                        <input
+                                          id="checkout-card-expiry"
+                                          name="cc-exp"
+                                          type="text"
+                                          inputMode="numeric"
+                                          autoComplete="cc-exp"
+                                          maxLength={5}
+                                          value={formatExpiry(cardExpiry)}
+                                          onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+                                          onFocus={() => setCardFlipped(false)}
+                                          onBlur={() => markCardTouched("expiry")}
+                                          placeholder="08/29"
+                                          aria-invalid={Boolean(cardFieldError("expiry"))}
+                                          aria-describedby={
+                                            cardFieldError("expiry")
+                                              ? "checkout-card-expiry-error"
+                                              : undefined
+                                          }
+                                          className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-[#102F4B] outline-none transition-colors tabular-nums focus:ring-2 ${
+                                            cardFieldError("expiry")
+                                              ? "border-[#E8A0A0] focus:border-[#C94455] focus:ring-[#C94455]/15"
+                                              : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:ring-[#4F9FF0]/15"
+                                          }`}
+                                        />
+                                        {cardFieldError("expiry") && (
+                                          <p
+                                            id="checkout-card-expiry-error"
+                                            role="alert"
+                                            className="text-[11px] font-semibold text-[#C94455]"
+                                          >
+                                            {cardFieldError("expiry")}
+                                          </p>
+                                        )}
+                                      </label>
+
+                                      <label className="min-w-0 space-y-1">
+                                        <span className="text-xs font-bold text-[#39566F]">CVV *</span>
+                                        <input
+                                          id="checkout-card-cvc"
+                                          name="cc-csc"
+                                          type="password"
+                                          inputMode="numeric"
+                                          autoComplete="cc-csc"
+                                          maxLength={4}
+                                          value={onlyDigits(cardCvc).slice(0, 4)}
+                                          onChange={(e) =>
+                                            setCardCvc(onlyDigits(e.target.value).slice(0, 4))
+                                          }
+                                          onFocus={() => setCardFlipped(true)}
+                                          onBlur={() => {
+                                            markCardTouched("cvc");
+                                            setCardFlipped(false);
+                                          }}
+                                          placeholder="123"
+                                          aria-invalid={Boolean(cardFieldError("cvc"))}
+                                          aria-describedby={
+                                            cardFieldError("cvc") ? "checkout-card-cvc-error" : undefined
+                                          }
+                                          className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-[#102F4B] outline-none transition-colors tabular-nums focus:ring-2 ${
+                                            cardFieldError("cvc")
+                                              ? "border-[#E8A0A0] focus:border-[#C94455] focus:ring-[#C94455]/15"
+                                              : "border-[#D9ECFA] focus:border-[#4F9FF0] focus:ring-[#4F9FF0]/15"
+                                          }`}
+                                        />
+                                        {cardFieldError("cvc") && (
+                                          <p
+                                            id="checkout-card-cvc-error"
+                                            role="alert"
+                                            className="text-[11px] font-semibold text-[#C94455]"
+                                          >
+                                            {cardFieldError("cvc")}
+                                          </p>
+                                        )}
+                                      </label>
+
+                                      <div className="min-w-0 space-y-1 sm:col-span-2">
+                                        <span className="block text-xs font-bold text-[#39566F]">Cuotas</span>
+                                        <SearchableSelect
+                                          options={installmentOptions}
+                                          value={cardInstallments}
+                                          onChange={setCardInstallments}
+                                          searchable={false}
+                                          placeholder="Cuotas"
+                                          ariaLabel="Número de cuotas"
+                                          triggerClassName="h-11 bg-white font-medium"
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <p className="text-[11px] leading-relaxed text-[#6C8398]">
+                                    El número de tarjeta y el CVV se envían cifrados directamente a Wompi
+                                    para generar un token seguro. Nuvvi solo recibe el token, nunca los
+                                    datos completos de tu tarjeta.
+                                  </p>
+
+                                  <div className="grid gap-2 rounded-xl border border-[#D9ECFA] bg-white/80 p-3 text-[11px] font-semibold text-[#526E85] sm:grid-cols-3">
+                                    <span className="flex items-center gap-1.5">
+                                      <Lock size={13} className="shrink-0 text-[#178C68]" />
+                                      Cifrado TLS 256-bit
+                                    </span>
+                                    <span className="flex items-center gap-1.5">
+                                      <ShieldCheck size={13} className="shrink-0 text-[#178C68]" />
+                                      Tokenización directa Wompi
+                                    </span>
+                                    <span className="flex items-center gap-1.5">
+                                      <CreditCard size={13} className="shrink-0 text-[#246FC1]" />
+                                      Nuvvi no almacena tu tarjeta
+                                    </span>
+                                  </div>
+                                </>
+                              ) : (
+                                <p className="text-xs text-[#526E85]">
+                                  Al continuar te redirigiremos al checkout seguro de Wompi para ingresar
+                                  tu tarjeta.
+                                </p>
+                              )}
+                            </div>
                           )}
                         </motion.div>
                       )}
