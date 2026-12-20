@@ -46,6 +46,8 @@ import PosSalesHistoryPage from "@/pages/portal/PosSalesHistoryPage";
 import PosSetupPage from "@/pages/portal/PosSetupPage";
 import PosTerminalPage from "@/pages/portal/PosTerminalPage";
 import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
+import { NuvviPayConfigPage } from "@/pages/portal/NuvviPayConfigPage";
+import { NuvviPayMovementsPage } from "@/pages/portal/NuvviPayMovementsPage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LegalPlaceholderPage } from "@/pages/LegalPlaceholderPage";
@@ -146,6 +148,9 @@ export function AppRoutes() {
         <Route path="inventario/kardex" element={<KardexPage />} />
         <Route path="inventario/productos" element={<ProductsPage />} />
         <Route path="productos" element={<Navigate to="/app/inventario/productos" replace />} />
+        <Route path="nuvvipay" element={<Navigate to="/app/nuvvipay/configuracion" replace />} />
+        <Route path="nuvvipay/configuracion" element={<NuvviPayConfigPage />} />
+        <Route path="nuvvipay/movimientos" element={<NuvviPayMovementsPage />} />
         <Route path="suscripcion" element={<PortalSubscriptionPage />} />
         <Route path="actividad" element={<PortalActivityPage />} />
         <Route path="perfil" element={<AdminProfilePage />} />

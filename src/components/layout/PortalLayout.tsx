@@ -25,6 +25,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Smartphone,
   Store,
   Truck,
   UserCircle,
@@ -143,6 +144,13 @@ const portalSections = [
       { to: "/app/inventario/traslados", icon: ArrowLeftRight, label: "Traslados" },
       { to: "/app/inventario/kardex", icon: Package, label: "Kardex" },
       { to: "/app/inventario/configuracion", icon: Settings, label: "Configuración" },
+    ],
+  },
+  {
+    title: "NuvviPay",
+    items: [
+      { to: "/app/nuvvipay/configuracion", icon: Smartphone, label: "Configuración" },
+      { to: "/app/nuvvipay/movimientos", icon: Activity, label: "Movimientos" },
     ],
   },
   {
