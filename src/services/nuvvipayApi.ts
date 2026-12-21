@@ -126,28 +126,28 @@ export type NuvviPaySocketEvent =
   | { event: "device.heartbeat.ack"; device_id: string; server_time: string }
   | { event: "error"; code: string; detail?: string; subscription?: NuvviPaySubscription };
 
-function companyHeaders(companyId: string) {
-  return { "X-Company-ID": companyId };
+function companyParams(companyId: string) {
+  return { company_id: companyId };
 }
 
 export const nuvvipayApi = {
   async getContext(companyId: string): Promise<NuvviPayContext> {
     const { data } = await apiClient.get<NuvviPayContext>("/nuvvipay/context/", {
-      headers: companyHeaders(companyId),
+      params: companyParams(companyId),
     });
     return data;
   },
 
   async updateConfig(companyId: string, payload: Partial<Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled">>): Promise<NuvviPayConfig> {
     const { data } = await apiClient.patch<NuvviPayConfig>("/nuvvipay/config/", payload, {
-      headers: companyHeaders(companyId),
+      params: companyParams(companyId),
     });
     return data;
   },
 
   async createPairing(companyId: string): Promise<NuvviPayPairing> {
     const { data } = await apiClient.post<NuvviPayPairing>("/nuvvipay/pairing/", {}, {
-      headers: companyHeaders(companyId),
+      params: companyParams(companyId),
     });
     return data;
   },
@@ -156,7 +156,7 @@ export const nuvvipayApi = {
     const { data } = await apiClient.post<NuvviPayDevice>(
       `/nuvvipay/devices/${encodeURIComponent(deviceId)}/revoke/`,
       {},
-      { headers: companyHeaders(companyId) },
+      { params: companyParams(companyId) },
     );
     return data;
   },
@@ -173,7 +173,6 @@ export const nuvvipayApi = {
     } = {},
   ): Promise<NuvviPayMovementsResponse> {
     const { data } = await apiClient.get<NuvviPayMovementsResponse>("/nuvvipay/movements/", {
-      headers: companyHeaders(companyId),
       params: {
         company_id: companyId,
         page: params.page || 1,
