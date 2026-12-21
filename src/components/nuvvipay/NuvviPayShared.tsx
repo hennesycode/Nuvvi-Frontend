@@ -58,7 +58,7 @@ export function NuvviPayLockedCard({
                 NuvviPay requiere una suscripción activa
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-white/75">
-                Para iniciar sesión en Nuvvi Móvil y recibir los pagos de tu negocio por Nequi y Daviplata en tiempo real, tu suscripción Nuvvi debe estar activa y con el período actual cubierto.
+                Para iniciar sesión en Nuvvi Móvil y recibir los pagos de tu negocio por Nequi y Daviplata en tiempo real, tu suscripción Nuvvi debe estar activa.
               </p>
             </div>
             <div className="grid h-20 w-20 shrink-0 place-items-center rounded-3xl border border-white/15 bg-white/10 backdrop-blur-md">
