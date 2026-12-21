@@ -55,6 +55,8 @@ export interface NuvviPayStats {
   nequi_today_total: number;
   daviplata_today_count: number;
   daviplata_today_total: number;
+  bancolombia_today_count: number;
+  bancolombia_today_total: number;
   total_count: number;
   total_amount: number;
   active_devices: number;
@@ -84,10 +86,31 @@ export interface NuvviPayContext {
   websocket_path: string;
 }
 
+export interface NuvviPayShortcutStatus {
+  configured: boolean;
+  token_prefix: string;
+  token_last4: string;
+  token_masked: string;
+  created_at: string | null;
+  last_used_at: string | null;
+  ingest_url: string;
+  connected: boolean;
+  ios_devices: NuvviPayDevice[];
+  supported_sources: Array<{ code: string; label: string }>;
+}
+
+export interface NuvviPayShortcutTokenResponse extends NuvviPayShortcutStatus {
+  token: string;
+  webhook_url: string;
+  header_name: string;
+  sample_connection: Record<string, unknown>;
+  sample_notification: Record<string, unknown>;
+}
+
 export interface NuvviPayMovement {
   id: string;
   client_event_id: string;
-  source: "nequi" | "daviplata";
+  source: "nequi" | "daviplata" | "bancolombia";
   source_label: string;
   kind: "notification" | "sms" | "manual";
   kind_label: string;
@@ -140,6 +163,29 @@ export const nuvvipayApi = {
 
   async updateConfig(companyId: string, payload: Partial<Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled">>): Promise<NuvviPayConfig> {
     const { data } = await apiClient.patch<NuvviPayConfig>("/nuvvipay/config/", payload, {
+      params: companyParams(companyId),
+    });
+    return data;
+  },
+
+  async getShortcutStatus(companyId: string): Promise<NuvviPayShortcutStatus> {
+    const { data } = await apiClient.get<NuvviPayShortcutStatus>("/nuvvipay/shortcuts/token/", {
+      params: companyParams(companyId),
+    });
+    return data;
+  },
+
+  async createShortcutToken(companyId: string): Promise<NuvviPayShortcutTokenResponse> {
+    const { data } = await apiClient.post<NuvviPayShortcutTokenResponse>(
+      "/nuvvipay/shortcuts/token/",
+      {},
+      { params: companyParams(companyId) },
+    );
+    return data;
+  },
+
+  async revokeShortcutToken(companyId: string): Promise<NuvviPayShortcutStatus> {
+    const { data } = await apiClient.delete<NuvviPayShortcutStatus>("/nuvvipay/shortcuts/token/", {
       params: companyParams(companyId),
     });
     return data;

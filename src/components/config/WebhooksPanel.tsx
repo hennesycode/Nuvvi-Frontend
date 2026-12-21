@@ -95,7 +95,17 @@ function validateHttpsUrl(raw: string): { valid: boolean; message: string } {
   }
 }
 
-export function WebhooksPanel({ companyId, canManage }: { companyId: string; canManage: boolean }) {
+export function WebhooksPanel({
+  companyId,
+  canManage,
+  eventFilter,
+  introText,
+}: {
+  companyId: string;
+  canManage: boolean;
+  eventFilter?: (event: WebhookEventCatalogItem) => boolean;
+  introText?: string;
+}) {
   const queryClient = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -141,7 +151,10 @@ export function WebhooksPanel({ companyId, canManage }: { companyId: string; can
   });
 
   const endpoints = useMemo(() => webhooksQuery.data?.results || [], [webhooksQuery.data?.results]);
-  const eventCatalog = useMemo(() => webhooksQuery.data?.event_catalog || [], [webhooksQuery.data?.event_catalog]);
+  const eventCatalog = useMemo(() => {
+    const catalog = webhooksQuery.data?.event_catalog || [];
+    return eventFilter ? catalog.filter(eventFilter) : catalog;
+  }, [webhooksQuery.data?.event_catalog, eventFilter]);
 
   const trimmedName = useMemo(() => name.replace(/\s+/g, " ").trim(), [name]);
   const nameCheck = useMemo(() => {
@@ -293,8 +306,8 @@ export function WebhooksPanel({ companyId, canManage }: { companyId: string; can
           <div>
             <p className="text-xs font-extrabold text-[#102F4B]">Eventos en tiempo real firmados con HMAC-SHA256</p>
             <p className="mt-0.5 text-[11px] text-[#526E85]">
-              Recibe notificaciones instantáneas cuando se validen o rechacen facturas, notas, ventas POS, RADIAN o se agote el cupo.
-              Cada petición incluye la cabecera <code className="font-mono font-bold text-[#102F4B]">X-Nuvvi-Signature</code>.
+              {introText ?? "Recibe notificaciones instantáneas cuando se validen o rechacen facturas, notas, ventas POS, RADIAN o se agote el cupo."}
+              {" "}Cada petición incluye la cabecera <code className="font-mono font-bold text-[#102F4B]">X-Nuvvi-Signature</code>.
             </p>
           </div>
         </div>

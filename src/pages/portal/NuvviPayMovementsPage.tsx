@@ -33,9 +33,15 @@ import { NuvviPayLockedCard, NuvviPayPageHeader } from "@/components/nuvvipay/Nu
 import { cn } from "@/lib/utils";
 
 function sourceClasses(source: string) {
-  return source === "nequi"
-    ? "border-[#DDD1FF] bg-[#F3EEFF] text-[#5B21B6]"
-    : "border-[#FBCFD3] bg-[#FDECEE] text-[#B91C1C]";
+  if (source === "nequi") return "border-[#DDD1FF] bg-[#F3EEFF] text-[#5B21B6]";
+  if (source === "bancolombia") return "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]";
+  return "border-[#FBCFD3] bg-[#FDECEE] text-[#B91C1C]";
+}
+
+function sourceShortCode(source: string) {
+  if (source === "nequi") return "Nq";
+  if (source === "bancolombia") return "Bc";
+  return "Dp";
 }
 
 function kindIcon(kind: string) {
@@ -119,22 +125,23 @@ export function NuvviPayMovementsPage() {
         } else {
           void queryClient.invalidateQueries({ queryKey: ["nuvvipay-movements", companyId] });
         }
-        // Refresca estadísticas (Hoy/Nequi/Daviplata) sin recargar toda la tabla.
+        // Refresca estadísticas (Hoy/Nequi/Daviplata/Bancolombia) sin recargar toda la tabla.
         queryClient.setQueryData<NuvviPayContext>(["nuvvipay-context", companyId], (old) => {
           if (!old) return old;
           const isToday = new Date(movement.received_at).toDateString() === new Date().toDateString();
           if (!isToday) return old;
-          const isNequi = movement.source === "nequi";
           return {
             ...old,
             stats: {
               ...old.stats,
               today_count: old.stats.today_count + 1,
               today_total: old.stats.today_total + movement.amount_cop,
-              nequi_today_count: old.stats.nequi_today_count + (isNequi ? 1 : 0),
-              nequi_today_total: old.stats.nequi_today_total + (isNequi ? movement.amount_cop : 0),
-              daviplata_today_count: old.stats.daviplata_today_count + (isNequi ? 0 : 1),
-              daviplata_today_total: old.stats.daviplata_today_total + (isNequi ? 0 : movement.amount_cop),
+              nequi_today_count: old.stats.nequi_today_count + (movement.source === "nequi" ? 1 : 0),
+              nequi_today_total: old.stats.nequi_today_total + (movement.source === "nequi" ? movement.amount_cop : 0),
+              daviplata_today_count: old.stats.daviplata_today_count + (movement.source === "daviplata" ? 1 : 0),
+              daviplata_today_total: old.stats.daviplata_today_total + (movement.source === "daviplata" ? movement.amount_cop : 0),
+              bancolombia_today_count: old.stats.bancolombia_today_count + (movement.source === "bancolombia" ? 1 : 0),
+              bancolombia_today_total: old.stats.bancolombia_today_total + (movement.source === "bancolombia" ? movement.amount_cop : 0),
               total_count: old.stats.total_count + 1,
               total_amount: old.stats.total_amount + movement.amount_cop,
             },
@@ -252,7 +259,7 @@ export function NuvviPayMovementsPage() {
     <div className="mx-auto max-w-[1400px] space-y-5 animate-in fade-in duration-300">
       <NuvviPayPageHeader
         title="Movimientos NuvviPay"
-        subtitle="Pagos de Nequi y Daviplata reportados por Nuvvi Móvil en tiempo real."
+        subtitle="Pagos de Nequi, Daviplata y Bancolombia reportados por Nuvvi Móvil, Atajos iPhone y la API en tiempo real."
         socketState={socketState}
         actions={[
           <button
@@ -278,7 +285,7 @@ export function NuvviPayMovementsPage() {
       />
 
       {/* Estadísticas */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#6C8398]">Hoy</span>
@@ -310,6 +317,16 @@ export function NuvviPayMovementsPage() {
             {formatNuvviPayCop(stats?.daviplata_today_total)}
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-[#6C8398]">{stats?.daviplata_today_count ?? 0} hoy</p>
+        </div>
+        <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#6C8398]">Bancolombia</span>
+            <span className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 py-1 text-[10px] font-extrabold text-[#92400E]">Bancol.</span>
+          </div>
+          <p className="mt-2 font-manrope text-xl font-extrabold tabular-nums text-[#102F4B]">
+            {formatNuvviPayCop(stats?.bancolombia_today_total)}
+          </p>
+          <p className="mt-0.5 text-[11px] font-semibold text-[#6C8398]">{stats?.bancolombia_today_count ?? 0} hoy</p>
         </div>
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
           <div className="flex items-center justify-between gap-2">
@@ -359,6 +376,7 @@ export function NuvviPayMovementsPage() {
               <option value="">Todos los medios</option>
               <option value="nequi">Nequi</option>
               <option value="daviplata">Daviplata</option>
+              <option value="bancolombia">Bancolombia</option>
             </select>
             <select
               value={kind}
@@ -426,7 +444,7 @@ export function NuvviPayMovementsPage() {
             <p className="mt-1 max-w-md text-xs leading-relaxed text-[#6C8398]">
               {hasFilters
                 ? "Prueba con otro término de búsqueda o limpia los filtros para ver todos los pagos recibidos."
-                : "Cuando la app móvil vinculada detecte un pago de Nequi o Daviplata, aparecerá aquí en tiempo real."}
+                : "Cuando la app móvil, los Atajos de iPhone o una plataforma conectada por API detecten un pago de Nequi, Daviplata o Bancolombia, aparecerá aquí en tiempo real."}
             </p>
             {hasFilters ? (
               <button
@@ -535,7 +553,7 @@ export function NuvviPayMovementsPage() {
                       "grid h-10 w-10 shrink-0 place-items-center rounded-xl border text-[10px] font-extrabold",
                       sourceClasses(movement.source),
                     )}>
-                      {movement.source === "nequi" ? "Nq" : "Dp"}
+                      {sourceShortCode(movement.source)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -631,7 +649,9 @@ export function NuvviPayMovementsPage() {
               "rounded-2xl border p-5",
               selectedMovement.source === "nequi"
                 ? "border-[#DDD1FF] bg-gradient-to-br from-[#F3EEFF] to-white"
-                : "border-[#FBCFD3] bg-gradient-to-br from-[#FDECEE] to-white",
+                : selectedMovement.source === "bancolombia"
+                  ? "border-[#FDE68A] bg-gradient-to-br from-[#FFFBEB] to-white"
+                  : "border-[#FBCFD3] bg-gradient-to-br from-[#FDECEE] to-white",
             )}>
               <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#6C8398]">Monto detectado</p>
               <p className="mt-1.5 font-manrope text-3xl font-extrabold tracking-tight text-[#102F4B]">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,7 +25,7 @@ import apiClient from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { inventoryApiError } from "@/pages/portal/inventoryValidation";
-import { WebhooksPanel } from "./WebhooksPanel";
+import { WebhooksPanel, type WebhookEventCatalogItem } from "./WebhooksPanel";
 
 export interface ApiKeyItem {
   id: number;
@@ -50,6 +50,12 @@ interface ApiKeysSectionProps {
   companyId: string;
   canManage: boolean;
   companyName?: string;
+  sectionBadge?: string;
+  title?: string;
+  description?: ReactNode;
+  docsLink?: string | null;
+  webhookEventFilter?: (event: WebhookEventCatalogItem) => boolean;
+  webhookIntroText?: string;
 }
 
 const NAME_REGEX = /^[\w\s\-.áéíóúÁÉÍÓÚñÑ]{3,100}$/;
@@ -73,7 +79,17 @@ function maskWithAsterisks(secret: string): string {
   return `${visiblePrefix}${"*".repeat(maskedLen)}`;
 }
 
-export function ApiKeysSection({ companyId, canManage, companyName }: ApiKeysSectionProps) {
+export function ApiKeysSection({
+  companyId,
+  canManage,
+  companyName,
+  sectionBadge = "Sección 2 · Integración API",
+  title = "Conecta tu software · API Keys y Webhooks",
+  description,
+  docsLink = "/facturacion/api/documentacion",
+  webhookEventFilter,
+  webhookIntroText,
+}: ApiKeysSectionProps) {
   const queryClient = useQueryClient();
   const [sectionTab, setSectionTab] = useState<"keys" | "webhooks">("keys");
 
@@ -228,7 +244,7 @@ export function ApiKeysSection({ companyId, canManage, companyName }: ApiKeysSec
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#246FC1]">
-                Sección 2 · Integración API
+                {sectionBadge}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-[#BFE6D7] bg-[#ECF9F3] px-2.5 py-0.5 text-[11px] font-bold text-[#147A5A]">
                 <InfinityIcon size={12} />
@@ -236,23 +252,29 @@ export function ApiKeysSection({ companyId, canManage, companyName }: ApiKeysSec
               </span>
             </div>
             <h2 id="api-keys-heading" className="mt-1.5 text-xl font-extrabold tracking-tight text-[#102F4B]">
-              Conecta tu software · API Keys y Webhooks
+              {title}
             </h2>
-            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-[#526E85]">
-              Genera credenciales seguras (<strong className="text-[#102F4B]">API Key Public</strong> y{" "}
-              <strong className="text-[#102F4B]">API Key Secret</strong>) y configura <strong className="text-[#102F4B]">Webhooks</strong> firmados con HMAC-SHA256 para conectar {companyName || "tu empresa"} en tiempo real.
-            </p>
+            {description !== undefined ? (
+              description
+            ) : (
+              <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-[#526E85]">
+                Genera credenciales seguras (<strong className="text-[#102F4B]">API Key Public</strong> y{" "}
+                <strong className="text-[#102F4B]">API Key Secret</strong>) y configura <strong className="text-[#102F4B]">Webhooks</strong> firmados con HMAC-SHA256 para conectar {companyName || "tu empresa"} en tiempo real.
+              </p>
+            )}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/facturacion/api/documentacion"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2.5 text-xs font-bold text-[#102F4B] transition hover:bg-[#F1F8FF]"
-          >
-            <BookOpen size={14} className="text-[#246FC1]" />
-            Documentación API
-          </Link>
+          {docsLink && (
+            <Link
+              to={docsLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2.5 text-xs font-bold text-[#102F4B] transition hover:bg-[#F1F8FF]"
+            >
+              <BookOpen size={14} className="text-[#246FC1]" />
+              Documentación API
+            </Link>
+          )}
           {canManage && sectionTab === "keys" && (
             <button
               type="button"
@@ -311,7 +333,12 @@ export function ApiKeysSection({ companyId, canManage, companyName }: ApiKeysSec
         </div>
       ) : sectionTab === "webhooks" ? (
         <div className="mt-5">
-          <WebhooksPanel companyId={companyId} canManage={canManage} />
+          <WebhooksPanel
+            companyId={companyId}
+            canManage={canManage}
+            eventFilter={webhookEventFilter}
+            introText={webhookIntroText}
+          />
         </div>
       ) : keysQuery.isLoading ? (
         <div className="mt-5 flex items-center justify-center gap-2 rounded-2xl border border-[#EEF6FC] bg-[#F8FCFF] py-10 text-xs font-semibold text-[#526E85]">
