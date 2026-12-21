@@ -5,8 +5,7 @@ import {
   Activity,
   ArrowRight,
   Bell,
-  Check,
-  Copy,
+  HelpCircle,
   KeyRound,
   Lock,
   MessageSquare,
@@ -14,13 +13,10 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
-  Webhook,
 } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
-import { ApiKeysSection } from "@/components/config/ApiKeysSection";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
-import { env } from "@/config/env";
 import { useNuvviPaySocket } from "@/hooks/useNuvviPaySocket";
 import {
   formatNuvviPayCop,
@@ -30,10 +26,12 @@ import {
   type NuvviPayConfig,
   type NuvviPayContext,
   type NuvviPayDevice,
-  type NuvviPayShortcutTokenResponse,
   type NuvviPaySocketEvent,
 } from "@/services/nuvvipayApi";
 import { LiveConnectionPill, NuvviPayLockedCard, NuvviPayPageHeader, PlatformIcon } from "@/components/nuvvipay/NuvviPayShared";
+import { ApiIntegrationTab } from "@/components/nuvvipay/NuvviPayApiTab";
+import { NuvviPayHelpModal } from "@/components/nuvvipay/NuvviPayHelpModal";
+import { IosShortcutTab } from "@/components/nuvvipay/NuvviPayIosTab";
 import { cn } from "@/lib/utils";
 
 const CONFIG_ROWS: Array<{
@@ -73,6 +71,7 @@ export function NuvviPayConfigPage() {
   const companyId = portal?.active_company?.id;
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"general" | "iphone" | "api">("general");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [deviceToRevoke, setDeviceToRevoke] = useState<NuvviPayDevice | null>(null);
 
   const contextQuery = useQuery({
@@ -211,6 +210,15 @@ export function NuvviPayConfigPage() {
         socketState={socketState}
         actions={[
           <button
+            key="help"
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#BFDDFB] bg-[#F1F8FF] px-3.5 py-2 text-xs font-bold text-[#246FC1] transition hover:bg-[#E6F2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]"
+          >
+            <HelpCircle size={14} />
+            Ayuda
+          </button>,
+          <button
             key="refresh"
             type="button"
             onClick={() => void contextQuery.refetch()}
@@ -330,6 +338,57 @@ export function NuvviPayConfigPage() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="grid gap-3 md:grid-cols-3">
+        {[
+          {
+            title: "App Android",
+            badge: "Automática",
+            text: "Instala Nuvvi Móvil e inicia sesión con tu cuenta Nuvvi. El teléfono se vincula solo y envía notificaciones y SMS.",
+            action: null as null | { label: string; tab: "iphone" | "api" },
+            icon: Smartphone,
+          },
+          {
+            title: "iPhone por Atajos",
+            badge: "iOS 27+",
+            text: "Conecta el iPhone con el enlace de esta página y automatizaciones de Atajos para Nequi, Daviplata, Bancolombia y SMS.",
+            action: { label: "Configurar iPhone paso a paso", tab: "iphone" as const },
+            icon: Smartphone,
+          },
+          {
+            title: "API y Webhooks",
+            badge: "Plataformas externas",
+            text: "Conecta ERP, pasarelas o automatizaciones por API Key y recibe cada pago en tiempo real por webhook o WebSocket.",
+            action: { label: "Ver API y documentación", tab: "api" as const },
+            icon: KeyRound,
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.title} className="flex flex-col rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-xl border border-[#D9ECFA] bg-[#EDF8FF] text-[#246FC1]">
+                  <Icon size={17} />
+                </span>
+                <span className="rounded-full border border-[#D9ECFA] bg-[#F8FCFF] px-2.5 py-0.5 text-[10px] font-bold text-[#526E85]">
+                  {item.badge}
+                </span>
+              </div>
+              <p className="mt-3 font-manrope text-sm font-extrabold text-[#102F4B]">{item.title}</p>
+              <p className="mt-1 flex-1 text-[11.5px] leading-relaxed text-[#6C8398]">{item.text}</p>
+              {item.action && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(item.action!.tab)}
+                  className="mt-3 inline-flex items-center gap-1 self-start text-[11.5px] font-bold text-[#246FC1] hover:text-[#1B59A1]"
+                >
+                  {item.action.label} <ArrowRight size={13} />
+                </button>
+              )}
+            </div>
+          );
+        })}
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
@@ -520,6 +579,12 @@ export function NuvviPayConfigPage() {
         <ApiIntegrationTab companyId={companyId} canManage={canManage} companyName={company.legal_name} />
       )}
 
+      <NuvviPayHelpModal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onGoToTab={(tab) => setActiveTab(tab)}
+      />
+
       {/* Modal confirmar desvinculación */}
       <Modal
         open={Boolean(deviceToRevoke)}
@@ -561,531 +626,6 @@ export function NuvviPayConfigPage() {
           </p>
         </div>
       </Modal>
-    </div>
-  );
-}
-
-function IosShortcutTab({
-  companyId,
-  canManage,
-  devices,
-}: {
-  companyId: string;
-  canManage: boolean;
-  devices: NuvviPayDevice[];
-}) {
-  const queryClient = useQueryClient();
-  const [revealOpen, setRevealOpen] = useState(false);
-  const [reveal, setReveal] = useState<NuvviPayShortcutTokenResponse | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
-
-  const statusQuery = useQuery({
-    queryKey: ["nuvvipay-shortcut", companyId],
-    queryFn: () => nuvvipayApi.getShortcutStatus(companyId),
-    refetchInterval: 15000,
-    retry: 1,
-  });
-
-  const generateMutation = useMutation({
-    mutationFn: () => nuvvipayApi.createShortcutToken(companyId),
-    onSuccess: async (data) => {
-      setReveal(data);
-      setRevealOpen(true);
-      await queryClient.invalidateQueries({ queryKey: ["nuvvipay-shortcut", companyId] });
-      await queryClient.invalidateQueries({ queryKey: ["nuvvipay-context", companyId] });
-    },
-    onError: () => inventoryToast.error("No se pudo generar el enlace de conexión para iPhone."),
-  });
-
-  const revokeMutation = useMutation({
-    mutationFn: () => nuvvipayApi.revokeShortcutToken(companyId),
-    onSuccess: async () => {
-      setReveal(null);
-      await queryClient.invalidateQueries({ queryKey: ["nuvvipay-shortcut", companyId] });
-      inventoryToast.success("Token de iPhone revocado", "Los Atajos existentes dejarán de enviar eventos.");
-    },
-    onError: () => inventoryToast.error("No se pudo revocar el token de iPhone."),
-  });
-
-  const copyText = async (text: string, key: string, message = "Copiado al portapapeles.") => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      inventoryToast.success(message);
-      window.setTimeout(() => setCopied((prev) => (prev === key ? null : prev)), 1800);
-    } catch {
-      inventoryToast.error("No se pudo copiar", "Selecciona el texto manualmente y presiona Ctrl+C.");
-    }
-  };
-
-  const status = statusQuery.data;
-  const iosDevices = status?.ios_devices?.length
-    ? status.ios_devices
-    : devices.filter((device) => device.platform === "ios");
-  const configured = Boolean(status?.configured);
-  const connected = Boolean(status?.connected) || iosDevices.some((device) => device.is_online);
-  const ingestUrl = status?.ingest_url || `${env.API_BASE_URL.replace(/\/+$/, "")}/api/nuvvipay/shortcuts/ingest/`;
-  const sampleConnection = reveal?.sample_connection || {
-    type: "connection",
-    device_name: "iPhone del negocio",
-    device_platform: "ios",
-    app_version: "Atajos iOS",
-  };
-  const sampleNotification = reveal?.sample_notification || {
-    type: "notification",
-    device_name: "iPhone del negocio",
-    text: "Nequi: Recibiste $50.000 de Juan Pérez",
-  };
-  const connectionJson = JSON.stringify(sampleConnection, null, 2);
-  const notificationJson = JSON.stringify(sampleNotification, null, 2);
-
-  return (
-    <div className="space-y-5">
-      <section className="rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_10px_32px_rgba(16,47,75,0.05)] sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF6FC] pb-4">
-          <div className="flex items-start gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#0B2944] to-[#246FC1] text-white shadow-sm">
-              <Smartphone size={22} />
-            </span>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-manrope text-base font-extrabold text-[#102F4B]">Conexión iPhone por Atajos</h2>
-                <span
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold",
-                    connected
-                      ? "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68]"
-                      : configured
-                        ? "border-[#F5D487] bg-[#FFF8E6] text-[#946200]"
-                        : "border-[#D9ECFA] bg-[#F8FCFF] text-[#6C8398]",
-                  )}
-                >
-                  {connected ? "iPhone conectado" : configured ? "Esperando señal del iPhone" : "Sin configurar"}
-                </span>
-              </div>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#526E85]">
-                Conecta el iPhone por medio de Atajos para que envíe una señal de conexión y las notificaciones o SMS de
-                Nequi, Daviplata, Bancolombia y Mensajes. NuvviPay analiza cada aviso y registra automáticamente los
-                ingresos recibidos en tiempo real.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canManage && !configured && (
-              <button
-                type="button"
-                disabled={generateMutation.isPending || statusQuery.isLoading}
-                onClick={() => generateMutation.mutate()}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white shadow-[0_8px_20px_rgba(36,111,193,0.22)] transition hover:bg-[#1B59A1] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]"
-              >
-                {generateMutation.isPending ? <RefreshCw size={14} className="animate-spin" /> : <Smartphone size={14} />}
-                Generar enlace de conexión
-              </button>
-            )}
-            {canManage && configured && (
-              <>
-                <button
-                  type="button"
-                  disabled={generateMutation.isPending || revokeMutation.isPending}
-                  onClick={() => generateMutation.mutate()}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2 text-xs font-bold text-[#102F4B] transition hover:bg-[#F1F8FF] disabled:opacity-50"
-                >
-                  {generateMutation.isPending ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                  Regenerar enlace
-                </button>
-                <button
-                  type="button"
-                  disabled={revokeMutation.isPending || generateMutation.isPending}
-                  onClick={() => revokeMutation.mutate()}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#F8B4B4] bg-[#FEF2F2] px-3.5 py-2 text-xs font-bold text-[#B91C1C] transition hover:bg-[#FDE8E8] disabled:opacity-50"
-                >
-                  {revokeMutation.isPending ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                  Revocar token
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {!canManage && (
-          <div className="mt-4 flex items-start gap-2 rounded-2xl border border-[#F5DFB0] bg-[#FFF8EA] p-3.5 text-xs text-[#7D5508]">
-            <Lock size={15} className="mt-0.5 shrink-0" />
-            <span>Solo el propietario o administrador principal puede generar o revocar la conexión iPhone.</span>
-          </div>
-        )}
-
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-            <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#6C8398]">Estado de la conexión</p>
-            {statusQuery.isLoading ? (
-              <div className="mt-3 h-5 w-40 animate-pulse rounded-lg bg-[#E6F1FA]" />
-            ) : (
-              <>
-                <p className="mt-2 font-manrope text-sm font-extrabold text-[#102F4B]">
-                  {connected ? "iPhone conectado y enviando en tiempo real" : configured ? "Enlace listo, ejecuta el atajo en el iPhone" : "Genera el enlace para conectar el iPhone"}
-                </p>
-                {configured && (
-                  <p className="mt-1 text-[11.5px] text-[#526E85]">
-                    Token: <code className="font-mono font-bold text-[#102F4B]">{status?.token_masked}</code>
-                    {status?.created_at ? ` · Creado ${formatNuvviPayDate(status.created_at)}` : ""}
-                    {status?.last_used_at ? ` · Última señal ${relativeTime(status.last_used_at)}` : ""}
-                  </p>
-                )}
-                <div className="mt-3 rounded-xl border border-[#D9ECFA] bg-white p-3">
-                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#6C8398]">Webhook de ingesta</p>
-                  <div className="mt-1 flex items-center gap-2">
-                    <code className="min-w-0 flex-1 truncate font-mono text-[11px] font-bold text-[#246FC1]">{ingestUrl}</code>
-                    <button
-                      type="button"
-                      onClick={() => void copyText(ingestUrl, "base-url", "URL del webhook copiada.")}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D9ECFA] bg-white px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-                    >
-                      {copied === "base-url" ? <Check size={12} /> : <Copy size={12} />}
-                      Copiar
-                    </button>
-                  </div>
-                  <p className="mt-1 text-[10.5px] text-[#6C8398]">
-                    El enlace definitivo incluye el token. También puedes enviar el encabezado{" "}
-                    <code className="font-mono font-bold">X-NuvviPay-Key</code>.
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-            <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#6C8398]">iPhones vinculados</p>
-            {iosDevices.length === 0 ? (
-              <p className="mt-2 text-xs leading-relaxed text-[#6C8398]">
-                Aún no hay un iPhone vinculado. Genera el enlace y ejecuta el atajo de conexión; aparecerá aquí con su
-                nombre y estado en línea.
-              </p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                {iosDevices.map((device) => (
-                  <div key={device.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#EEF6FC] bg-[#FBFDFF] p-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-manrope text-xs font-extrabold text-[#102F4B]">{device.name || "iPhone"}</p>
-                      <p className="mt-0.5 text-[10.5px] text-[#6C8398]">
-                        {device.platform_label || "iOS"} {device.app_version ? `· ${device.app_version}` : ""} · {relativeTime(device.last_seen_at)}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                        device.is_online ? "bg-[#D8F5EB] text-[#178C68]" : "bg-[#EEF6FC] text-[#6C8398]",
-                      )}
-                    >
-                      {device.is_online ? "En línea" : "Desconectado"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-          <div className="rounded-2xl border border-[#EEF6FC] bg-[#FBFDFF] p-4">
-            <p className="font-manrope text-sm font-extrabold text-[#102F4B]">Configuración en Atajos</p>
-            <ol className="mt-3 space-y-2.5 text-xs leading-relaxed text-[#526E85]">
-              <li><strong className="text-[#102F4B]">1.</strong> Genera el enlace y cópialo. El token solo se muestra completo una vez.</li>
-              <li><strong className="text-[#102F4B]">2.</strong> Abre Atajos → crea un atajo → agrega <strong>Obtener contenido de URL</strong> con método <strong>POST</strong> y pega el enlace. En Cuerpo elige JSON y usa la señal de conexión. Ejecútalo una vez.</li>
-              <li><strong className="text-[#102F4B]">3.</strong> Crea una automatización por app (Notificación para Nequi, Daviplata y Bancolombia; Mensajes para SMS) con la acción <strong>Obtener contenido de URL</strong> POST al mismo enlace.</li>
-              <li><strong className="text-[#102F4B]">4.</strong> En el cuerpo JSON envía <code className="font-mono font-bold text-[#102F4B]">text</code> con el contenido de la notificación o mensaje y <code className="font-mono font-bold text-[#102F4B]">device_name</code> con el nombre del iPhone. Activa ejecutar inmediatamente y permitir con el iPhone bloqueado.</li>
-            </ol>
-            <p className="mt-3 rounded-xl border border-[#F5DFB0] bg-[#FFF8EA] p-3 text-[11px] leading-relaxed text-[#7D5508]">
-              La automatización de Notificaciones por Atajos requiere iOS 27 o superior. NuvviPay reconoce Nequi,
-              Daviplata y Bancolombia; los avisos que no sean ingresos recibidos se ignoran automáticamente.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-manrope text-xs font-extrabold text-[#102F4B]">JSON · señal de conexión</p>
-                <button
-                  type="button"
-                  onClick={() => void copyText(connectionJson, "connection-json", "JSON de conexión copiado.")}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D9ECFA] px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-                >
-                  {copied === "connection-json" ? <Check size={12} /> : <Copy size={12} />}
-                  Copiar
-                </button>
-              </div>
-              <pre className="mt-2 overflow-x-auto rounded-xl bg-[#0B2944] p-3 font-mono text-[10.5px] leading-relaxed text-[#D7ECFF]">{connectionJson}</pre>
-            </div>
-            <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-manrope text-xs font-extrabold text-[#102F4B]">JSON · notificación o SMS</p>
-                <button
-                  type="button"
-                  onClick={() => void copyText(notificationJson, "notification-json", "JSON de notificación copiado.")}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D9ECFA] px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-                >
-                  {copied === "notification-json" ? <Check size={12} /> : <Copy size={12} />}
-                  Copiar
-                </button>
-              </div>
-              <pre className="mt-2 overflow-x-auto rounded-xl bg-[#0B2944] p-3 font-mono text-[10.5px] leading-relaxed text-[#D7ECFF]">{notificationJson}</pre>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <Modal
-        open={revealOpen && Boolean(reveal)}
-        onClose={() => setRevealOpen(false)}
-        title="Conexión iPhone lista"
-        description="Copia el enlace y configúralo en Atajos. Por seguridad el token no se mostrará completo de nuevo."
-        icon={<Smartphone size={20} />}
-        size="md"
-        busy={false}
-        footer={
-          <button
-            type="button"
-            onClick={() => setRevealOpen(false)}
-            className="inline-flex min-h-10 items-center rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white hover:bg-[#1B59A1]"
-          >
-            Listo, ya copié el enlace
-          </button>
-        }
-      >
-        {reveal && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-4">
-              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#178C68]">Enlace webhook (POST)</p>
-              <code className="mt-1 block break-all rounded-xl bg-white p-3 font-mono text-[11px] font-bold text-[#102F4B] ring-1 ring-[#A7E6D1]">
-                {reveal.webhook_url}
-              </code>
-              <button
-                type="button"
-                onClick={() => void copyText(reveal.webhook_url, "webhook-url", "Enlace webhook copiado.")}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-white px-3 py-2 text-[11px] font-bold text-[#178C68] hover:bg-[#F4FFFB]"
-              >
-                {copied === "webhook-url" ? <Check size={13} /> : <Copy size={13} />}
-                {copied === "webhook-url" ? "Copiado" : "Copiar enlace webhook"}
-              </button>
-            </div>
-            <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#6C8398]">Token de conexión</p>
-              <code className="mt-1 block break-all rounded-xl border border-[#D9ECFA] bg-white p-3 font-mono text-[11px] font-bold text-[#246FC1]">
-                {reveal.token}
-              </code>
-              <p className="mt-2 text-[11px] text-[#526E85]">
-                Encabezado opcional:{" "}
-                <code className="font-mono font-bold text-[#102F4B]">{reveal.header_name}: {reveal.token}</code>
-              </p>
-              <button
-                type="button"
-                onClick={() => void copyText(reveal.token, "token", "Token copiado.")}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-[11px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-              >
-                {copied === "token" ? <Check size={13} /> : <Copy size={13} />}
-                {copied === "token" ? "Copiado" : "Copiar token"}
-              </button>
-            </div>
-            <div className="rounded-2xl border border-[#F5DFB0] bg-[#FFF8EA] p-3 text-[11px] leading-relaxed text-[#7D5508]">
-              Guarda el enlace en tus Atajos antes de cerrar esta ventana. Si lo pierdes, genera un enlace nuevo y
-              actualiza los atajos existentes.
-            </div>
-          </div>
-        )}
-      </Modal>
-    </div>
-  );
-}
-
-function ApiIntegrationTab({
-  companyId,
-  canManage,
-  companyName,
-}: {
-  companyId: string;
-  canManage: boolean;
-  companyName?: string;
-}) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const apiBase = `${env.API_BASE_URL.replace(/\/+$/, "")}/api/v1/nuvvipay`;
-  const copyText = async (text: string, key: string, message = "Copiado al portapapeles.") => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      inventoryToast.success(message);
-      window.setTimeout(() => setCopied((prev) => (prev === key ? null : prev)), 1800);
-    } catch {
-      inventoryToast.error("No se pudo copiar", "Selecciona el texto manualmente y presiona Ctrl+C.");
-    }
-  };
-  const endpoints = [
-    { method: "POST", path: "/events/", title: "Ingresar conexión o pago", text: "Recibe señal de conexión o el texto/estructura de una notificación, SMS o evento." },
-    { method: "GET", path: "/movements/", title: "Listar movimientos", text: "Consulta pagos recibidos con filtros por medio, tipo, búsqueda y paginación." },
-    { method: "GET", path: "/devices/", title: "Listar dispositivos", text: "Consulta los dispositivos vinculados y su estado de conexión." },
-    { method: "GET", path: "/status/", title: "Estado de la integración", text: "Verifica suscripción, configuración, estadísticas y catálogo de eventos." },
-  ];
-  const requestExample = JSON.stringify(
-    {
-      type: "notification",
-      client_event_id: "erp-pago-0001",
-      device_uid: "erp-webhook-1",
-      device_name: "ERP Webhook",
-      device_platform: "unknown",
-      text: "Nequi: Recibiste $50.000 de Juan Pérez",
-    },
-    null,
-    2,
-  );
-  const structuredExample = JSON.stringify(
-    {
-      type: "event",
-      client_event_id: "erp-pago-0002",
-      source: "bancolombia",
-      amount_cop: 300000,
-      sender_name: "Cliente ERP",
-      title: "Transferencia Bancolombia",
-    },
-    null,
-    2,
-  );
-  const curlExample = `curl -X POST "${apiBase}/events/" \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Public-Key: <TU_PUBLIC_KEY>" \\\n  -H "X-API-Secret-Key: <TU_SECRET_KEY>" \\\n  -d '${JSON.stringify({ type: "notification", text: "Nequi: Recibiste $50.000 de Juan Pérez" })}'`;
-
-  return (
-    <div className="space-y-5">
-      <section className="rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_10px_32px_rgba(16,47,75,0.05)] sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF6FC] pb-4">
-          <div className="flex items-start gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#0B2944] to-[#246FC1] text-white shadow-sm">
-              <Webhook size={22} />
-            </span>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-manrope text-base font-extrabold text-[#102F4B]">API NuvviPay en tiempo real</h2>
-                <span className="rounded-full border border-[#D9ECFA] bg-[#F8FCFF] px-2.5 py-0.5 text-[10.5px] font-bold text-[#246FC1]">
-                  API v1 · HTTPS / WSS
-                </span>
-              </div>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#526E85]">
-                Conecta ERP, plataformas de cobro, automatizaciones o webhooks con {companyName || "tu empresa"}. Envía
-                notificaciones o eventos estructurados para que NuvviPay identifique si ingresó dinero por Nequi,
-                Daviplata o Bancolombia y lo publique en tiempo real.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {endpoints.map((endpoint) => (
-            <div key={endpoint.path} className="rounded-2xl border border-[#EEF6FC] bg-[#FBFDFF] p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className={cn(
-                    "rounded-lg px-2 py-1 font-mono text-[10px] font-extrabold",
-                    endpoint.method === "POST" ? "bg-[#EBFBF5] text-[#178C68]" : "bg-[#EDF8FF] text-[#246FC1]",
-                  )}>
-                    {endpoint.method}
-                  </span>
-                  <code className="truncate font-mono text-[11px] font-bold text-[#102F4B]">{apiBase}{endpoint.path}</code>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void copyText(`${apiBase}${endpoint.path}`, `ep-${endpoint.path}`, "URL del endpoint copiada.")}
-                  className="shrink-0 rounded-lg border border-[#D9ECFA] bg-white p-1.5 text-[#39566F] hover:bg-[#F8FCFF]"
-                  aria-label={`Copiar URL de ${endpoint.path}`}
-                >
-                  {copied === `ep-${endpoint.path}` ? <Check size={12} /> : <Copy size={12} />}
-                </button>
-              </div>
-              <p className="mt-1.5 font-manrope text-xs font-extrabold text-[#102F4B]">{endpoint.title}</p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-[#6C8398]">{endpoint.text}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-          <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Autenticación</p>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-[#526E85]">
-            Usa una API Key de la empresa con los encabezados{" "}
-            <code className="font-mono font-bold text-[#102F4B]">X-API-Public-Key</code> y{" "}
-            <code className="font-mono font-bold text-[#102F4B]">X-API-Secret-Key</code>, o{" "}
-            <code className="font-mono font-bold text-[#102F4B]">Authorization: ApiKey &lt;public&gt;:&lt;secret&gt;</code>.
-            Las API Keys y los webhooks salientes se administran en la sección inferior.
-          </p>
-        </div>
-
-        <div className="mt-4 grid gap-4 xl:grid-cols-2">
-          <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Ejemplo · notificación de texto o SMS</p>
-              <button
-                type="button"
-                onClick={() => void copyText(requestExample, "req-example", "Ejemplo copiado.")}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#D9ECFA] px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-              >
-                {copied === "req-example" ? <Check size={12} /> : <Copy size={12} />} Copiar
-              </button>
-            </div>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-[#0B2944] p-3 font-mono text-[10.5px] leading-relaxed text-[#D7ECFF]">{requestExample}</pre>
-          </div>
-          <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Ejemplo · evento estructurado</p>
-              <button
-                type="button"
-                onClick={() => void copyText(structuredExample, "structured-example", "Ejemplo copiado.")}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#D9ECFA] px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-              >
-                {copied === "structured-example" ? <Check size={12} /> : <Copy size={12} />} Copiar
-              </button>
-            </div>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-[#0B2944] p-3 font-mono text-[10.5px] leading-relaxed text-[#D7ECFF]">{structuredExample}</pre>
-          </div>
-          <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 xl:col-span-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Ejemplo cURL</p>
-              <button
-                type="button"
-                onClick={() => void copyText(curlExample, "curl-example", "cURL copiado.")}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#D9ECFA] px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-              >
-                {copied === "curl-example" ? <Check size={12} /> : <Copy size={12} />} Copiar
-              </button>
-            </div>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-[#0B2944] p-3 font-mono text-[10.5px] leading-relaxed text-[#D7ECFF]">{curlExample}</pre>
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-4">
-          <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Webhooks salientes en tiempo real</p>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-[#39566F]">
-            Suscribe un endpoint HTTPS desde la sección inferior para recibir eventos firmados con HMAC-SHA256 en{" "}
-            <code className="font-mono font-bold">X-Nuvvi-Signature</code>:{" "}
-            <code className="font-mono font-bold">nuvvipay.movement.created</code>,{" "}
-            <code className="font-mono font-bold">nuvvipay.device.connected</code>,{" "}
-            <code className="font-mono font-bold">nuvvipay.device.updated</code> y{" "}
-            <code className="font-mono font-bold">nuvvipay.config.updated</code>. También puedes escuchar los
-            movimientos por WebSocket autenticado con JWT.
-          </p>
-        </div>
-      </section>
-
-      <ApiKeysSection
-        companyId={companyId}
-        canManage={canManage}
-        companyName={companyName}
-        sectionBadge="NuvviPay · Integración API"
-        title="API NuvviPay · API Keys y Webhooks"
-        description={
-          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-[#526E85]">
-            Crea credenciales seguras (<strong className="text-[#102F4B]">API Key Public</strong> y{" "}
-            <strong className="text-[#102F4B]">API Key Secret</strong>) para plataformas externas y configura{" "}
-            <strong className="text-[#102F4B]">Webhooks</strong> firmados con HMAC-SHA256 que reciben los pagos de
-            NuvviPay en tiempo real.
-          </p>
-        }
-        docsLink={null}
-        webhookEventFilter={(event) => event.code === "*" || event.code.startsWith("nuvvipay.")}
-        webhookIntroText="Recibe en tu servidor cada pago detectado por NuvviPay, las conexiones de dispositivos y los cambios de configuración en tiempo real."
-      />
     </div>
   );
 }
