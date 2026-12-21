@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ArrowRight,
   Bell,
-  Check,
-  Copy,
-  Link2,
   Lock,
   MessageSquare,
   RefreshCw,
@@ -27,18 +24,10 @@ import {
   type NuvviPayConfig,
   type NuvviPayContext,
   type NuvviPayDevice,
-  type NuvviPayPairing,
   type NuvviPaySocketEvent,
 } from "@/services/nuvvipayApi";
 import { LiveConnectionPill, NuvviPayLockedCard, NuvviPayPageHeader, PlatformIcon } from "@/components/nuvvipay/NuvviPayShared";
 import { cn } from "@/lib/utils";
-
-function formatCountdown(seconds: number) {
-  const safe = Math.max(0, seconds);
-  const mins = Math.floor(safe / 60).toString().padStart(2, "0");
-  const secs = (safe % 60).toString().padStart(2, "0");
-  return `${mins}:${secs}`;
-}
 
 const CONFIG_ROWS: Array<{
   key: keyof Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled">;
@@ -76,10 +65,6 @@ export function NuvviPayConfigPage() {
   const { portal, isLoading: portalLoading } = useOutletContext<{ portal?: PortalContextData; isLoading: boolean }>();
   const companyId = portal?.active_company?.id;
   const queryClient = useQueryClient();
-  const [pairingModalOpen, setPairingModalOpen] = useState(false);
-  const [pairing, setPairing] = useState<NuvviPayPairing | null>(null);
-  const [nowTick, setNowTick] = useState(Date.now());
-  const [copiedCode, setCopiedCode] = useState(false);
   const [deviceToRevoke, setDeviceToRevoke] = useState<NuvviPayDevice | null>(null);
 
   const contextQuery = useQuery({
@@ -91,18 +76,6 @@ export function NuvviPayConfigPage() {
   });
   const context = contextQuery.data;
   const subscriptionActive = Boolean(context?.subscription_active);
-
-  useEffect(() => {
-    if (context?.active_pairing && !pairing) {
-      setPairing(context.active_pairing);
-    }
-  }, [context?.active_pairing, pairing]);
-
-  useEffect(() => {
-    if (!pairingModalOpen) return;
-    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [pairingModalOpen]);
 
   const handleSocketEvent = useCallback(
     (event: NuvviPaySocketEvent) => {
@@ -143,19 +116,6 @@ export function NuvviPayConfigPage() {
     onError: () => inventoryToast.error("No se pudo actualizar la configuración."),
   });
 
-  const pairingMutation = useMutation({
-    mutationFn: () => nuvvipayApi.createPairing(companyId as string),
-    onSuccess: (data) => {
-      setPairing(data);
-      setNowTick(Date.now());
-      setPairingModalOpen(true);
-      queryClient.setQueryData<NuvviPayContext>(["nuvvipay-context", companyId], (old) =>
-        old ? { ...old, active_pairing: data } : old,
-      );
-    },
-    onError: () => inventoryToast.error("No se pudo generar el código de vinculación."),
-  });
-
   const revokeMutation = useMutation({
     mutationFn: (deviceId: string) => nuvvipayApi.revokeDevice(companyId as string, deviceId),
     onSuccess: () => {
@@ -165,24 +125,6 @@ export function NuvviPayConfigPage() {
     },
     onError: () => inventoryToast.error("No se pudo desvincular el dispositivo."),
   });
-
-  const pairingRemaining = useMemo(() => {
-    if (!pairing?.expires_at) return 0;
-    return Math.max(0, Math.ceil((new Date(pairing.expires_at).getTime() - nowTick) / 1000));
-  }, [pairing?.expires_at, nowTick]);
-
-  const pairingExpired = Boolean(pairing && pairingRemaining <= 0 && pairingModalOpen);
-
-  const copyPairingCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopiedCode(true);
-      inventoryToast.success("Código copiado al portapapeles.");
-      window.setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      inventoryToast.error("No se pudo copiar el código.");
-    }
-  };
 
   if (portalLoading) {
     return (
@@ -402,52 +344,22 @@ export function NuvviPayConfigPage() {
           </div>
         </section>
 
-        {/* Vincular aplicación */}
+        {/* Conectar app móvil */}
         <section className="rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_10px_32px_rgba(16,47,75,0.05)] sm:p-6">
           <div className="flex items-start justify-between gap-3 border-b border-[#EEF6FC] pb-4">
             <div>
-              <h2 className="font-manrope text-base font-extrabold text-[#102F4B]">Vincular aplicación móvil</h2>
-              <p className="mt-0.5 text-xs text-[#6C8398]">Conecta Nuvvi Móvil con esta empresa mediante un código temporal.</p>
+              <h2 className="font-manrope text-base font-extrabold text-[#102F4B]">Conecta Nuvvi Móvil</h2>
+              <p className="mt-0.5 text-xs text-[#6C8398]">El dispositivo se vincula automáticamente al iniciar sesión con tu cuenta Nuvvi.</p>
             </div>
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#EDF8FF] text-[#246FC1] ring-1 ring-[#D9ECFA]">
               <Smartphone size={20} />
             </span>
           </div>
 
-          {pairing && pairingRemaining > 0 && (
-            <div className="mt-4 rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#178C68]">Código vigente</span>
-                <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#178C68] ring-1 ring-[#A7E6D1]">
-                  Expira en {formatCountdown(pairingRemaining)}
-                </span>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <p className="font-mono text-2xl font-extrabold tracking-[0.35em] text-[#102F4B]">{pairing.code}</p>
-                <button
-                  type="button"
-                  onClick={() => void copyPairingCode(pairing.code)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-white px-3 py-1.5 text-[11px] font-bold text-[#178C68] hover:bg-[#F4FFFB]"
-                >
-                  {copiedCode ? <Check size={13} /> : <Copy size={13} />}
-                  {copiedCode ? "Copiado" : "Copiar"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPairingModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3 py-1.5 text-[11px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-                >
-                  Ver instrucciones
-                </button>
-              </div>
-            </div>
-          )}
-
           <ol className="mt-4 space-y-3">
             {[
               { title: "Instala Nuvvi Móvil", text: "Disponible para Android e iPhone. En Android detecta notificaciones y SMS; en iPhone usa registro manual o Atajos iOS 27." },
-              { title: "Inicia sesión con tu cuenta Nuvvi", text: "La app valida que tu suscripción Nuvvi esté activa antes de permitir el acceso." },
-              { title: "Ingresa el código de vinculación", text: "Genera el código aquí y escríbelo en la app para enlazar este dispositivo con la empresa." },
+              { title: "Inicia sesión con tu cuenta Nuvvi", text: "La app valida que tu suscripción Nuvvi esté activa y vincula este dispositivo automáticamente a la empresa, sin códigos." },
             ].map((step, index) => (
               <li key={step.title} className="flex items-start gap-3">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl border border-[#D9ECFA] bg-[#EDF8FF] font-manrope text-[11px] font-extrabold text-[#246FC1]">
@@ -462,17 +374,9 @@ export function NuvviPayConfigPage() {
           </ol>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={pairingMutation.isPending}
-              onClick={() => pairingMutation.mutate()}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-4 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_rgba(36,111,193,0.24)] transition hover:bg-[#1B59A1] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]"
-            >
-              {pairingMutation.isPending ? <RefreshCw size={14} className="animate-spin" /> : <Link2 size={14} />}
-              {pairingMutation.isPending ? "Generando código…" : "Generar código de vinculación"}
-            </button>
-            <span className="text-[11px] font-semibold text-[#6C8398]">
-              {devices.length} {devices.length === 1 ? "dispositivo vinculado" : "dispositivos vinculados"}
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] px-3 py-2 text-[11px] font-bold text-[#178C68]">
+              <ShieldCheck size={14} />
+              {devices.length} {devices.length === 1 ? "dispositivo vinculado automáticamente" : "dispositivos vinculados automáticamente"}
             </span>
           </div>
         </section>
@@ -499,16 +403,8 @@ export function NuvviPayConfigPage() {
             </span>
             <p className="mt-3 font-manrope text-sm font-extrabold text-[#102F4B]">Aún no hay dispositivos vinculados</p>
             <p className="mt-1 max-w-md text-xs leading-relaxed text-[#6C8398]">
-              Genera un código de vinculación y escríbelo en Nuvvi Móvil para empezar a recibir los movimientos de tu negocio en tiempo real.
+              Instala Nuvvi Móvil e inicia sesión con tu cuenta Nuvvi. El dispositivo se vinculará automáticamente a esta empresa y aparecerá aquí.
             </p>
-            <button
-              type="button"
-              onClick={() => pairingMutation.mutate()}
-              disabled={pairingMutation.isPending}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1B59A1] disabled:opacity-50"
-            >
-              <Link2 size={14} /> Vincular aplicación
-            </button>
           </div>
         ) : (
           <div className="mt-4 space-y-2.5">
@@ -537,7 +433,7 @@ export function NuvviPayConfigPage() {
                     </div>
                     <p className="mt-0.5 truncate text-[11.5px] text-[#6C8398]">
                       {device.platform_label} {device.app_version ? `· v${device.app_version}` : ""} · Última actividad: {relativeTime(device.last_seen_at)}
-                      {device.paired_by_name ? ` · Vinculado por ${device.paired_by_name}` : ""}
+                      {" · Vinculado automáticamente"}
                     </p>
                     <p className="mt-0.5 text-[10.5px] font-medium text-[#8AA0B3]">
                       Vinculado el {formatNuvviPayDate(device.created_at)}
@@ -563,102 +459,6 @@ export function NuvviPayConfigPage() {
           {new Date(subscription.current_period_end).toLocaleDateString("es-CO", { dateStyle: "long" })}
         </p>
       )}
-
-      {/* Modal código de vinculación */}
-      <Modal
-        open={pairingModalOpen && Boolean(pairing)}
-        onClose={() => !pairingMutation.isPending && setPairingModalOpen(false)}
-        title="Vincula tu aplicación móvil"
-        description="Abre Nuvvi Móvil, inicia sesión con tu cuenta Nuvvi y escribe este código."
-        icon={<Smartphone size={20} />}
-        size="md"
-        busy={pairingMutation.isPending}
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setPairingModalOpen(false)}
-              className="inline-flex min-h-10 items-center rounded-xl border border-[#D9ECFA] bg-white px-4 py-2 text-xs font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-            >
-              Cerrar
-            </button>
-            <div className="flex flex-wrap items-center gap-2">
-              {pairing && pairingRemaining > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void copyPairingCode(pairing.code)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-4 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F8FCFF]"
-                >
-                  {copiedCode ? <Check size={14} className="text-[#178C68]" /> : <Copy size={14} />}
-                  {copiedCode ? "Código copiado" : "Copiar código"}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={pairingMutation.isPending}
-                onClick={() => pairingMutation.mutate()}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white hover:bg-[#1B59A1] disabled:opacity-50"
-              >
-                {pairingMutation.isPending ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                Generar nuevo código
-              </button>
-            </div>
-          </>
-        }
-      >
-        {pairing && (
-          <div className="space-y-5">
-            <div className={cn(
-              "rounded-2xl border p-5 text-center",
-              pairingExpired ? "border-[#F8B4B4] bg-[#FEF2F2]" : "border-[#A7E6D1] bg-[#EBFBF5]",
-            )}>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#178C68]">Código de vinculación</p>
-              <p className={cn(
-                "mt-3 font-mono text-4xl font-extrabold tracking-[0.35em] sm:text-5xl",
-                pairingExpired ? "text-[#B91C1C] line-through" : "text-[#102F4B]",
-              )}>
-                {pairing.code}
-              </p>
-              <div className="mt-3 flex items-center justify-center gap-2">
-                <span className={cn(
-                  "rounded-full px-3 py-1 font-mono text-[11px] font-bold ring-1",
-                  pairingExpired ? "bg-white text-[#B91C1C] ring-[#F8B4B4]" : "bg-white text-[#178C68] ring-[#A7E6D1]",
-                )}>
-                  {pairingExpired ? "Código expirado" : `Expira en ${formatCountdown(pairingRemaining)}`}
-                </span>
-              </div>
-              {pairingExpired && (
-                <p className="mt-3 text-xs font-semibold text-[#B91C1C]">
-                  Genera un código nuevo para continuar con la vinculación.
-                </p>
-              )}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[
-                { icon: Smartphone, title: "1. Abre la app", text: "Inicia sesión con tu correo y contraseña Nuvvi." },
-                { icon: ShieldCheck, title: "2. Suscripción activa", text: "La app valida tu suscripción antes de continuar." },
-                { icon: Link2, title: "3. Escribe el código", text: "El dispositivo queda vinculado a esta empresa." },
-              ].map((step) => {
-                const Icon = step.icon;
-                return (
-                  <div key={step.title} className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-3.5">
-                    <Icon size={17} className="text-[#246FC1]" />
-                    <p className="mt-2 font-manrope text-xs font-extrabold text-[#102F4B]">{step.title}</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#6C8398]">{step.text}</p>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 text-[11.5px] leading-relaxed text-[#526E85]">
-              <p className="font-bold text-[#102F4B]">Compatibilidad</p>
-              <p className="mt-1">
-                <strong>Android:</strong> detección automática de notificaciones y SMS de Nequi y Daviplata.{" "}
-                <strong>iPhone:</strong> registro manual y guía para automatización con Atajos en iOS 27+.
-              </p>
-            </div>
-          </div>
-        )}
-      </Modal>
 
       {/* Modal confirmar desvinculación */}
       <Modal

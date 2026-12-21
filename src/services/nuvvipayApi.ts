@@ -145,13 +145,6 @@ export const nuvvipayApi = {
     return data;
   },
 
-  async createPairing(companyId: string): Promise<NuvviPayPairing> {
-    const { data } = await apiClient.post<NuvviPayPairing>("/nuvvipay/pairing/", {}, {
-      params: companyParams(companyId),
-    });
-    return data;
-  },
-
   async revokeDevice(companyId: string, deviceId: string): Promise<NuvviPayDevice> {
     const { data } = await apiClient.post<NuvviPayDevice>(
       `/nuvvipay/devices/${encodeURIComponent(deviceId)}/revoke/`,
