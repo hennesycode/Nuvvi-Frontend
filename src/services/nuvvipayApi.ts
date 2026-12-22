@@ -74,6 +74,13 @@ export interface NuvviPayCompanyInfo {
   role_label?: string;
 }
 
+export interface NuvviPayVoiceOption {
+  id: string;
+  label: string;
+  locale: string;
+  gender: string;
+}
+
 export interface NuvviPayContext {
   company: NuvviPayCompanyInfo;
   subscription: NuvviPaySubscription;
@@ -84,6 +91,8 @@ export interface NuvviPayContext {
   stats: NuvviPayStats;
   server_time: string;
   websocket_path: string;
+  voices?: NuvviPayVoiceOption[];
+  default_voice?: string;
 }
 
 export interface NuvviPayShortcutStatus {
@@ -229,6 +238,44 @@ export const nuvvipayApi = {
         ...(params.search ? { search: params.search } : {}),
         ...(params.device_id ? { device_id: params.device_id } : {}),
       },
+    });
+    return data;
+  },
+
+  async getMovementVoiceBlob(companyId: string, movementId: string, voice?: string): Promise<Blob> {
+    const { data } = await apiClient.get<Blob>(
+      `/nuvvipay/movements/${encodeURIComponent(movementId)}/voice/`,
+      {
+        params: {
+          company_id: companyId,
+          ...(voice ? { voice } : {}),
+        },
+        responseType: "blob",
+        timeout: 15000,
+      },
+    );
+    return data;
+  },
+
+  async getVoicePreviewBlob(
+    companyId: string,
+    params: {
+      voice?: string;
+      amount_cop: number;
+      source: string;
+      device_name: string;
+    },
+  ): Promise<Blob> {
+    const { data } = await apiClient.get<Blob>("/nuvvipay/voice/preview/", {
+      params: {
+        company_id: companyId,
+        ...(params.voice ? { voice: params.voice } : {}),
+        amount_cop: Math.max(1, Math.round(params.amount_cop)),
+        source: params.source,
+        device_name: params.device_name,
+      },
+      responseType: "blob",
+      timeout: 15000,
     });
     return data;
   },

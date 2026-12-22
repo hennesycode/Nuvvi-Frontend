@@ -9,17 +9,22 @@ import {
   ChevronRight,
   Copy,
   CreditCard,
+  Loader2,
   MessageSquare,
   RefreshCw,
   Search,
   Settings,
   Smartphone,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { useNuvviPaySocket } from "@/hooks/useNuvviPaySocket";
+import { useNuvviPayVoice } from "@/hooks/useNuvviPayVoice";
+import { NuvviPayVoiceModal } from "@/components/nuvvipay/NuvviPayVoiceModal";
 import {
   formatNuvviPayCop,
   formatNuvviPayDate,
@@ -56,6 +61,7 @@ export function NuvviPayMovementsPage() {
   const [liveMovements, setLiveMovements] = useState<NuvviPayMovement[]>([]);
   const [selectedMovement, setSelectedMovement] = useState<NuvviPayMovement | null>(null);
   const [copiedText, setCopiedText] = useState(false);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const searchTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -87,6 +93,15 @@ export function NuvviPayMovementsPage() {
   const context = contextQuery.data;
   const subscriptionActive = Boolean(context?.subscription_active);
 
+  const voice = useNuvviPayVoice({
+    companyId,
+    availableVoices: context?.voices,
+  });
+  const voiceEnabledRef = useRef(true);
+  voiceEnabledRef.current = Boolean(voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true));
+  const enqueueMovementRef = useRef(voice.enqueueMovement);
+  enqueueMovementRef.current = voice.enqueueMovement;
+
   const movementsQuery = useQuery({
     queryKey: ["nuvvipay-movements", companyId, page, search, source, kind],
     queryFn: () =>
@@ -110,6 +125,9 @@ export function NuvviPayMovementsPage() {
         inventoryToast.success(
           `Nuevo pago ${movement.source_label}: ${formatNuvviPayCop(movement.amount_cop)}${movement.sender_name ? ` · ${movement.sender_name}` : ""}`,
         );
+        if (voiceEnabledRef.current) {
+          enqueueMovementRef.current(movement);
+        }
         const noFilters = !search && !source && !kind && page === 1;
         if (noFilters) {
           setLiveMovements((current) =>
@@ -255,6 +273,33 @@ export function NuvviPayMovementsPage() {
         subtitle="Pagos de Nequi, Daviplata y Bancolombia reportados por Nuvvi Móvil, Atajos iPhone y la API en tiempo real."
         socketState={socketState}
         actions={[
+          <button
+            key="voice"
+            type="button"
+            onClick={() => {
+              voice.unlockAudio();
+              setVoiceModalOpen(true);
+            }}
+            className={cn(
+              "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]",
+              voice.autoplayBlocked
+                ? "border-[#F5D487] bg-[#FFF8E6] text-[#946200] hover:bg-[#FFF2CC]"
+                : voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true)
+                  ? "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] hover:bg-[#DCF6EC]"
+                  : "border-[#D9ECFA] bg-white text-[#6C8398] hover:bg-[#F8FCFF]",
+            )}
+          >
+            {voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true) ? (
+              <Volume2 size={14} />
+            ) : (
+              <VolumeX size={14} />
+            )}
+            {voice.autoplayBlocked
+              ? "Activar voz"
+              : voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true)
+                ? "Voz activa"
+                : "Voz silenciada"}
+          </button>,
           <button
             key="refresh"
             type="button"
@@ -520,7 +565,30 @@ export function NuvviPayMovementsPage() {
                           </span>
                         </td>
                         <td className="px-4 py-4 text-right align-middle">
-                          <ChevronRight size={16} className="ml-auto text-[#8AA0B3]" />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              title="Escuchar anuncio de voz"
+                              aria-label={`Escuchar anuncio de ${movement.source_label} por ${formatNuvviPayCop(movement.amount_cop)}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                voice.playMovementNow(movement);
+                              }}
+                              className={cn(
+                                "grid h-8 w-8 place-items-center rounded-xl border transition",
+                                voice.activeId === movement.id
+                                  ? "border-[#246FC1] bg-[#246FC1] text-white"
+                                  : "border-[#D9ECFA] bg-white text-[#246FC1] hover:bg-[#EDF8FF]",
+                              )}
+                            >
+                              {voice.loadingId === movement.id ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Volume2 size={14} />
+                              )}
+                            </button>
+                            <ChevronRight size={16} className="text-[#8AA0B3]" />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -614,14 +682,28 @@ export function NuvviPayMovementsPage() {
               Cerrar
             </button>
             {selectedMovement && (
-              <button
-                type="button"
-                onClick={() => void copyRawText(selectedMovement.raw_text || selectedMovement.body || "")}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white hover:bg-[#1B59A1]"
-              >
-                {copiedText ? <Check size={14} /> : <Copy size={14} />}
-                {copiedText ? "Texto copiado" : "Copiar texto original"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => voice.playMovementNow(selectedMovement)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] px-4 py-2 text-xs font-bold text-[#178C68] hover:bg-[#DCF6EC]"
+                >
+                  {voice.loadingId === selectedMovement.id ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Volume2 size={14} />
+                  )}
+                  {voice.activeId === selectedMovement.id ? "Reproduciendo…" : "Escuchar anuncio"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyRawText(selectedMovement.raw_text || selectedMovement.body || "")}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white hover:bg-[#1B59A1]"
+                >
+                  {copiedText ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedText ? "Texto copiado" : "Copiar texto original"}
+                </button>
+              </>
             )}
           </>
         }
@@ -715,6 +797,20 @@ export function NuvviPayMovementsPage() {
           </div>
         )}
       </Modal>
+
+      <NuvviPayVoiceModal
+        open={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        voices={voice.voices}
+        preferences={voice.preferences}
+        onUpdatePreferences={voice.updatePreferences}
+        onPlayPreview={voice.playPreview}
+        onStop={voice.stop}
+        activeId={voice.activeId}
+        loadingId={voice.loadingId}
+        defaultDeviceName={context?.devices?.[0]?.name || "iPhone Caja"}
+        companyAlertsEnabled={context?.config?.local_alerts_enabled ?? true}
+      />
     </div>
   );
 }

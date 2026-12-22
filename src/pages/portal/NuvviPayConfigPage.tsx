@@ -1,8 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
   ArrowRight,
   Bell,
   HelpCircle,
@@ -13,11 +12,15 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { useNuvviPaySocket } from "@/hooks/useNuvviPaySocket";
+import { useNuvviPayVoice } from "@/hooks/useNuvviPayVoice";
+import { NuvviPayVoiceModal } from "@/components/nuvvipay/NuvviPayVoiceModal";
 import {
   formatNuvviPayCop,
   formatNuvviPayDate,
@@ -66,9 +69,9 @@ const CONFIG_ROWS: Array<{
   },
   {
     key: "local_alerts_enabled",
-    title: "Avisos locales en la app",
-    description: "Muestra una notificación en el teléfono cuando la app detecta un pago.",
-    icon: Activity,
+    title: "Avisos y voz en vivo",
+    description: "Habilita notificaciones y el anuncio neuronal en español cuando se detecta un pago.",
+    icon: Volume2,
   },
 ];
 
@@ -78,6 +81,7 @@ export function NuvviPayConfigPage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"general" | "iphone" | "api">("general");
   const [helpOpen, setHelpOpen] = useState(false);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [deviceToRevoke, setDeviceToRevoke] = useState<NuvviPayDevice | null>(null);
 
   const contextQuery = useQuery({
@@ -90,12 +94,24 @@ export function NuvviPayConfigPage() {
   const context = contextQuery.data;
   const subscriptionActive = Boolean(context?.subscription_active);
 
+  const voice = useNuvviPayVoice({
+    companyId,
+    availableVoices: context?.voices,
+  });
+  const voiceEnabledRef = useRef(true);
+  voiceEnabledRef.current = Boolean(voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true));
+  const enqueueMovementRef = useRef(voice.enqueueMovement);
+  enqueueMovementRef.current = voice.enqueueMovement;
+
   const handleSocketEvent = useCallback(
     (event: NuvviPaySocketEvent) => {
       if (event.event === "movement.created") {
         inventoryToast.success(
           `Nuevo pago ${event.movement.source_label}: ${formatNuvviPayCop(event.movement.amount_cop)}`,
         );
+        if (voiceEnabledRef.current) {
+          enqueueMovementRef.current(event.movement);
+        }
         void queryClient.invalidateQueries({ queryKey: ["nuvvipay-context", companyId] });
         void queryClient.invalidateQueries({ queryKey: ["nuvvipay-movements", companyId] });
       } else if (event.event === "device.updated") {
@@ -215,6 +231,27 @@ export function NuvviPayConfigPage() {
         subtitle="Recibe pagos de Nequi, Daviplata y Bancolombia en tiempo real desde la app móvil, Atajos de iPhone y la API."
         socketState={socketState}
         actions={[
+          <button
+            key="voice"
+            type="button"
+            onClick={() => {
+              voice.unlockAudio();
+              setVoiceModalOpen(true);
+            }}
+            className={cn(
+              "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]",
+              voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true)
+                ? "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] hover:bg-[#DCF6EC]"
+                : "border-[#D9ECFA] bg-white text-[#6C8398] hover:bg-[#F8FCFF]",
+            )}
+          >
+            {voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true) ? (
+              <Volume2 size={14} />
+            ) : (
+              <VolumeX size={14} />
+            )}
+            Audio y voz
+          </button>,
           <button
             key="help"
             type="button"
@@ -648,6 +685,20 @@ export function NuvviPayConfigPage() {
           </p>
         </div>
       </Modal>
+
+      <NuvviPayVoiceModal
+        open={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        voices={voice.voices}
+        preferences={voice.preferences}
+        onUpdatePreferences={voice.updatePreferences}
+        onPlayPreview={voice.playPreview}
+        onStop={voice.stop}
+        activeId={voice.activeId}
+        loadingId={voice.loadingId}
+        defaultDeviceName={devices[0]?.name || "iPhone Caja"}
+        companyAlertsEnabled={config.local_alerts_enabled}
+      />
     </div>
   );
 }
