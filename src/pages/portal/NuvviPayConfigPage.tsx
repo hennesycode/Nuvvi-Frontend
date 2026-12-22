@@ -28,7 +28,13 @@ import {
   type NuvviPayDevice,
   type NuvviPaySocketEvent,
 } from "@/services/nuvvipayApi";
-import { LiveConnectionPill, NuvviPayLockedCard, NuvviPayPageHeader, PlatformIcon } from "@/components/nuvvipay/NuvviPayShared";
+import {
+  LiveConnectionPill,
+  NuvviPayLockedCard,
+  NuvviPayPageHeader,
+  NuvviPaySourceBadge,
+  PlatformIcon,
+} from "@/components/nuvvipay/NuvviPayShared";
 import { ApiIntegrationTab } from "@/components/nuvvipay/NuvviPayApiTab";
 import { NuvviPayHelpModal } from "@/components/nuvvipay/NuvviPayHelpModal";
 import { IosShortcutTab } from "@/components/nuvvipay/NuvviPayIosTab";
@@ -295,18 +301,27 @@ export function NuvviPayConfigPage() {
                 <p className="text-[11px] font-semibold text-white/60">{stats.today_count} {stats.today_count === 1 ? "pago" : "pagos"}</p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Nequi hoy</p>
-                <p className="mt-1 font-manrope text-xl font-extrabold tabular-nums">{formatNuvviPayCop(stats.nequi_today_total)}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Nequi hoy</p>
+                  <NuvviPaySourceBadge source="nequi" size="sm" className="h-5 px-1.5" />
+                </div>
+                <p className="mt-1.5 font-manrope text-xl font-extrabold tabular-nums">{formatNuvviPayCop(stats.nequi_today_total)}</p>
                 <p className="text-[11px] font-semibold text-white/60">{stats.nequi_today_count} recibidos</p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Daviplata hoy</p>
-                <p className="mt-1 font-manrope text-xl font-extrabold tabular-nums">{formatNuvviPayCop(stats.daviplata_today_total)}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Daviplata hoy</p>
+                  <NuvviPaySourceBadge source="daviplata" size="sm" className="h-5 px-1.5" />
+                </div>
+                <p className="mt-1.5 font-manrope text-xl font-extrabold tabular-nums">{formatNuvviPayCop(stats.daviplata_today_total)}</p>
                 <p className="text-[11px] font-semibold text-white/60">{stats.daviplata_today_count} recibidos</p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Bancolombia hoy</p>
-                <p className="mt-1 font-manrope text-xl font-extrabold tabular-nums">{formatNuvviPayCop(stats.bancolombia_today_total)}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Bancolombia hoy</p>
+                  <NuvviPaySourceBadge source="bancolombia" size="sm" className="h-5 px-1.5" />
+                </div>
+                <p className="mt-1.5 font-manrope text-xl font-extrabold tabular-nums">{formatNuvviPayCop(stats.bancolombia_today_total)}</p>
                 <p className="text-[11px] font-semibold text-white/60">{stats.bancolombia_today_count} recibidos</p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
@@ -323,14 +338,21 @@ export function NuvviPayConfigPage() {
               </div>
               <div className="mt-4 space-y-2.5">
                 {[
-                  { label: "Nequi · Pago recibido", amount: "$ 50.000", color: "text-[#C4B5FD]" },
-                  { label: "Daviplata · Transferencia", amount: "$ 120.500", color: "text-[#FCA5A5]" },
-                  { label: "Bancolombia · Abono", amount: "$ 300.000", color: "text-[#FDE68A]" },
-                  { label: "Sincronización WebSocket", amount: "En vivo", color: "text-[#6EE7B7]" },
+                  { source: "nequi", label: "Pago recibido", amount: "$ 50.000", color: "text-[#C4B5FD]" },
+                  { source: "daviplata", label: "Transferencia", amount: "$ 120.500", color: "text-[#FCA5A5]" },
+                  { source: "bancolombia", label: "Abono", amount: "$ 300.000", color: "text-[#FDE68A]" },
+                  { source: "", label: "Sincronización WebSocket", amount: "En vivo", color: "text-[#6EE7B7]" },
                 ].map((row) => (
                   <div key={row.label} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0B2944]/50 px-3 py-2.5">
-                    <span className="text-[10.5px] font-semibold text-white/70">{row.label}</span>
-                    <span className={cn("font-manrope text-[11px] font-extrabold", row.color)}>{row.amount}</span>
+                    {row.source ? (
+                      <span className="flex items-center gap-2">
+                        <NuvviPaySourceBadge source={row.source} size="sm" className="h-5 px-1.5" />
+                        <span className="text-[10.5px] font-semibold text-white/75">{row.label}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10.5px] font-semibold text-white/70">{row.label}</span>
+                    )}
+                    <span className={cn("shrink-0 font-manrope text-[11px] font-extrabold", row.color)}>{row.amount}</span>
                   </div>
                 ))}
               </div>

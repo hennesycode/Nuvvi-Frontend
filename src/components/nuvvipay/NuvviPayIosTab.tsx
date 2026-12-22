@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { NuvviPaySourceBadge } from "@/components/nuvvipay/NuvviPayShared";
 import { env } from "@/config/env";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import {
@@ -783,7 +784,10 @@ export function IosShortcutTab({
                 ].map((item) => (
                   <div key={item.key} className="rounded-xl border border-[#D9ECFA] bg-white p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-[#102F4B]">{item.label}</span>
+                      <span className="flex items-center gap-2 text-[11px] font-extrabold text-[#102F4B]">
+                        {item.key !== "sms" && <NuvviPaySourceBadge source={item.key} size="sm" className="h-5 px-1.5" />}
+                        <span>{item.key === "sms" ? item.label : "Notificación"}</span>
+                      </span>
                       <button
                         type="button"
                         onClick={() => void copyText(item.url, `quick-${item.key}`, `Enlace de ${item.label} copiado.`)}

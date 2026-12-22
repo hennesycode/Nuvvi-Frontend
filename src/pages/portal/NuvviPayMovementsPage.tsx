@@ -29,20 +29,13 @@ import {
   type NuvviPayMovement,
   type NuvviPaySocketEvent,
 } from "@/services/nuvvipayApi";
-import { NuvviPayLockedCard, NuvviPayPageHeader } from "@/components/nuvvipay/NuvviPayShared";
+import {
+  NuvviPayLockedCard,
+  NuvviPayPageHeader,
+  NuvviPaySourceBadge,
+  NuvviPaySourceLogo,
+} from "@/components/nuvvipay/NuvviPayShared";
 import { cn } from "@/lib/utils";
-
-function sourceClasses(source: string) {
-  if (source === "nequi") return "border-[#DDD1FF] bg-[#F3EEFF] text-[#5B21B6]";
-  if (source === "bancolombia") return "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]";
-  return "border-[#FBCFD3] bg-[#FDECEE] text-[#B91C1C]";
-}
-
-function sourceShortCode(source: string) {
-  if (source === "nequi") return "Nq";
-  if (source === "bancolombia") return "Bc";
-  return "Dp";
-}
 
 function kindIcon(kind: string) {
   if (kind === "sms") return MessageSquare;
@@ -301,7 +294,7 @@ export function NuvviPayMovementsPage() {
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#6C8398]">Nequi</span>
-            <span className="rounded-lg border border-[#DDD1FF] bg-[#F3EEFF] px-2 py-1 text-[10px] font-extrabold text-[#5B21B6]">Nequi</span>
+            <NuvviPaySourceBadge source="nequi" size="sm" />
           </div>
           <p className="mt-2 font-manrope text-xl font-extrabold tabular-nums text-[#102F4B]">
             {formatNuvviPayCop(stats?.nequi_today_total)}
@@ -311,7 +304,7 @@ export function NuvviPayMovementsPage() {
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#6C8398]">Daviplata</span>
-            <span className="rounded-lg border border-[#FBCFD3] bg-[#FDECEE] px-2 py-1 text-[10px] font-extrabold text-[#B91C1C]">Daviplata</span>
+            <NuvviPaySourceBadge source="daviplata" size="sm" />
           </div>
           <p className="mt-2 font-manrope text-xl font-extrabold tabular-nums text-[#102F4B]">
             {formatNuvviPayCop(stats?.daviplata_today_total)}
@@ -321,7 +314,7 @@ export function NuvviPayMovementsPage() {
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_6px_20px_rgba(16,47,75,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#6C8398]">Bancolombia</span>
-            <span className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 py-1 text-[10px] font-extrabold text-[#92400E]">Bancol.</span>
+            <NuvviPaySourceBadge source="bancolombia" size="sm" />
           </div>
           <p className="mt-2 font-manrope text-xl font-extrabold tabular-nums text-[#102F4B]">
             {formatNuvviPayCop(stats?.bancolombia_today_total)}
@@ -498,9 +491,7 @@ export function NuvviPayMovementsPage() {
                           <p className="mt-0.5 text-[10.5px] text-[#8AA0B3]">{relativeTime(movement.received_at)}</p>
                         </td>
                         <td className="px-4 py-4 align-middle">
-                          <span className={cn("inline-flex items-center rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold", sourceClasses(movement.source))}>
-                            {movement.source_label}
-                          </span>
+                          <NuvviPaySourceBadge source={movement.source} label={movement.source_label} size="md" />
                         </td>
                         <td className="max-w-[200px] px-4 py-4 align-middle">
                           <p className="truncate font-semibold text-[#102F4B]">{movement.sender_name || "Sin remitente"}</p>
@@ -549,12 +540,6 @@ export function NuvviPayMovementsPage() {
                     onClick={() => setSelectedMovement(movement)}
                     className="flex w-full items-start gap-3 p-4 text-left transition hover:bg-[#F8FCFF]"
                   >
-                    <span className={cn(
-                      "grid h-10 w-10 shrink-0 place-items-center rounded-xl border text-[10px] font-extrabold",
-                      sourceClasses(movement.source),
-                    )}>
-                      {sourceShortCode(movement.source)}
-                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -570,9 +555,7 @@ export function NuvviPayMovementsPage() {
                         </p>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-extrabold", sourceClasses(movement.source))}>
-                          {movement.source_label}
-                        </span>
+                        <NuvviPaySourceBadge source={movement.source} label={movement.source_label} size="sm" />
                         <span className="inline-flex items-center gap-1 rounded-full border border-[#D9ECFA] bg-white px-2 py-0.5 text-[10px] font-bold text-[#39566F]">
                           <KindIcon size={11} className="text-[#246FC1]" /> {movement.kind_label}
                         </span>
@@ -653,14 +636,19 @@ export function NuvviPayMovementsPage() {
                   ? "border-[#FDE68A] bg-gradient-to-br from-[#FFFBEB] to-white"
                   : "border-[#FBCFD3] bg-gradient-to-br from-[#FDECEE] to-white",
             )}>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#6C8398]">Monto detectado</p>
-              <p className="mt-1.5 font-manrope text-3xl font-extrabold tracking-tight text-[#102F4B]">
-                {formatNuvviPayCop(selectedMovement.amount_cop)}
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className={cn("rounded-full border px-2.5 py-1 text-[11px] font-extrabold", sourceClasses(selectedMovement.source))}>
-                  {selectedMovement.source_label}
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#6C8398]">Monto detectado</p>
+                  <p className="mt-1.5 font-manrope text-3xl font-extrabold tracking-tight text-[#102F4B]">
+                    {formatNuvviPayCop(selectedMovement.amount_cop)}
+                  </p>
+                </div>
+                <span className="hidden rounded-2xl border border-[#D9ECFA]/80 bg-white px-3.5 py-2.5 shadow-sm sm:inline-flex">
+                  <NuvviPaySourceLogo source={selectedMovement.source} size="lg" />
                 </span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <NuvviPaySourceBadge source={selectedMovement.source} label={selectedMovement.source_label} size="md" />
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9ECFA] bg-white px-2.5 py-1 text-[11px] font-bold text-[#39566F]">
                   {(() => {
                     const KindIcon = kindIcon(selectedMovement.kind);

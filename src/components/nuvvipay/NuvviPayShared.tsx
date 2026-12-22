@@ -159,3 +159,115 @@ export function PlatformIcon({ platform }: { platform: string }) {
   if (platform === "ios") return <Smartphone size={16} className="text-[#246FC1]" />;
   return <Smartphone size={16} className="text-[#178C68]" />;
 }
+
+type NuvviPaySourceKey = "nequi" | "daviplata" | "bancolombia";
+
+const SOURCE_META: Record<
+  NuvviPaySourceKey,
+  {
+    label: string;
+    logoSrc: string;
+    alt: string;
+    badgeBorder: string;
+    softBg: string;
+    text: string;
+    heightClass: Record<"sm" | "md" | "lg", string>;
+  }
+> = {
+  nequi: {
+    label: "Nequi",
+    logoSrc: "/images/nuvvipay/nequi.svg",
+    alt: "Logo de Nequi",
+    badgeBorder: "border-[#DDD1FF]",
+    softBg: "bg-[#F3EEFF]",
+    text: "text-[#5B21B6]",
+    heightClass: { sm: "h-3", md: "h-3.5", lg: "h-4" },
+  },
+  daviplata: {
+    label: "Daviplata",
+    logoSrc: "/images/nuvvipay/daviplata.webp",
+    alt: "Logo de DaviPlata",
+    badgeBorder: "border-[#FBCFD3]",
+    softBg: "bg-[#FDECEE]",
+    text: "text-[#B91C1C]",
+    heightClass: { sm: "h-3", md: "h-3.5", lg: "h-4" },
+  },
+  bancolombia: {
+    label: "Bancolombia",
+    logoSrc: "/images/nuvvipay/bancolombia.webp",
+    alt: "Logo de Bancolombia",
+    badgeBorder: "border-[#FDE68A]",
+    softBg: "bg-[#FFFBEB]",
+    text: "text-[#92400E]",
+    heightClass: { sm: "h-2.5", md: "h-3", lg: "h-3.5" },
+  },
+};
+
+export function resolveNuvviPaySourceMeta(source: string) {
+  const key = (source || "").toLowerCase();
+  if (key === "nequi" || key === "daviplata" || key === "bancolombia") {
+    return SOURCE_META[key];
+  }
+  return null;
+}
+
+export function NuvviPaySourceBadge({
+  source,
+  label,
+  size = "md",
+  className,
+}: {
+  source: string;
+  label?: string;
+  size?: "sm" | "md" | "lg";
+  className?: string;
+}) {
+  const meta = resolveNuvviPaySourceMeta(source);
+  if (!meta) {
+    return (
+      <span className={cn("inline-flex items-center rounded-full border border-[#D9ECFA] bg-white px-2.5 py-1 text-[10.5px] font-extrabold text-[#39566F]", className)}>
+        {label || source || "Pago"}
+      </span>
+    );
+  }
+  const padClass = size === "sm" ? "h-6 px-2" : size === "lg" ? "h-8 px-3" : "h-7 px-2.5";
+  return (
+    <span
+      title={label || meta.label}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-full border bg-white shadow-[0_1px_2px_rgba(16,47,75,0.04)]",
+        meta.badgeBorder,
+        padClass,
+        className,
+      )}
+    >
+      <img
+        src={meta.logoSrc}
+        alt={meta.alt}
+        className={cn("w-auto max-w-[96px] object-contain", meta.heightClass[size])}
+        loading="lazy"
+      />
+    </span>
+  );
+}
+
+export function NuvviPaySourceLogo({
+  source,
+  size = "md",
+  className,
+}: {
+  source: string;
+  size?: "sm" | "md" | "lg";
+  className?: string;
+}) {
+  const meta = resolveNuvviPaySourceMeta(source);
+  if (!meta) return null;
+  return (
+    <img
+      src={meta.logoSrc}
+      alt={meta.alt}
+      className={cn("w-auto object-contain", meta.heightClass[size], className)}
+      loading="lazy"
+    />
+  );
+}
