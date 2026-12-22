@@ -15,6 +15,36 @@ export function PriceBlock({ monthly, annual, quote = false }: { monthly: string
 
 export function LimitsSummary({ plan }: { plan: Plan }) {
   const payroll = plan.plan_type === "payroll_addon";
+  const isNuvviPay = plan.plan_type === "nuvvipay";
+  if (isNuvviPay) {
+    return (
+      <ul className="space-y-2 text-sm">
+        {plan.max_users !== null && (
+          <li className="flex items-start gap-2">
+            <UsersRound size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+            <span>
+              <b className="tabular-nums">{plan.max_users.toLocaleString("es-CO")}</b>{" "}
+              {plan.max_users === 1 ? "usuario administrativo" : "usuarios administrativos"}
+            </span>
+          </li>
+        )}
+        <li className="flex items-start gap-2">
+          <Check size={18} className="mt-0.5 shrink-0 text-emerald-800" />
+          <span>
+            API, WSS y Webhooks: <b>{plan.has_api_access ? "Incluido" : "No incluido"}</b>
+          </span>
+        </li>
+        {plan.accountant_users !== null && (
+          <li className="flex gap-2">
+            <UserRoundCheck size={18} className="shrink-0 text-muted-foreground" />
+            <span>
+              Acceso del contador: <b>{plan.accountant_users > 0 ? "Incluido" : "No incluido"}</b>
+            </span>
+          </li>
+        )}
+      </ul>
+    );
+  }
   const rows = [
     { value: plan.annual_document_quota, label: `documentos de ${payroll ? "nómina" : "facturación"} al año`, icon: FileText },
     { value: plan.max_documents_per_month, label: "documentos al mes", icon: FileText },

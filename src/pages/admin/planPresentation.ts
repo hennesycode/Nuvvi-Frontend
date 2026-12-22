@@ -1,8 +1,13 @@
 import type { Plan, PlanBundle } from "@/types";
 
-export const categories = ["invoicing", "payroll_addon", "bundles"] as const;
+export const categories = ["invoicing", "payroll_addon", "bundles", "nuvvipay"] as const;
 export type Category = typeof categories[number];
-export const categoryLabels: Record<Category, string> = { invoicing: "Facturación electrónica", payroll_addon: "Nómina electrónica", bundles: "Facturación + nómina" };
+export const categoryLabels: Record<Category, string> = {
+  invoicing: "Facturación electrónica",
+  payroll_addon: "Nómina electrónica",
+  bundles: "Facturación + nómina",
+  nuvvipay: "NuvviPay",
+};
 export const money = (value: number | string | null) => value === null || value === "" || !Number.isFinite(Number(value)) ? "Sin definir" : new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 2 }).format(Number(value));
 export const percent = (value: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 }).format(value);
 // Nonnegative COP amounts, rounded half-up to cents, matching Django Decimal.

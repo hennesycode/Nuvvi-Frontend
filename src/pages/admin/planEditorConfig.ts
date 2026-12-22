@@ -13,6 +13,7 @@ export interface PlanDraft {
   max_employees: number | null;
   max_users: number | null;
   accountant_users: number | null;
+  has_api_access: boolean;
   billing_plan: string;
   payroll_plan: string;
   discount_percent: number;
@@ -29,6 +30,7 @@ export function makeDraft(category: Category, plan?: Plan, bundle?: PlanBundle):
     max_documents_per_month: plan?.max_documents_per_month ?? null,
     max_employees: plan?.max_employees ?? null,
     max_users: plan?.max_users ?? null, accountant_users: plan?.accountant_users ?? null,
+    has_api_access: plan?.has_api_access ?? (category === "nuvvipay"),
     billing_plan: bundle ? String(bundle.billing_plan) : "", payroll_plan: bundle ? String(bundle.payroll_plan) : "",
     discount_percent: bundle?.discount_percent ?? 0,
     features: structuredClone(bundle ? bundleFeatures(bundle) : plan?.features ?? []),

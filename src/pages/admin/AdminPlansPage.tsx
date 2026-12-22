@@ -25,9 +25,15 @@ async function collection<T>(url: string): Promise<T[]> {
 }
 
 function CatalogTabs({ tab, counts, onChange }: { tab: Category; counts: Record<Category, number>; onChange: (category: Category) => void }) {
-  const short = { invoicing: "Facturación", payroll_addon: "Nómina", bundles: "Combos" };
+  const short: Record<Category, string> = {
+    invoicing: "Facturación",
+    payroll_addon: "Nómina",
+    bundles: "Combos",
+    nuvvipay: "NuvviPay",
+  };
+  const totalTabs = categories.length;
   return <div role="tablist" aria-label="Catálogo de planes" className="flex max-w-full gap-1 overflow-x-auto border-b">{categories.map((key, index) => <button key={key} id={`tab-${key}`} aria-controls="plan-catalog-panel" role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} aria-label={`${categoryLabels[key]} (${counts[key]})`} onClick={() => onChange(key)} onKeyDown={e => {
-    const target = e.key === "ArrowRight" ? (index + 1) % 3 : e.key === "ArrowLeft" ? (index + 2) % 3 : e.key === "Home" ? 0 : e.key === "End" ? 2 : -1;
+    const target = e.key === "ArrowRight" ? (index + 1) % totalTabs : e.key === "ArrowLeft" ? (index + totalTabs - 1) % totalTabs : e.key === "Home" ? 0 : e.key === "End" ? totalTabs - 1 : -1;
     if (target >= 0) { e.preventDefault(); onChange(categories[target]); document.getElementById(`tab-${categories[target]}`)?.focus(); }
   }} className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium ${tab === key ? "border-[#246FC1] text-[#246FC1]" : "border-transparent text-muted-foreground"}`}><span className="hidden md:inline">{categoryLabels[key]}</span><span className="md:hidden">{short[key]}</span><span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums">{counts[key]}</span></button>)}</div>;
 }
@@ -40,9 +46,16 @@ export function AdminPlansPage() {
   const plansQuery = useQuery({ queryKey: ["plans", "current"], queryFn: () => collection<Plan>("/plans/?current=true") });
   const bundlesQuery = useQuery({ queryKey: ["plan-bundles", "current"], queryFn: () => collection<PlanBundle>("/plan-bundles/?current=true") });
   const plans = plansQuery.data ?? [], bundles = bundlesQuery.data ?? [];
-  const billing = plans.filter(p => p.plan_type !== "payroll_addon"), payroll = plans.filter(p => p.plan_type === "payroll_addon");
-  const counts = { invoicing: billing.length, payroll_addon: payroll.length, bundles: bundles.length };
-  const current = tab === "invoicing" ? billing : payroll;
+  const billing = plans.filter(p => p.plan_type === "invoicing" || p.plan_type === "enterprise");
+  const payroll = plans.filter(p => p.plan_type === "payroll_addon");
+  const nuvvipay = plans.filter(p => p.plan_type === "nuvvipay");
+  const counts: Record<Category, number> = {
+    invoicing: billing.length,
+    payroll_addon: payroll.length,
+    bundles: bundles.length,
+    nuvvipay: nuvvipay.length,
+  };
+  const current = tab === "invoicing" ? billing : tab === "payroll_addon" ? payroll : nuvvipay;
   const save = useMutation({
     mutationFn: async (form: PlanDraft) => {
       const features = form.features.map(s => ({ ...s, items: s.items.filter(i => i.title.trim()).map(i => ({ ...i, title: i.title.trim() })) })).filter(s => s.items.length);
@@ -51,7 +64,22 @@ export function AdminPlansPage() {
         const payload = { ...common, features: !editor?.bundle && features.length === 0 ? null : features, billing_plan: Number(form.billing_plan), payroll_plan: Number(form.payroll_plan), discount_percent: form.discount_percent };
         return editor?.bundle ? apiClient.patch(`/plan-bundles/${editor.bundle.id}/`, payload) : apiClient.post("/plan-bundles/", { ...payload, slug: slugify(form.name) });
       }
-      const payload = { ...common, plan_type: form.category, monthly_price: form.quote_only ? null : form.monthly_price, yearly_price: form.quote_only ? null : form.yearly_price, annual_document_quota: form.annual_document_quota, max_documents_per_month: form.max_documents_per_month, max_users: form.max_users, accountant_users: form.accountant_users, ...(form.category === "payroll_addon" ? { max_employees: form.max_employees } : {}), catalog_status: "published", visibility: form.quote_only ? "quote" : "public", is_active: true };
+      const isNuvviPay = form.category === "nuvvipay";
+      const payload = {
+        ...common,
+        plan_type: form.category,
+        monthly_price: form.quote_only ? null : form.monthly_price,
+        yearly_price: form.quote_only ? null : form.yearly_price,
+        annual_document_quota: isNuvviPay ? null : form.annual_document_quota,
+        max_documents_per_month: isNuvviPay ? null : form.max_documents_per_month,
+        max_users: form.max_users,
+        accountant_users: form.accountant_users,
+        ...(form.category === "payroll_addon" ? { max_employees: form.max_employees } : {}),
+        ...(isNuvviPay ? { has_api_access: form.has_api_access } : {}),
+        catalog_status: "published",
+        visibility: form.quote_only ? "quote" : "public",
+        is_active: true,
+      };
       return editor?.plan ? apiClient.patch(`/plans/${editor.plan.id}/`, payload) : apiClient.post("/plans/", { ...payload, code: slugify(form.name) });
     },
     onSuccess: async () => {

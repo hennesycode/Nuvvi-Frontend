@@ -48,7 +48,7 @@ export interface Plan {
   display_order: number;
   catalog_status: "draft" | "published" | "retired" | "archived";
   visibility: "public" | "private" | "link" | "quote";
-  plan_type: "invoicing" | "payroll_addon" | "enterprise";
+  plan_type: "invoicing" | "payroll_addon" | "enterprise" | "nuvvipay";
   category: number | null;
   features: { title: string; items: { title: string; description: string; is_visible?: boolean }[] }[];
   monthly_price: string | null;
