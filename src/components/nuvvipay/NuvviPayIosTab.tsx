@@ -254,7 +254,7 @@ export function IosShortcutGuideSections() {
           <li>Busca y agrega la acción <strong>Obtener contenido de URL</strong>.</li>
           <li>En la URL pega el <strong>enlace webhook</strong> copiado (o la URL sin token y agrega el encabezado <code className="font-mono font-bold">X-NuvviPay-Key</code> con tu token).</li>
           <li>Cambia <strong>Método</strong> a <strong>POST</strong>.</li>
-          <li>En <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong> y toca <strong>Agregar nuevo campo</strong> para crear los campos de la tabla de abajo.</li>
+          <li>En <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong> (no dejes el cuerpo vacío ni uses «Archivo») y toca <strong>Agregar nuevo campo</strong> para crear los campos de la tabla de abajo. Escribe los nombres y valores en minúscula, <strong>sin comillas y sin espacios al final</strong> (por ejemplo <code className="font-mono font-bold">type</code> y <code className="font-mono font-bold">connection</code>).</li>
           <li>Toca <strong>▶ Ejecutar</strong>. La respuesta debe incluir <code className="font-mono font-bold">"event": "connection.ready"</code> y <code className="font-mono font-bold">"connected": true</code>. El iPhone aparecerá arriba en «iPhones vinculados».</li>
         </ol>
         <FieldTable
@@ -405,8 +405,8 @@ export function IosShortcutGuideSections() {
         <div className="space-y-3 text-[11.5px] leading-relaxed text-[#526E85]">
           {[
             {
-              q: "Error 400: «Envía el texto de la notificación/mensaje (text)…»",
-              a: "El cuerpo JSON está vacío o falta el campo text. Agrega el campo text y asígnale Notificación → Cuerpo (notificaciones) o Entrada de atajo (SMS).",
+              q: "Error 400: «Envía type=\"connection\"… / texto de la notificación/mensaje (text)…»",
+              a: "El cuerpo JSON llegó vacío, no se envió en modo JSON o los nombres de campo no coinciden. En el paso 2 (conexión) asegúrate de usar Solicitar cuerpo → JSON con type = connection y device_name = iPhone Caja (en minúscula, sin comillas ni espacios al final). En los pasos 3 y 4 agrega el campo text y asígnale Notificación → Cuerpo (notificaciones) o Entrada de atajo (SMS). Si la respuesta incluye received_keys, revisa esos nombres para detectar el campo mal escrito.",
             },
             {
               q: "Error 401: invalid_token",
