@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Building2, CheckCircle2, CircleHelp, CreditCard, Eye, FileCheck2, Loader2, Pencil, Power, PowerOff, RefreshCw, Search, Settings, Trash2, X } from "lucide-react";
+import { BarChart3, Building2, CheckCircle2, CircleHelp, Copy, CreditCard, Eye, FileCheck2, Loader2, Pencil, Power, PowerOff, RefreshCw, Search, Settings, Trash2, X } from "lucide-react";
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -346,6 +346,22 @@ export function ClientsPage() {
             </button>
           </div>
           <Button onClick={() => { setForm(emptyForm(environment)); setCreating(true); }} className="h-11 rounded-xl bg-[#4F9FF0] hover:bg-[#246FC1]"><Building2 size={16} className="mr-2" />Crear cliente</Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={async () => {
+              const url = `${window.location.origin}/registro`;
+              try {
+                await navigator.clipboard.writeText(url);
+                toast.success("Enlace copiado", `Envía este enlace al cliente para que se registre: ${url}`);
+              } catch {
+                toast.info("Enlace de registro", url);
+              }
+            }}
+            className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#246FC1] hover:bg-[#E8F0FE]"
+          >
+            <Copy size={16} className="mr-2" />Copiar enlace de registro
+          </Button>
           <Button variant="outline" onClick={() => reconcileMutation.mutate()} disabled={isBusy} className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"><RefreshCw size={16} className={cn("mr-2", reconcileMutation.isPending && "animate-spin")} />Sincronizar</Button>
         </div>
       </div>

@@ -52,6 +52,7 @@ import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LegalPlaceholderPage } from "@/pages/LegalPlaceholderPage";
 import { ApiDocsPage } from "@/pages/ApiDocsPage";
+import { PublicClientRegistrationPage } from "@/pages/PublicClientRegistrationPage";
 
 const legalRoutes = [
   "terminos-y-condiciones",
@@ -79,6 +80,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/comenzar" element={<GetStartedPage />} />
+      <Route path="/registro" element={<PublicClientRegistrationPage />} />
       <Route path="/pago" element={<CheckoutPage />} />
       <Route path="/pago/resultado" element={<CheckoutResultPage />} />
       <Route path="/login" element={<LoginPage />} />

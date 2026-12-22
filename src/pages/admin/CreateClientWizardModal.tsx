@@ -194,16 +194,25 @@ type Props = {
   providerReady: boolean;
   submitting: boolean;
   jumpToStep?: { step: number; nonce: number } | null;
+  mode?: "admin" | "public";
   onClose: () => void;
   onSubmit: () => void;
 };
 
-const STEPS = [
+const ADMIN_STEPS = [
   { id: 1, title: "Identificación", badge: "PASO 1 DE 5 · IDENTIFICACIÓN", heading: "¿Cómo se identifica tu cliente?" },
   { id: 2, title: "Cliente", badge: "PASO 2 DE 5 · CLIENTE", heading: "Cuéntanos sobre el cliente" },
   { id: 3, title: "Contacto", badge: "PASO 3 DE 5 · CONTACTO", heading: "¿Dónde podemos ubicarlo?" },
   { id: 4, title: "Acceso", badge: "PASO 4 DE 5 · ACCESO", heading: "¿Quién usará la cuenta?" },
   { id: 5, title: "Revisión", badge: "PASO 5 DE 5 · REVISIÓN", heading: "Revisa y crea la cuenta" },
+] as const;
+
+const PUBLIC_STEPS = [
+  { id: 1, title: "Identificación", badge: "PASO 1 DE 5 · IDENTIFICACIÓN", heading: "¿Cómo te identificas?" },
+  { id: 2, title: "Tu empresa", badge: "PASO 2 DE 5 · TU EMPRESA", heading: "Cuéntanos sobre tu empresa" },
+  { id: 3, title: "Contacto", badge: "PASO 3 DE 5 · CONTACTO", heading: "¿Dónde podemos ubicarte?" },
+  { id: 4, title: "Tu acceso", badge: "PASO 4 DE 5 · ACCESO", heading: "Crea tu acceso a Nuvvi" },
+  { id: 5, title: "Revisión", badge: "PASO 5 DE 5 · REVISIÓN", heading: "Revisa y crea tu cuenta" },
 ] as const;
 
 export function CreateClientWizardModal({
@@ -221,9 +230,12 @@ export function CreateClientWizardModal({
   providerReady,
   submitting,
   jumpToStep,
+  mode = "admin",
   onClose,
   onSubmit,
 }: Props) {
+  const isPublic = mode === "public";
+  const steps = isPublic ? PUBLIC_STEPS : ADMIN_STEPS;
   const [step, setStep] = useState(1);
   const [taxExpanded, setTaxExpanded] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
@@ -377,17 +389,22 @@ export function CreateClientWizardModal({
   // Real-time AJAX duplicate notifications
   useEffect(() => {
     if (open && existingNit && /^\d{5,15}$/.test(form.nit)) {
-      toast.error("Documento duplicado", `El número ${form.nit} ya está registrado en ${environment === "sandbox" ? "Sandbox" : "Producción"}.`);
+      toast.error(
+        "Documento ya registrado",
+        isPublic
+          ? `El número ${form.nit} ya tiene una cuenta registrada en NUVVI.`
+          : `El número ${form.nit} ya está registrado en ${environment === "sandbox" ? "Sandbox" : "Producción"}.`
+      );
     }
-  }, [open, existingNit, form.nit, environment]);
+  }, [open, existingNit, form.nit, environment, isPublic]);
 
   useEffect(() => {
     if (open && existingEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      toast.error("Correo ya registrado", "Ya existe un cliente o usuario con este correo electrónico.");
+      toast.error("Correo ya registrado", isPublic ? "Ya existe una cuenta registrada con este correo electrónico." : "Ya existe un cliente o usuario con este correo electrónico.");
     } else if (open && invalidEmailDomain && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      toast.error("Dominio de correo inválido", "El dominio no existe en DNS; MATIAS rechazará este correo.");
+      toast.error("Dominio de correo inválido", isPublic ? "Verifica que el dominio del correo electrónico exista y pueda recibir mensajes." : "El dominio no existe en DNS; MATIAS rechazará este correo.");
     }
-  }, [open, existingEmail, invalidEmailDomain, form.email]);
+  }, [open, existingEmail, invalidEmailDomain, form.email, isPublic]);
 
   const selectedOrg = catalogs.organization_types.find((o) => optionId(o) === form.organization_type_id);
   const selectedAcc = catalogs.accounting_regimes.find((r) => optionId(r) === form.accounting_regime_id);
@@ -456,7 +473,7 @@ export function CreateClientWizardModal({
     2: step2Valid,
     3: step3Valid,
     4: step4Valid,
-    5: step1Valid && step2Valid && step3Valid && step4Valid && form.accepted_terms && providerReady,
+    5: step1Valid && step2Valid && step3Valid && step4Valid && form.accepted_terms && (isPublic || providerReady),
   };
 
   // Progress %
@@ -478,7 +495,7 @@ export function CreateClientWizardModal({
 
   if (!open) return null;
 
-  const currentStepMeta = STEPS[step - 1];
+  const currentStepMeta = steps[step - 1];
   const radius = 20;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (progressPct / 100) * circumference;
@@ -542,7 +559,7 @@ export function CreateClientWizardModal({
   };
 
   const handleFinalSubmit = () => {
-    if (!providerReady) {
+    if (!isPublic && !providerReady) {
       toast.error("Proveedor no listo", "Verifica la conexión con MATIAS antes de crear el cliente.");
       return;
     }
@@ -579,45 +596,42 @@ export function CreateClientWizardModal({
     }));
   };
 
-  return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/40 p-3 backdrop-blur-sm sm:p-5"
-      >
-        <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 16, scale: 0.98 }}
-          className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-[#D9ECFA] bg-[#F8FCFF] shadow-2xl"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-[#D9ECFA] bg-white px-6 py-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#E8F0FE] text-[#246FC1]">
-                <Building2 size={20} />
-              </div>
-              <div>
-                <h2 className="text-lg font-extrabold text-[#102F4B] font-manrope">Crear cliente</h2>
-                <p className="text-xs text-[#6C8398]">
-                  Registro integrado en NUVVI y MATIAS ({environment === "sandbox" ? "Sandbox" : "Producción"})
-                </p>
-              </div>
+  const wizardCard = (
+    <div
+      className={cn(
+        "flex w-full flex-col overflow-hidden rounded-3xl border border-[#D9ECFA] bg-[#F8FCFF]",
+        isPublic
+          ? "shadow-[0_24px_70px_rgba(16,47,75,0.10)]"
+          : "max-h-[94vh] max-w-6xl shadow-2xl"
+      )}
+    >
+      {/* Header */}
+      {!isPublic && (
+        <div className="flex items-center justify-between border-b border-[#D9ECFA] bg-white px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#E8F0FE] text-[#246FC1]">
+              <Building2 size={20} />
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar"
-              className="rounded-xl p-2 text-[#6C8398] transition-colors hover:bg-[#F8FCFF] hover:text-[#102F4B]"
-            >
-              <X size={20} />
-            </button>
+            <div>
+              <h2 className="text-lg font-extrabold text-[#102F4B] font-manrope">Crear cliente</h2>
+              <p className="text-xs text-[#6C8398]">
+                Registro integrado en NUVVI y MATIAS ({environment === "sandbox" ? "Sandbox" : "Producción"})
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="rounded-xl p-2 text-[#6C8398] transition-colors hover:bg-[#F8FCFF] hover:text-[#102F4B]"
+          >
+            <X size={20} />
+          </button>
+        </div>
+      )}
 
-          {/* Body: Left Stepper + Preview, Right Active Step */}
-          <div className="grid flex-1 overflow-y-auto lg:grid-cols-[290px_1fr]">
+      {/* Body: Left Stepper + Preview, Right Active Step */}
+      <div className={cn("grid flex-1 lg:grid-cols-[290px_1fr]", !isPublic && "overflow-y-auto")}>
             {/* Left Sidebar */}
             <aside className="flex flex-col gap-4 border-b border-[#D9ECFA] bg-white/80 p-5 lg:border-b-0 lg:border-r">
               {/* Progress ring */}
@@ -648,7 +662,7 @@ export function CreateClientWizardModal({
 
               {/* 5 Steps */}
               <nav aria-label="Pasos de creación" className="space-y-1.5">
-                {STEPS.map((item) => {
+                {steps.map((item) => {
                   const isCurrent = step === item.id;
                   const isCompleted = item.id < step || (item.id !== step && stepValidMap[item.id] && item.id < 5);
                   const canJump = item.id < step || isCompleted;
@@ -881,7 +895,7 @@ export function CreateClientWizardModal({
                         </p>
                         {existingNit && (
                           <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#C94455]">
-                            <AlertCircle size={13} /> Ya existe un cliente con este número en este ambiente.
+                            <AlertCircle size={13} /> {isPublic ? "Ya existe una cuenta registrada con este número." : "Ya existe un cliente con este número en este ambiente."}
                           </p>
                         )}
                         {touched.nit && form.nit && !/^\d{5,15}$/.test(form.nit) && (
@@ -952,6 +966,7 @@ export function CreateClientWizardModal({
                 {/* STEP 2: CLIENTE */}
                 {step === 2 && (
                   <div className="space-y-4">
+                    {!isPublic && (
                     <div>
                       <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
                         Cuenta comercial (opcional)
@@ -977,6 +992,7 @@ export function CreateClientWizardModal({
                           : "Agrupa este cliente dentro de una cuenta existente o deja vacío para crear una nueva."}
                       </p>
                     </div>
+                    )}
 
                     <div>
                       <label className="mb-1.5 block text-xs font-bold text-[#39566F]">
@@ -1343,7 +1359,7 @@ export function CreateClientWizardModal({
                       )}
                       {invalidEmailDomain && !existingEmail && (
                         <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#C94455]">
-                          <AlertCircle size={13} /> El dominio del correo no existe en DNS; MATIAS lo rechazará.
+                          <AlertCircle size={13} /> {isPublic ? "El dominio del correo no existe o no puede recibir mensajes." : "El dominio del correo no existe en DNS; MATIAS lo rechazará."}
                         </p>
                       )}
                     </div>
@@ -1483,7 +1499,7 @@ export function CreateClientWizardModal({
                 {/* STEP 5: REVISIÓN */}
                 {step === 5 && (
                   <div className="space-y-4">
-                    {!providerReady && (
+                    {!isPublic && !providerReady && (
                       <div className="flex items-center gap-2 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-3.5 text-xs font-semibold text-[#A63E4B]">
                         <AlertCircle size={16} /> La conexión con MATIAS en este ambiente no está lista. Verifica la conexión antes de crear el cliente.
                       </div>
@@ -1535,7 +1551,21 @@ export function CreateClientWizardModal({
                         className="mt-0.5 h-4 w-4 rounded border-[#9CC5F3] text-[#246FC1]"
                       />
                       <span className="text-xs leading-relaxed text-[#39566F]">
-                        Confirmo que la información del cliente es verídica y autorizo su creación en NUVVI y su sincronización con MATIAS API.
+                        {isPublic ? (
+                          <>
+                            Confirmo que la información suministrada es verídica, autorizo el{" "}
+                            <a href="/politica-de-tratamiento-de-datos" target="_blank" rel="noreferrer" className="font-bold text-[#246FC1] hover:underline">
+                              tratamiento de mis datos personales
+                            </a>{" "}
+                            y acepto los{" "}
+                            <a href="/terminos-y-condiciones" target="_blank" rel="noreferrer" className="font-bold text-[#246FC1] hover:underline">
+                              términos y condiciones
+                            </a>{" "}
+                            para crear mi cuenta en NUVVI.
+                          </>
+                        ) : (
+                          "Confirmo que la información del cliente es verídica y autorizo su creación en NUVVI y su sincronización con MATIAS API."
+                        )}
                       </span>
                     </label>
                   </div>
@@ -1551,7 +1581,7 @@ export function CreateClientWizardModal({
                   disabled={submitting}
                   className="h-11 rounded-xl border-[#D9ECFA] bg-white px-5 text-[#39566F]"
                 >
-                  {step === 1 ? "Cancelar" : "← Atrás"}
+                  {step === 1 ? (isPublic ? "Volver al inicio" : "Cancelar") : "← Atrás"}
                 </Button>
 
                 {step < 5 ? (
@@ -1571,11 +1601,11 @@ export function CreateClientWizardModal({
                   >
                     {submitting ? (
                       <>
-                        <Loader2 size={16} className="mr-2 animate-spin" /> Creando cliente…
+                        <Loader2 size={16} className="mr-2 animate-spin" /> {isPublic ? "Creando tu cuenta…" : "Creando cliente…"}
                       </>
                     ) : (
                       <>
-                        <UserCheck size={16} className="mr-2" /> Crear cliente
+                        <UserCheck size={16} className="mr-2" /> {isPublic ? "Crear mi cuenta" : "Crear cliente"}
                       </>
                     )}
                   </Button>
@@ -1583,6 +1613,28 @@ export function CreateClientWizardModal({
               </div>
             </div>
           </div>
+        </div>
+  );
+
+  if (isPublic) {
+    return wizardCard;
+  }
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/40 p-3 backdrop-blur-sm sm:p-5"
+      >
+        <motion.div
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 16, scale: 0.98 }}
+          className="flex w-full max-w-6xl justify-center"
+        >
+          {wizardCard}
         </motion.div>
       </motion.div>
     </AnimatePresence>
