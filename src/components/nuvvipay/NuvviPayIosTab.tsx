@@ -247,29 +247,36 @@ export function IosShortcutGuideSections() {
       <StepCard
         number={2}
         title="Conecta el iPhone una sola vez (señal de conexión)"
-        subtitle="Este atajo manual vincula el iPhone y comprueba que todo funciona."
+        subtitle="Forma rápida: 1 solo enlace y sin agregar campos al cuerpo."
       >
         <ol className="list-decimal space-y-1.5 pl-4">
           <li>Abre <strong>Atajos</strong> → toca <strong>+</strong> → escribe un nombre como <strong>Conectar NuvviPay</strong> → toca <strong>Editar</strong> si hace falta.</li>
           <li>Busca y agrega la acción <strong>Obtener contenido de URL</strong>.</li>
-          <li>En la URL pega el <strong>enlace webhook</strong> copiado (o la URL sin token y agrega el encabezado <code className="font-mono font-bold">X-NuvviPay-Key</code> con tu token).</li>
-          <li>Cambia <strong>Método</strong> a <strong>POST</strong>.</li>
-          <li>En <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong> (no dejes el cuerpo vacío ni uses «Archivo») y toca <strong>Agregar nuevo campo</strong> para crear los campos de la tabla de abajo. Escribe los nombres y valores en minúscula, <strong>sin comillas y sin espacios al final</strong> (por ejemplo <code className="font-mono font-bold">type</code> y <code className="font-mono font-bold">connection</code>).</li>
+          <li>Pega el <strong>enlace rápido de conexión</strong> que te mostró el modal al generar el enlace (termina en <code className="font-mono font-bold">&amp;type=connection&amp;device_name=iPhone%20Caja</code>). Puedes cambiar <code className="font-mono font-bold">iPhone%20Caja</code> por el nombre del teléfono.</li>
+          <li>Cambia <strong>Método</strong> a <strong>POST</strong>. No hace falta agregar ningún campo en <strong>Solicitar cuerpo</strong>.</li>
           <li>Toca <strong>▶ Ejecutar</strong>. La respuesta debe incluir <code className="font-mono font-bold">"event": "connection.ready"</code> y <code className="font-mono font-bold">"connected": true</code>. El iPhone aparecerá arriba en «iPhones vinculados».</li>
         </ol>
-        <FieldTable
-          rows={[
-            { field: "type", value: "connection", required: "obligatorio" },
-            { field: "device_name", value: "iPhone Caja", required: "obligatorio", note: "Escribe un nombre que identifique el teléfono del negocio." },
-          ]}
-        />
-        <CopyableCode label="JSON · señal de conexión" code={connectionJson} tone="light" />
+        <Accordion title="Opción alternativa: enviar la señal con cuerpo JSON">
+          <div className="space-y-3">
+            <p className="text-[11.5px] leading-relaxed text-[#526E85]">
+              Si prefieres usar el enlace base (sin <code className="font-mono font-bold">type</code> ni <code className="font-mono font-bold">device_name</code> en la URL),
+              en <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong> y crea estos campos en minúscula, <strong>sin comillas y sin espacios al final</strong>:
+            </p>
+            <FieldTable
+              rows={[
+                { field: "type", value: "connection", required: "obligatorio" },
+                { field: "device_name", value: "iPhone Caja", required: "obligatorio", note: "Escribe un nombre que identifique el teléfono del negocio." },
+              ]}
+            />
+            <CopyableCode label="JSON · señal de conexión" code={connectionJson} tone="light" />
+          </div>
+        </Accordion>
       </StepCard>
 
       <StepCard
         number={3}
         title="Automatización para notificaciones (Nequi, Daviplata y Bancolombia)"
-        subtitle="Crea una automatización por cada app que quieras vigilar."
+        subtitle="Forma rápida: URL por app + el cuerpo de la notificación directo, sin armar JSON."
       >
         <ol className="list-decimal space-y-1.5 pl-4">
           <li>Abre <strong>Atajos</strong> → pestaña <strong>Biblioteca</strong> → <strong>Automatización</strong> → toca <strong>+</strong>. Si aparece «Describir un atajo», toca <strong>Editar</strong>.</li>
@@ -278,27 +285,34 @@ export function IosShortcutGuideSections() {
           <li>Opcional: <strong>Añadir filtro</strong> por texto (por ejemplo Cuerpo contiene <code className="font-mono font-bold">Recibiste</code>). Para capturar todo, no agregues filtros; los filtros muy estrictos pueden descartar avisos.</li>
           <li>Toca la <strong>flecha ›</strong> del activador (no la ×): activa <strong>Automatización</strong> y desactiva <strong>Confirmar antes de ejecutar</strong>.</li>
           <li>Toca <strong>ⓘ</strong> → <strong>Privacidad</strong> → activa <strong>Permitir ejecución con el iPhone bloqueado</strong>.</li>
-          <li>Debajo del activador agrega la acción <strong>Obtener contenido de URL</strong> con el mismo enlace webhook y método <strong>POST</strong>.</li>
-          <li>En <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong> y toca <strong>Agregar nuevo campo</strong> una vez por cada fila de la tabla. Escribe los nombres exactamente en minúscula y sin comillas. Para elegir una propiedad de la notificación: toca el valor del campo → <strong>Seleccionar variable</strong> → elige <strong>Notificación</strong> → toca otra vez la ficha <strong>Notificación</strong> → elige <strong>Cuerpo</strong>, <strong>Título</strong> o <strong>Remitente</strong>. No escribas las palabras «Cuerpo» o «Título» a mano.</li>
+          <li>Debajo del activador agrega <strong>Obtener contenido de URL</strong> y pega el <strong>enlace rápido de esa app</strong> (Nequi, Daviplata o Bancolombia).</li>
+          <li>Cambia <strong>Método</strong> a <strong>POST</strong>. En <strong>Solicitar cuerpo</strong> elige <strong>Archivo</strong> → toca el campo → <strong>Seleccionar variable</strong> → <strong>Notificación</strong> → toca la ficha <strong>Notificación</strong> → elige <strong>Cuerpo</strong>. El texto del pago viaja solo dentro del cuerpo HTTPS, nunca en la URL.</li>
           <li>Vuelve atrás para guardar y comprueba en Biblioteca → Automatización que quedó <strong>activada</strong>.</li>
         </ol>
-        <FieldTable
-          rows={[
-            { field: "type", value: "notification", required: "obligatorio" },
-            { field: "device_name", value: "iPhone Caja", required: "obligatorio", note: "Nombre fijo del iPhone o variable «Nombre del dispositivo»." },
-            { field: "text", value: "Notificación → Cuerpo", required: "obligatorio", note: "Es el texto completo del aviso; de aquí NuvviPay extrae el monto y las palabras de ingreso." },
-            { field: "source", value: "nequi / daviplata / bancolombia", required: "recomendado", note: "Fija el valor según la app de la automatización. Evita depender de que el texto mencione el banco." },
-            { field: "title", value: "Notificación → Título", required: "recomendado", note: "Ayuda a identificar el remitente o el banco." },
-            { field: "sender", value: "Notificación → Remitente", required: "opcional", note: "Puede llegar vacío en algunas apps; NuvviPay también intenta extraer el remitente del texto." },
-          ]}
-        />
-        <CopyableCode label="JSON · notificación" code={notificationJson} tone="light" />
+        <Accordion title="Opción alternativa: enviar la notificación con cuerpo JSON (con título y remitente)">
+          <div className="space-y-3">
+            <p className="text-[11.5px] leading-relaxed text-[#526E85]">
+              Si quieres enviar también <code className="font-mono font-bold">title</code> y <code className="font-mono font-bold">sender</code>, elige <strong>Solicitar cuerpo → JSON</strong> y agrega estos campos (en minúscula y sin comillas). Para cada variable toca <strong>Seleccionar variable → Notificación</strong> y vuelve a tocar la ficha para elegir <strong>Cuerpo</strong>, <strong>Título</strong> o <strong>Remitente</strong>.
+            </p>
+            <FieldTable
+              rows={[
+                { field: "type", value: "notification", required: "obligatorio" },
+                { field: "device_name", value: "iPhone Caja", required: "obligatorio", note: "Nombre fijo del iPhone o variable «Nombre del dispositivo»." },
+                { field: "text", value: "Notificación → Cuerpo", required: "obligatorio", note: "Es el texto completo del aviso; de aquí NuvviPay extrae el monto y las palabras de ingreso." },
+                { field: "source", value: "nequi / daviplata / bancolombia", required: "recomendado", note: "Fija el valor según la app de la automatización. Evita depender de que el texto mencione el banco." },
+                { field: "title", value: "Notificación → Título", required: "recomendado", note: "Ayuda a identificar el remitente o el banco." },
+                { field: "sender", value: "Notificación → Remitente", required: "opcional", note: "Puede llegar vacío en algunas apps; NuvviPay también intenta extraer el remitente del texto." },
+              ]}
+            />
+            <CopyableCode label="JSON · notificación" code={notificationJson} tone="light" />
+          </div>
+        </Accordion>
       </StepCard>
 
       <StepCard
         number={4}
         title="Automatización para SMS y mensajes de texto"
-        subtitle="Usa el activador Mensaje de Atajos."
+        subtitle="Forma rápida: URL de SMS + Entrada de atajo directo en el cuerpo."
       >
         <ol className="list-decimal space-y-1.5 pl-4">
           <li>Abre <strong>Atajos</strong> → <strong>Biblioteca</strong> → <strong>Automatización</strong> → <strong>+</strong> → si hace falta toca <strong>Editar</strong>.</li>
@@ -306,20 +320,23 @@ export function IosShortcutGuideSections() {
           <li>Cambia <strong>Remitente</strong> por <strong>Mensaje</strong> y escribe una palabra clave que contengan los SMS que quieres capturar: <code className="font-mono font-bold">Recibiste</code>, <code className="font-mono font-bold">Bancolombia</code>, <code className="font-mono font-bold">Daviplata</code>, <code className="font-mono font-bold">Nequi</code>, <code className="font-mono font-bold">abono</code> o <code className="font-mono font-bold">transferencia</code>. Un solo espacio <code className="font-mono font-bold">" "</code> captura casi cualquier SMS con espacios.</li>
           <li>Toca la <strong>flecha ›</strong> del activador: <strong>Automatización</strong> activada y <strong>Confirmar antes de ejecutar</strong> desactivado.</li>
           <li>Toca <strong>ⓘ</strong> → <strong>Privacidad</strong> → activa <strong>Permitir ejecución con el iPhone bloqueado</strong>.</li>
-          <li>Agrega <strong>Obtener contenido de URL</strong> con el mismo enlace webhook, método <strong>POST</strong> y en <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong>; toca <strong>Agregar nuevo campo</strong> por cada fila de la tabla.</li>
-          <li>En <strong>text</strong> elige la variable <strong>Entrada de atajo</strong>: es el SMS completo que Atajos entrega al activador. No escribas el texto del mensaje a mano.</li>
+          <li>Agrega <strong>Obtener contenido de URL</strong> con el <strong>enlace rápido de SMS</strong>, método <strong>POST</strong>, y en <strong>Solicitar cuerpo</strong> elige <strong>Archivo</strong> → selecciona la variable <strong>Entrada de atajo</strong>.</li>
           <li>Guarda y verifica que la automatización quede activada.</li>
         </ol>
-        <FieldTable
-          rows={[
-            { field: "type", value: "sms", required: "obligatorio" },
-            { field: "device_name", value: "iPhone Caja", required: "obligatorio" },
-            { field: "text", value: "Entrada de atajo", required: "obligatorio", note: "Texto completo del SMS." },
-            { field: "source", value: "auto", required: "recomendado", note: "Usa auto si el SMS menciona el banco. Si el filtro es exclusivo de un banco, puedes fijar nequi, daviplata o bancolombia." },
-            { field: "sender", value: "Entrada de atajo → Remitente", required: "opcional", note: "Solo si tu versión de Atajos ofrece esta propiedad para el mensaje." },
-          ]}
-        />
-        <CopyableCode label="JSON · SMS" code={smsJson} tone="light" />
+        <Accordion title="Opción alternativa: enviar el SMS con cuerpo JSON">
+          <div className="space-y-3">
+            <FieldTable
+              rows={[
+                { field: "type", value: "sms", required: "obligatorio" },
+                { field: "device_name", value: "iPhone Caja", required: "obligatorio" },
+                { field: "text", value: "Entrada de atajo", required: "obligatorio", note: "Texto completo del SMS." },
+                { field: "source", value: "auto", required: "recomendado", note: "Usa auto si el SMS menciona el banco. Si el filtro es exclusivo de un banco, puedes fijar nequi, daviplata o bancolombia." },
+                { field: "sender", value: "Entrada de atajo → Remitente", required: "opcional", note: "Solo si tu versión de Atajos ofrece esta propiedad para el mensaje." },
+              ]}
+            />
+            <CopyableCode label="JSON · SMS" code={smsJson} tone="light" />
+          </div>
+        </Accordion>
       </StepCard>
 
       <StepCard number={5} title="Comprueba que está funcionando" subtitle="Revisa la respuesta y los movimientos.">
@@ -674,7 +691,7 @@ export function IosShortcutTab({
         title="Conexión iPhone lista"
         description="Copia el enlace y configúralo en Atajos. Por seguridad el token no se mostrará completo de nuevo."
         icon={<Smartphone size={20} />}
-        size="md"
+        size="lg"
         busy={false}
         footer={
           <button
@@ -682,53 +699,124 @@ export function IosShortcutTab({
             onClick={() => setRevealOpen(false)}
             className="inline-flex min-h-10 items-center rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white hover:bg-[#1B59A1]"
           >
-            Listo, ya copié el enlace
+            Listo, ya copié los enlaces
           </button>
         }
       >
         {reveal && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-4">
-              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#178C68]">Enlace webhook (POST)</p>
-              <code className="mt-1 block break-all rounded-xl bg-white p-3 font-mono text-[11px] font-bold text-[#102F4B] ring-1 ring-[#A7E6D1]">
-                {reveal.webhook_url}
+              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#178C68]">1. Enlace rápido de conexión (POST · sin campos)</p>
+              <p className="mt-1 text-[11px] text-[#39566F]">
+                Pégalo en <strong>Obtener contenido de URL</strong>, pon <strong>Método: POST</strong> y ejecuta. No necesitas agregar campos en el cuerpo.
+              </p>
+              <code className="mt-2 block break-all rounded-xl bg-white p-3 font-mono text-[10.5px] font-bold text-[#102F4B] ring-1 ring-[#A7E6D1]">
+                {reveal.connection_webhook_url || `${reveal.webhook_url}&type=connection&device_name=iPhone%20Caja`}
               </code>
               <button
                 type="button"
-                onClick={() => void copyText(reveal.webhook_url, "webhook-url", "Enlace webhook copiado.")}
+                onClick={() =>
+                  void copyText(
+                    reveal.connection_webhook_url || `${reveal.webhook_url}&type=connection&device_name=iPhone%20Caja`,
+                    "connection-url",
+                    "Enlace rápido de conexión copiado.",
+                  )
+                }
                 className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-white px-3 py-2 text-[11px] font-bold text-[#178C68] hover:bg-[#F4FFFB]"
               >
-                {copied === "webhook-url" ? <Check size={13} /> : <Copy size={13} />}
-                {copied === "webhook-url" ? "Copiado" : "Copiar enlace webhook"}
+                {copied === "connection-url" ? <Check size={13} /> : <Copy size={13} />}
+                {copied === "connection-url" ? "Copiado" : "Copiar enlace de conexión"}
               </button>
             </div>
+
             <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#6C8398]">Token de conexión</p>
-              <code className="mt-1 block break-all rounded-xl border border-[#D9ECFA] bg-white p-3 font-mono text-[11px] font-bold text-[#246FC1]">
-                {reveal.token}
-              </code>
-              <p className="mt-2 text-[11px] text-[#526E85]">
-                Encabezado opcional:{" "}
-                <code className="font-mono font-bold text-[#102F4B]">{reveal.header_name}: {reveal.token}</code>
+              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#246FC1]">2. Enlaces rápidos por app (POST · cuerpo = solo el texto)</p>
+              <p className="mt-1 text-[11px] text-[#526E85]">
+                En <strong>Solicitar cuerpo</strong> elige <strong>Archivo</strong> y selecciona directamente <strong>Notificación → Cuerpo</strong> (o <strong>Entrada de atajo</strong> para SMS). No tienes que armar ningún JSON.
               </p>
-              <button
-                type="button"
-                onClick={() => void copyText(reveal.token, "token", "Token copiado.")}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3 py-2 text-[11px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
-              >
-                {copied === "token" ? <Check size={13} /> : <Copy size={13} />}
-                {copied === "token" ? "Copiado" : "Copiar token"}
-              </button>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {[
+                  {
+                    key: "nequi",
+                    label: "Nequi (notificación)",
+                    url: reveal.notification_webhook_urls?.nequi || `${reveal.webhook_url}&type=notification&source=nequi&device_name=iPhone%20Caja`,
+                  },
+                  {
+                    key: "daviplata",
+                    label: "Daviplata (notificación)",
+                    url: reveal.notification_webhook_urls?.daviplata || `${reveal.webhook_url}&type=notification&source=daviplata&device_name=iPhone%20Caja`,
+                  },
+                  {
+                    key: "bancolombia",
+                    label: "Bancolombia (notificación)",
+                    url: reveal.notification_webhook_urls?.bancolombia || `${reveal.webhook_url}&type=notification&source=bancolombia&device_name=iPhone%20Caja`,
+                  },
+                  {
+                    key: "sms",
+                    label: "SMS / Mensajes",
+                    url: reveal.sms_webhook_url || `${reveal.webhook_url}&type=sms&source=auto&device_name=iPhone%20Caja`,
+                  },
+                ].map((item) => (
+                  <div key={item.key} className="rounded-xl border border-[#D9ECFA] bg-white p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-[#102F4B]">{item.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyText(item.url, `quick-${item.key}`, `Enlace de ${item.label} copiado.`)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D9ECFA] bg-white px-2 py-1 text-[10px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
+                      >
+                        {copied === `quick-${item.key}` ? <Check size={12} /> : <Copy size={12} />}
+                        {copied === `quick-${item.key}` ? "Copiado" : "Copiar"}
+                      </button>
+                    </div>
+                    <code className="mt-1.5 block truncate font-mono text-[10px] text-[#526E85]">{item.url}</code>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <CopyableCode label="JSON · conexión" code={connectionJson} tone="light" />
-              <CopyableCode label="JSON · notificación" code={notificationJson} tone="light" />
-            </div>
+
+            <Accordion title="Avanzado: enlace base, token y ejemplos JSON">
+              <div className="space-y-3">
+                <div className="rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#6C8398]">Enlace webhook base (POST)</p>
+                  <code className="mt-1 block break-all rounded-lg bg-white p-2.5 font-mono text-[10.5px] font-bold text-[#102F4B] ring-1 ring-[#D9ECFA]">
+                    {reveal.webhook_url}
+                  </code>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void copyText(reveal.webhook_url, "webhook-url", "Enlace webhook base copiado.")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9ECFA] bg-white px-2.5 py-1.5 text-[10.5px] font-bold text-[#39566F] hover:bg-[#F8FCFF]"
+                    >
+                      {copied === "webhook-url" ? <Check size={12} /> : <Copy size={12} />}
+                      {copied === "webhook-url" ? "Copiado" : "Copiar enlace base"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(reveal.token, "token", "Token copiado.")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9ECFA] bg-white px-2.5 py-1.5 text-[10.5px] font-bold text-[#246FC1] hover:bg-[#F8FCFF]"
+                    >
+                      {copied === "token" ? <Check size={12} /> : <Copy size={12} />}
+                      {copied === "token" ? "Copiado" : "Copiar token"}
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[10.5px] text-[#526E85]">
+                    Encabezado opcional:{" "}
+                    <code className="font-mono font-bold text-[#102F4B]">{reveal.header_name}: {reveal.token}</code>
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <CopyableCode label="JSON · conexión" code={connectionJson} tone="light" />
+                  <CopyableCode label="JSON · notificación" code={notificationJson} tone="light" />
+                </div>
+              </div>
+            </Accordion>
+
             <div className="flex items-start gap-2 rounded-2xl border border-[#F5DFB0] bg-[#FFF8EA] p-3 text-[11px] leading-relaxed text-[#7D5508]">
               <AlertTriangle size={15} className="mt-0.5 shrink-0" />
               <span>
-                Guarda el enlace en tus Atajos antes de cerrar esta ventana. Si lo pierdes, genera un enlace nuevo y
-                actualiza la URL o el encabezado en los atajos existentes.
+                Guarda los enlaces en tus Atajos antes de cerrar esta ventana. Si los pierdes, genera un enlace nuevo y
+                actualiza la URL en los atajos existentes.
               </span>
             </div>
           </div>

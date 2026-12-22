@@ -102,6 +102,13 @@ export interface NuvviPayShortcutStatus {
 export interface NuvviPayShortcutTokenResponse extends NuvviPayShortcutStatus {
   token: string;
   webhook_url: string;
+  connection_webhook_url?: string;
+  notification_webhook_urls?: {
+    nequi: string;
+    daviplata: string;
+    bancolombia: string;
+  };
+  sms_webhook_url?: string;
   header_name: string;
   sample_connection: Record<string, unknown>;
   sample_notification: Record<string, unknown>;
