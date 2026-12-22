@@ -167,7 +167,7 @@ const connectionJson = `{
 const notificationJson = `{
   "type": "notification",
   "device_name": "iPhone Caja",
-  "source": "nequi",
+  "source": "<Notificación → App>",
   "title": "<Notificación → Título>",
   "text": "<Notificación → Cuerpo>",
   "sender": "<Notificación → Remitente>"
@@ -275,36 +275,36 @@ export function IosShortcutGuideSections() {
 
       <StepCard
         number={3}
-        title="Automatización para notificaciones (Nequi, Daviplata y Bancolombia)"
-        subtitle="Forma rápida: URL por app + el cuerpo de la notificación directo, sin armar JSON."
+        title="Automatización para notificaciones (1 sola para Nequi, Daviplata y Bancolombia)"
+        subtitle="Puedes vigilar las 3 apps en una sola automatización: NuvviPay detecta automáticamente cuál envió el aviso."
       >
         <ol className="list-decimal space-y-1.5 pl-4">
           <li>Abre <strong>Atajos</strong> → pestaña <strong>Biblioteca</strong> → <strong>Automatización</strong> → toca <strong>+</strong>. Si aparece «Describir un atajo», toca <strong>Editar</strong>.</li>
           <li>Toca <strong>Automatización</strong> → <strong>Notificación</strong>. El activador dirá «Cuando reciba una notificación de…».</li>
-          <li>Toca <strong>App</strong> y elige <strong>Nequi</strong>. Repite creando otra automatización para <strong>Daviplata</strong> y otra para <strong>Bancolombia</strong>.</li>
+          <li>Toca <strong>App</strong> y selecciona las 3 juntas: <strong>Nequi Colombia</strong>, <strong>Mi Bancolombia</strong> y <strong>DaviPlata</strong>.</li>
           <li>Opcional: <strong>Añadir filtro</strong> por texto (por ejemplo Cuerpo contiene <code className="font-mono font-bold">Recibiste</code>). Para capturar todo, no agregues filtros; los filtros muy estrictos pueden descartar avisos.</li>
           <li>Toca la <strong>flecha ›</strong> del activador (no la ×): activa <strong>Automatización</strong> y desactiva <strong>Confirmar antes de ejecutar</strong>.</li>
           <li>Toca <strong>ⓘ</strong> → <strong>Privacidad</strong> → activa <strong>Permitir ejecución con el iPhone bloqueado</strong>.</li>
-          <li>Debajo del activador agrega <strong>Obtener contenido de URL</strong> y pega el <strong>enlace rápido de esa app</strong> (Nequi, Daviplata o Bancolombia).</li>
-          <li>Cambia <strong>Método</strong> a <strong>POST</strong>. En <strong>Solicitar cuerpo</strong> elige <strong>Archivo</strong> → toca el campo → <strong>Seleccionar variable</strong> → <strong>Notificación</strong> → toca la ficha <strong>Notificación</strong> → elige <strong>Cuerpo</strong>. El texto del pago viaja solo dentro del cuerpo HTTPS, nunca en la URL.</li>
+          <li>Debajo del activador agrega <strong>Obtener contenido de URL</strong>, pega el <strong>enlace unificado de notificaciones</strong> (o el enlace base con <code className="font-mono font-bold">?token=...</code>) y cambia <strong>Método</strong> a <strong>POST</strong>.</li>
+          <li>En <strong>Solicitar cuerpo</strong> elige <strong>JSON</strong> y agrega los campos de la tabla. En <code className="font-mono font-bold">source</code> asigna directamente <strong>Notificación → App</strong>: NuvviPay entiende automáticamente <em>Nequi Colombia</em>, <em>Mi Bancolombia</em> y <em>DaviPlata</em> (y si llega vacío, lo detecta del texto o título).</li>
           <li>Vuelve atrás para guardar y comprueba en Biblioteca → Automatización que quedó <strong>activada</strong>.</li>
         </ol>
-        <Accordion title="Opción alternativa: enviar la notificación con cuerpo JSON (con título y remitente)">
+        <FieldTable
+          rows={[
+            { field: "type", value: "notification", required: "obligatorio", note: "También acepta «notificacion»." },
+            { field: "device_name", value: "iPhone Caja", required: "obligatorio", note: "Nombre fijo del iPhone o variable «Nombre del dispositivo»." },
+            { field: "text", value: "Notificación → Cuerpo", required: "obligatorio", note: "Texto completo del aviso; de aquí NuvviPay extrae el monto y las palabras de ingreso." },
+            { field: "source", value: "Notificación → App", required: "recomendado", note: "Detecta automáticamente Nequi Colombia, Mi Bancolombia, DaviPlata o sus identificadores de app. Si llega vacío o desconocido, analiza el texto." },
+            { field: "title", value: "Notificación → Título", required: "recomendado", note: "Ayuda a identificar el remitente o el banco." },
+            { field: "sender", value: "Notificación → Remitente", required: "opcional", note: "Puede llegar vacío en algunas apps; NuvviPay también intenta extraer el remitente del texto." },
+          ]}
+        />
+        <Accordion title="Alternativas: enlace sin JSON o 1 automatización por app">
           <div className="space-y-3">
             <p className="text-[11.5px] leading-relaxed text-[#526E85]">
-              Si quieres enviar también <code className="font-mono font-bold">title</code> y <code className="font-mono font-bold">sender</code>, elige <strong>Solicitar cuerpo → JSON</strong> y agrega estos campos (en minúscula y sin comillas). Para cada variable toca <strong>Seleccionar variable → Notificación</strong> y vuelve a tocar la ficha para elegir <strong>Cuerpo</strong>, <strong>Título</strong> o <strong>Remitente</strong>.
+              Si prefieres no armar ningún JSON, crea 1 automatización por cada app con su enlace rápido y en <strong>Solicitar cuerpo</strong> elige <strong>Archivo → Notificación → Cuerpo</strong>. El texto del pago viaja siempre dentro del cuerpo HTTPS, nunca en la URL.
             </p>
-            <FieldTable
-              rows={[
-                { field: "type", value: "notification", required: "obligatorio" },
-                { field: "device_name", value: "iPhone Caja", required: "obligatorio", note: "Nombre fijo del iPhone o variable «Nombre del dispositivo»." },
-                { field: "text", value: "Notificación → Cuerpo", required: "obligatorio", note: "Es el texto completo del aviso; de aquí NuvviPay extrae el monto y las palabras de ingreso." },
-                { field: "source", value: "nequi / daviplata / bancolombia", required: "recomendado", note: "Fija el valor según la app de la automatización. Evita depender de que el texto mencione el banco." },
-                { field: "title", value: "Notificación → Título", required: "recomendado", note: "Ayuda a identificar el remitente o el banco." },
-                { field: "sender", value: "Notificación → Remitente", required: "opcional", note: "Puede llegar vacío en algunas apps; NuvviPay también intenta extraer el remitente del texto." },
-              ]}
-            />
-            <CopyableCode label="JSON · notificación" code={notificationJson} tone="light" />
+            <CopyableCode label="JSON · una sola automatización para las 3 apps" code={notificationJson} tone="light" />
           </div>
         </Accordion>
       </StepCard>
@@ -730,11 +730,35 @@ export function IosShortcutTab({
             </div>
 
             <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#246FC1]">2. Enlaces rápidos por app (POST · cuerpo = solo el texto)</p>
+              <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#246FC1]">2. Enlace unificado (1 automatización para las 3 apps)</p>
               <p className="mt-1 text-[11px] text-[#526E85]">
-                En <strong>Solicitar cuerpo</strong> elige <strong>Archivo</strong> y selecciona directamente <strong>Notificación → Cuerpo</strong> (o <strong>Entrada de atajo</strong> para SMS). No tienes que armar ningún JSON.
+                Selecciona <strong>Nequi Colombia</strong>, <strong>Mi Bancolombia</strong> y <strong>DaviPlata</strong> juntas en una sola automatización y envía <code className="font-mono font-bold">source = Notificación → App</code> (NuvviPay detecta la app automáticamente).
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="mt-2 rounded-xl border border-[#D9ECFA] bg-white p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-[#102F4B]">Todas las apps (auto-detección)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyText(
+                        reveal.unified_notification_webhook_url || `${reveal.webhook_url}&type=notification&source=auto&device_name=iPhone%20Caja`,
+                        "quick-unified",
+                        "Enlace unificado copiado.",
+                      )
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D9ECFA] bg-white px-2 py-1 text-[10px] font-bold text-[#246FC1] hover:bg-[#F8FCFF]"
+                  >
+                    {copied === "quick-unified" ? <Check size={12} /> : <Copy size={12} />}
+                    {copied === "quick-unified" ? "Copiado" : "Copiar"}
+                  </button>
+                </div>
+                <code className="mt-1.5 block break-all font-mono text-[10px] text-[#526E85]">
+                  {reveal.unified_notification_webhook_url || `${reveal.webhook_url}&type=notification&source=auto&device_name=iPhone%20Caja`}
+                </code>
+              </div>
+
+              <p className="mt-3 text-[10.5px] font-extrabold uppercase tracking-wider text-[#6C8398]">O enlaces individuales por app (cuerpo = solo el texto)</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {[
                   {
                     key: "nequi",
