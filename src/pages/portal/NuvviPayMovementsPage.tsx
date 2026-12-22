@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   CreditCard,
   Loader2,
   MessageSquare,
+  Play,
   RefreshCw,
   Search,
   Settings,
@@ -25,6 +26,7 @@ import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { useNuvviPaySocket } from "@/hooks/useNuvviPaySocket";
 import { useNuvviPayVoice } from "@/hooks/useNuvviPayVoice";
 import { NuvviPayVoiceModal } from "@/components/nuvvipay/NuvviPayVoiceModal";
+import { SoundwaveBars } from "@/components/nuvvipay/NuvviPayVoicePanel";
 import {
   formatNuvviPayCop,
   formatNuvviPayDate,
@@ -96,6 +98,17 @@ export function NuvviPayMovementsPage() {
   const voice = useNuvviPayVoice({
     companyId,
     availableVoices: context?.voices,
+    companyVoiceId: context?.config?.voice_id,
+  });
+  const voiceConfigMutation = useMutation({
+    mutationFn: (voiceId: string) => nuvvipayApi.updateConfig(companyId as string, { voice_id: voiceId }),
+    onSuccess: (updatedConfig) => {
+      queryClient.setQueryData<NuvviPayContext>(["nuvvipay-context", companyId], (old) =>
+        old ? { ...old, config: updatedConfig } : old,
+      );
+      inventoryToast.success("Voz predeterminada guardada para tu empresa.");
+    },
+    onError: () => inventoryToast.error("No se pudo guardar la voz seleccionada."),
   });
   const voiceEnabledRef = useRef(true);
   voiceEnabledRef.current = Boolean(voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true));
@@ -568,23 +581,40 @@ export function NuvviPayMovementsPage() {
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
-                              title="Escuchar anuncio de voz"
-                              aria-label={`Escuchar anuncio de ${movement.source_label} por ${formatNuvviPayCop(movement.amount_cop)}`}
+                              title={
+                                voice.activeId === movement.id
+                                  ? "Detener audio"
+                                  : "Escuchar audio en tiempo real (caché efímero 30 min)"
+                              }
+                              aria-label={
+                                voice.activeId === movement.id
+                                  ? `Detener audio de ${movement.source_label}`
+                                  : `Escuchar anuncio de ${movement.source_label} por ${formatNuvviPayCop(movement.amount_cop)}`
+                              }
                               onClick={(event) => {
                                 event.stopPropagation();
-                                voice.playMovementNow(movement);
+                                if (voice.activeId === movement.id) {
+                                  voice.stop();
+                                } else {
+                                  voice.playMovementNow(movement);
+                                }
                               }}
                               className={cn(
-                                "grid h-8 w-8 place-items-center rounded-xl border transition",
+                                "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-xl border px-2 text-[10.5px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#246FC1]",
                                 voice.activeId === movement.id
-                                  ? "border-[#246FC1] bg-[#246FC1] text-white"
-                                  : "border-[#D9ECFA] bg-white text-[#246FC1] hover:bg-[#EDF8FF]",
+                                  ? "border-[#246FC1] bg-[#246FC1] text-white shadow-[0_6px_16px_rgba(36,111,193,0.28)]"
+                                  : "border-[#D9ECFA] bg-white text-[#246FC1] hover:border-[#246FC1] hover:bg-[#EDF8FF]",
                               )}
                             >
                               {voice.loadingId === movement.id ? (
                                 <Loader2 size={13} className="animate-spin" />
+                              ) : voice.activeId === movement.id ? (
+                                <>
+                                  <SoundwaveBars />
+                                  <span className="hidden xl:inline">Sonando</span>
+                                </>
                               ) : (
-                                <Volume2 size={14} />
+                                <Play size={12} fill="currentColor" className="translate-x-[0.5px]" />
                               )}
                             </button>
                             <ChevronRight size={16} className="text-[#8AA0B3]" />
@@ -622,12 +652,50 @@ export function NuvviPayMovementsPage() {
                           {formatNuvviPayCop(movement.amount_cop)}
                         </p>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <NuvviPaySourceBadge source={movement.source} label={movement.source_label} size="sm" />
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#D9ECFA] bg-white px-2 py-0.5 text-[10px] font-bold text-[#39566F]">
-                          <KindIcon size={11} className="text-[#246FC1]" /> {movement.kind_label}
-                        </span>
-                        <span className="text-[10px] font-semibold text-[#8AA0B3]">{movement.device_name || "Manual"}</span>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <NuvviPaySourceBadge source={movement.source} label={movement.source_label} size="sm" />
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#D9ECFA] bg-white px-2 py-0.5 text-[10px] font-bold text-[#39566F]">
+                            <KindIcon size={11} className="text-[#246FC1]" /> {movement.kind_label}
+                          </span>
+                          <span className="text-[10px] font-semibold text-[#8AA0B3]">{movement.device_name || "Manual"}</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={
+                            voice.activeId === movement.id
+                              ? `Detener audio de ${movement.source_label}`
+                              : `Escuchar audio de ${movement.source_label} por ${formatNuvviPayCop(movement.amount_cop)}`
+                          }
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (voice.activeId === movement.id) {
+                              voice.stop();
+                            } else {
+                              voice.playMovementNow(movement);
+                            }
+                          }}
+                          className={cn(
+                            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[10.5px] font-bold transition",
+                            voice.activeId === movement.id
+                              ? "border-[#246FC1] bg-[#246FC1] text-white"
+                              : "border-[#D9ECFA] bg-[#F8FCFF] text-[#246FC1]",
+                          )}
+                        >
+                          {voice.loadingId === movement.id ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : voice.activeId === movement.id ? (
+                            <>
+                              <SoundwaveBars />
+                              <span>Sonando</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play size={11} fill="currentColor" />
+                              <span>Audio</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
                   </button>
@@ -685,15 +753,28 @@ export function NuvviPayMovementsPage() {
               <>
                 <button
                   type="button"
-                  onClick={() => voice.playMovementNow(selectedMovement)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] px-4 py-2 text-xs font-bold text-[#178C68] hover:bg-[#DCF6EC]"
+                  onClick={() => {
+                    if (voice.activeId === selectedMovement.id) {
+                      voice.stop();
+                    } else {
+                      voice.playMovementNow(selectedMovement);
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold transition",
+                    voice.activeId === selectedMovement.id
+                      ? "border-[#246FC1] bg-[#246FC1] text-white"
+                      : "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] hover:bg-[#DCF6EC]",
+                  )}
                 >
                   {voice.loadingId === selectedMovement.id ? (
                     <Loader2 size={14} className="animate-spin" />
+                  ) : voice.activeId === selectedMovement.id ? (
+                    <SoundwaveBars />
                   ) : (
-                    <Volume2 size={14} />
+                    <Play size={13} fill="currentColor" />
                   )}
-                  {voice.activeId === selectedMovement.id ? "Reproduciendo…" : "Escuchar anuncio"}
+                  {voice.activeId === selectedMovement.id ? "Sonando… (Detener)" : "Escuchar anuncio"}
                 </button>
                 <button
                   type="button"
@@ -802,6 +883,9 @@ export function NuvviPayMovementsPage() {
         open={voiceModalOpen}
         onClose={() => setVoiceModalOpen(false)}
         voices={voice.voices}
+        selectedCompanyVoice={context?.config?.voice_id}
+        savingCompanyVoice={voiceConfigMutation.isPending}
+        onSaveCompanyVoice={(voiceId) => voiceConfigMutation.mutate(voiceId)}
         preferences={voice.preferences}
         onUpdatePreferences={voice.updatePreferences}
         onPlayPreview={voice.playPreview}

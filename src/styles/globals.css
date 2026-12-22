@@ -151,6 +151,30 @@
   animation: nuvvi-card-chip-glow 3.2s ease-in-out infinite;
 }
 
+@keyframes nuvvi-eq-bounce {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.nuvvi-eq-bar {
+  transform-origin: bottom;
+  animation: nuvvi-eq-bounce 0.85s ease-in-out infinite;
+}
+
+.nuvvi-eq-bar:nth-child(2) {
+  animation-delay: 0.18s;
+  animation-duration: 0.72s;
+}
+
+.nuvvi-eq-bar:nth-child(3) {
+  animation-delay: 0.34s;
+  animation-duration: 0.92s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nuvvi-card-sheen {
     animation: none !important;
@@ -159,5 +183,10 @@
 
   .nuvvi-card-chip-glow {
     animation: none !important;
+  }
+
+  .nuvvi-eq-bar {
+    animation: none !important;
+    transform: scaleY(0.75);
   }
 }

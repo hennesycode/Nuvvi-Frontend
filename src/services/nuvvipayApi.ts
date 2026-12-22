@@ -22,6 +22,7 @@ export interface NuvviPayConfig {
   capture_notifications: boolean;
   capture_sms: boolean;
   local_alerts_enabled: boolean;
+  voice_id?: string;
   updated_at: string | null;
 }
 
@@ -76,9 +77,12 @@ export interface NuvviPayCompanyInfo {
 
 export interface NuvviPayVoiceOption {
   id: string;
+  name?: string;
   label: string;
+  country?: string;
   locale: string;
   gender: string;
+  description?: string;
 }
 
 export interface NuvviPayContext {
@@ -144,6 +148,10 @@ export interface NuvviPayMovement {
   device_id: string | null;
   device_name: string;
   company_id: string;
+  voice_id?: string;
+  voice_text?: string;
+  voice_url?: string;
+  voice_ttl_seconds?: number;
 }
 
 export interface NuvviPayMovementsResponse {
@@ -178,7 +186,12 @@ export const nuvvipayApi = {
     return data;
   },
 
-  async updateConfig(companyId: string, payload: Partial<Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled">>): Promise<NuvviPayConfig> {
+  async updateConfig(
+    companyId: string,
+    payload: Partial<
+      Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled" | "voice_id">
+    >,
+  ): Promise<NuvviPayConfig> {
     const { data } = await apiClient.patch<NuvviPayConfig>("/nuvvipay/config/", payload, {
       params: companyParams(companyId),
     });

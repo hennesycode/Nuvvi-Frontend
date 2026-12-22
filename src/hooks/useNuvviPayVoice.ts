@@ -16,23 +16,115 @@ export interface NuvviPayVoicePreferences {
 const STORAGE_KEY = "nuvvipay:voice:prefs:v1";
 
 export const DEFAULT_NUVVIPAY_VOICES: NuvviPayVoiceOption[] = [
+  // Mujeres
   {
     id: "es-CO-SalomeNeural",
-    label: "Salomé (Colombia · Femenina)",
+    name: "Salomé",
+    label: "Salomé · Colombia (Femenina)",
+    country: "Colombia",
     locale: "es-CO",
     gender: "female",
-  },
-  {
-    id: "es-CO-GonzaloNeural",
-    label: "Gonzalo (Colombia · Masculina)",
-    locale: "es-CO",
-    gender: "male",
+    description: "Cálida, natural y cercana. Ideal para comercios en Colombia.",
   },
   {
     id: "es-MX-DaliaNeural",
-    label: "Dalia (Latinoamérica · Femenina)",
+    name: "Dalia",
+    label: "Dalia · México (Femenina)",
+    country: "México",
     locale: "es-MX",
     gender: "female",
+    description: "Voz neutra y muy clara para anuncios de caja.",
+  },
+  {
+    id: "es-US-PalomaNeural",
+    name: "Paloma",
+    label: "Paloma · Latam (Femenina)",
+    country: "EE. UU. / Latam",
+    locale: "es-US",
+    gender: "female",
+    description: "Tono ejecutivo latinoamericano, dicción muy limpia.",
+  },
+  {
+    id: "es-VE-PaolaNeural",
+    name: "Paola",
+    label: "Paola · Venezuela (Femenina)",
+    country: "Venezuela",
+    locale: "es-VE",
+    gender: "female",
+    description: "Fluida y amable, acento caribeño suave.",
+  },
+  {
+    id: "es-AR-ElenaNeural",
+    name: "Elena",
+    label: "Elena · Argentina (Femenina)",
+    country: "Argentina",
+    locale: "es-AR",
+    gender: "female",
+    description: "Expresiva y nítida, muy natural en montos.",
+  },
+  {
+    id: "es-ES-ElviraNeural",
+    name: "Elvira",
+    label: "Elvira · España (Femenina)",
+    country: "España",
+    locale: "es-ES",
+    gender: "female",
+    description: "Profesional y equilibrada, estilo asistente.",
+  },
+  // Hombres
+  {
+    id: "es-CO-GonzaloNeural",
+    name: "Gonzalo",
+    label: "Gonzalo · Colombia (Masculina)",
+    country: "Colombia",
+    locale: "es-CO",
+    gender: "male",
+    description: "Clara, firme y natural. Acento colombiano.",
+  },
+  {
+    id: "es-MX-JorgeNeural",
+    name: "Jorge",
+    label: "Jorge · México (Masculina)",
+    country: "México",
+    locale: "es-MX",
+    gender: "male",
+    description: "Voz grave neutra latinoamericana, muy inteligible.",
+  },
+  {
+    id: "es-US-AlonsoNeural",
+    name: "Alonso",
+    label: "Alonso · Latam (Masculina)",
+    country: "EE. UU. / Latam",
+    locale: "es-US",
+    gender: "male",
+    description: "Tono comercial moderno y preciso.",
+  },
+  {
+    id: "es-VE-SebastianNeural",
+    name: "Sebastián",
+    label: "Sebastián · Venezuela (Masculina)",
+    country: "Venezuela",
+    locale: "es-VE",
+    gender: "male",
+    description: "Cercana y dinámica, ideal para alertas rápidas.",
+  },
+  {
+    id: "es-AR-TomasNeural",
+    name: "Tomás",
+    label: "Tomás · Argentina (Masculina)",
+    country: "Argentina",
+    locale: "es-AR",
+    gender: "male",
+    description: "Natural y serena, excelente articulación.",
+  },
+  {
+    id: "es-ES-AlvaroNeural",
+    name: "Álvaro",
+    label: "Álvaro · España (Masculina)",
+    country: "España",
+    locale: "es-ES",
+    gender: "male",
+    description: "Formal y precisa, estilo locutor.",
   },
 ];
 
@@ -160,9 +252,11 @@ type QueueTask =
 export function useNuvviPayVoice({
   companyId,
   availableVoices,
+  companyVoiceId,
 }: {
   companyId?: string;
   availableVoices?: NuvviPayVoiceOption[];
+  companyVoiceId?: string;
 }) {
   const [preferences, setPreferences] = useState<NuvviPayVoicePreferences>(() => loadPreferences());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -171,6 +265,8 @@ export function useNuvviPayVoice({
 
   const prefsRef = useRef(preferences);
   prefsRef.current = preferences;
+  const companyVoiceRef = useRef(companyVoiceId);
+  companyVoiceRef.current = companyVoiceId;
 
   const queueRef = useRef<QueueTask[]>([]);
   const processingRef = useRef(false);
@@ -259,7 +355,10 @@ export function useNuvviPayVoice({
         const task = queueRef.current.shift();
         if (!task) break;
         const prefs = prefsRef.current;
-        const voice = task.kind === "preview" && task.params.voice ? task.params.voice : prefs.voice;
+        const voice =
+          task.kind === "preview" && task.params.voice
+            ? task.params.voice
+            : companyVoiceRef.current || prefs.voice;
         setLoadingId(task.id);
         setActiveId(task.id);
 
@@ -342,14 +441,14 @@ export function useNuvviPayVoice({
   );
 
   const playPreview = useCallback(
-    (params: { amount_cop: number; source: string; device_name: string; voice?: string }) => {
+    (params: { amount_cop: number; source: string; device_name: string; voice?: string; id?: string }) => {
       if (!companyId) return;
       getOrCreateAudioCtx();
       stop();
       setAutoplayBlocked(false);
       queueRef.current.push({
         kind: "preview",
-        id: `preview-${params.amount_cop}`,
+        id: params.id || `preview-${params.amount_cop}`,
         params,
       });
       void processQueue();

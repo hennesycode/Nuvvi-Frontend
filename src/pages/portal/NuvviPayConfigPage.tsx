@@ -21,6 +21,7 @@ import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { useNuvviPaySocket } from "@/hooks/useNuvviPaySocket";
 import { useNuvviPayVoice } from "@/hooks/useNuvviPayVoice";
 import { NuvviPayVoiceModal } from "@/components/nuvvipay/NuvviPayVoiceModal";
+import { NuvviPayVoicePanel } from "@/components/nuvvipay/NuvviPayVoicePanel";
 import {
   formatNuvviPayCop,
   formatNuvviPayDate,
@@ -29,6 +30,7 @@ import {
   type NuvviPayConfig,
   type NuvviPayContext,
   type NuvviPayDevice,
+  type NuvviPayMovement,
   type NuvviPaySocketEvent,
 } from "@/services/nuvvipayApi";
 import {
@@ -83,6 +85,7 @@ export function NuvviPayConfigPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [deviceToRevoke, setDeviceToRevoke] = useState<NuvviPayDevice | null>(null);
+  const [lastLiveMovement, setLastLiveMovement] = useState<NuvviPayMovement | null>(null);
 
   const contextQuery = useQuery({
     queryKey: ["nuvvipay-context", companyId],
@@ -97,6 +100,7 @@ export function NuvviPayConfigPage() {
   const voice = useNuvviPayVoice({
     companyId,
     availableVoices: context?.voices,
+    companyVoiceId: context?.config?.voice_id,
   });
   const voiceEnabledRef = useRef(true);
   voiceEnabledRef.current = Boolean(voice.preferences.enabled && (context?.config?.local_alerts_enabled ?? true));
@@ -106,6 +110,7 @@ export function NuvviPayConfigPage() {
   const handleSocketEvent = useCallback(
     (event: NuvviPaySocketEvent) => {
       if (event.event === "movement.created") {
+        setLastLiveMovement(event.movement);
         inventoryToast.success(
           `Nuevo pago ${event.movement.source_label}: ${formatNuvviPayCop(event.movement.amount_cop)}`,
         );
@@ -134,7 +139,7 @@ export function NuvviPayConfigPage() {
   });
 
   const configMutation = useMutation({
-    mutationFn: (payload: Partial<Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled">>) =>
+    mutationFn: (payload: Partial<Pick<NuvviPayConfig, "is_active" | "capture_notifications" | "capture_sms" | "local_alerts_enabled" | "voice_id">>) =>
       nuvvipayApi.updateConfig(companyId as string, payload),
     onSuccess: (config) => {
       queryClient.setQueryData<NuvviPayContext>(["nuvvipay-context", companyId], (old) =>
@@ -621,6 +626,44 @@ export function NuvviPayConfigPage() {
         )}
       </section>
 
+      {/* Configuración de voces neuronales (Mujeres y Hombres) */}
+      <section className="rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_10px_32px_rgba(16,47,75,0.05)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF6FC] pb-4">
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#0B2944] to-[#246FC1] text-white shadow-sm">
+              <Volume2 size={20} />
+            </span>
+            <div>
+              <h2 className="font-manrope text-base font-extrabold text-[#102F4B]">Voces y audio en tiempo real</h2>
+              <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-[#6C8398]">
+                Escucha y compara voces neuronales realistas (mujeres y hombres), prueba montos como $80, $10.000, $20.000
+                o $45.000 y define cuál usará tu empresa para anunciar cada pago. El audio se genera al instante y se
+                borra automáticamente a los 30 minutos.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A7E6D1] bg-[#EBFBF5] px-3 py-1 text-[10.5px] font-bold text-[#178C68]">
+            {voice.voices.find((item) => item.id === (config.voice_id || voice.preferences.voice))?.name || "Salomé"} seleccionada
+          </span>
+        </div>
+        <div className="mt-4">
+          <NuvviPayVoicePanel
+            voices={voice.voices}
+            selectedCompanyVoice={config.voice_id}
+            savingCompanyVoice={configMutation.isPending}
+            onSaveCompanyVoice={(voiceId) => configMutation.mutate({ voice_id: voiceId })}
+            preferences={voice.preferences}
+            onUpdatePreferences={voice.updatePreferences}
+            onPlayPreview={voice.playPreview}
+            onStop={voice.stop}
+            activeId={voice.activeId}
+            loadingId={voice.loadingId}
+            defaultDeviceName={devices[0]?.name || "iPhone Caja"}
+            companyAlertsEnabled={config.local_alerts_enabled}
+          />
+        </div>
+      </section>
+
       {subscription.current_period_end && (
         <p className="text-center text-[11px] font-medium text-[#8AA0B3]">
           NuvviPay activo para {company.legal_name} · Suscripción {subscription.plan_name} vigente hasta{" "}
@@ -635,7 +678,18 @@ export function NuvviPayConfigPage() {
       )}
 
       {activeTab === "api" && (
-        <ApiIntegrationTab companyId={companyId} canManage={canManage} companyName={company.legal_name} />
+        <ApiIntegrationTab
+          companyId={companyId}
+          canManage={canManage}
+          companyName={company.legal_name}
+          socketState={socketState}
+          lastMovement={lastLiveMovement}
+          selectedVoice={config.voice_id}
+          voiceActiveId={voice.activeId}
+          voiceLoadingId={voice.loadingId}
+          onPlayMovement={voice.playMovementNow}
+          onStopAudio={voice.stop}
+        />
       )}
 
       <NuvviPayHelpModal
@@ -690,6 +744,9 @@ export function NuvviPayConfigPage() {
         open={voiceModalOpen}
         onClose={() => setVoiceModalOpen(false)}
         voices={voice.voices}
+        selectedCompanyVoice={config.voice_id}
+        savingCompanyVoice={configMutation.isPending}
+        onSaveCompanyVoice={(voiceId) => configMutation.mutate({ voice_id: voiceId })}
         preferences={voice.preferences}
         onUpdatePreferences={voice.updatePreferences}
         onPlayPreview={voice.playPreview}

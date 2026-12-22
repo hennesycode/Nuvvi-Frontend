@@ -1,15 +1,23 @@
 import { useState } from "react";
 import {
   BookOpen,
+  Check,
   ChevronDown,
   Copy,
-  Check,
+  Loader2,
+  Play,
+  Radio,
   ShieldCheck,
+  Volume2,
   Webhook,
 } from "lucide-react";
 import { ApiKeysSection } from "@/components/config/ApiKeysSection";
+import { LiveConnectionPill, NuvviPaySourceBadge } from "@/components/nuvvipay/NuvviPayShared";
+import { SoundwaveBars } from "@/components/nuvvipay/NuvviPayVoicePanel";
 import { env } from "@/config/env";
+import type { NuvviPaySocketState } from "@/hooks/useNuvviPaySocket";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { formatNuvviPayCop, relativeTime, type NuvviPayMovement } from "@/services/nuvvipayApi";
 import { cn } from "@/lib/utils";
 import { CopyableCode, FieldTable } from "./NuvviPayIosTab";
 
@@ -28,6 +36,7 @@ function CopyButton({ text, label, copyKey, copied, onCopy }: { text: string; la
 
 export function ApiDocumentationContent() {
   const apiBase = `${env.API_BASE_URL.replace(/\/+$/, "")}/api/v1/nuvvipay`;
+  const wsBase = `${env.API_BASE_URL.replace(/\/+$/, "").replace(/^http/i, (m) => (m.toLowerCase() === "https" ? "wss" : "ws"))}/ws/nuvvipay/`;
   const requestExample = JSON.stringify(
     {
       type: "notification",
@@ -110,7 +119,25 @@ export function ApiDocumentationContent() {
               method: "GET",
               path: "/status/",
               title: "Estado de la integración",
-              text: "Suscripción, configuración, estadísticas, dispositivos y catálogo de eventos de salida.",
+              text: "Suscripción, configuración, estadísticas, dispositivos, voz seleccionada y catálogo de eventos de salida.",
+            },
+            {
+              method: "GET",
+              path: "/movements/{id}/voice/",
+              title: "Audio MP3 en tiempo real",
+              text: "Genera el anuncio neuronal en memoria (caché efímero 30 min, sin archivos guardados) con la voz de la empresa o ?voice=.",
+            },
+            {
+              method: "GET",
+              path: "/voice/options/",
+              title: "Catálogo de voces",
+              text: "Lista las 12 voces neuronales (mujeres y hombres), la voz elegida por la empresa y el TTL (1800 s).",
+            },
+            {
+              method: "GET",
+              path: "/voice/preview/",
+              title: "Vista previa de voz",
+              text: "Prueba cualquier voz y monto (?amount_cop=45000&source=daviplata&device_name=iPhone%20Caja&voice=...).",
             },
           ].map((endpoint) => (
             <div key={endpoint.path} className="rounded-2xl border border-[#EEF6FC] bg-[#FBFDFF] p-3.5">
@@ -233,7 +260,7 @@ export function ApiDocumentationContent() {
         </ul>
         <div className="mt-3">
           <CopyableCode
-            label="Sobre del webhook"
+            label="Sobre del webhook (incluye audio en tiempo real)"
             code={`{
   "id": "event-uuid",
   "event": "nuvvipay.movement.created",
@@ -245,9 +272,63 @@ export function ApiDocumentationContent() {
     "source_label": "Nequi",
     "amount_cop": 50000,
     "sender_name": "Juan Pérez",
-    "device_name": "iPhone Caja"
+    "device_name": "iPhone Caja",
+    "voice_id": "es-CO-SalomeNeural",
+    "voice_text": "Recibiste desde el dispositivo iPhone Caja, cincuenta mil pesos, por Nequi.",
+    "voice_url": "/api/v1/nuvvipay/movements/movement-uuid/voice/",
+    "voice_ttl_seconds": 1800
   }
 }`}
+            tone="light"
+          />
+        </div>
+        <div className="mt-3 grid gap-3 xl:grid-cols-2">
+          <CopyableCode
+            label="Conectar otra app por WSS (Node.js)"
+            code={`import WebSocket from "ws";
+
+const ws = new WebSocket("${wsBase}", {
+  headers: {
+    "X-API-Public-Key": process.env.NUVVI_PUBLIC_KEY,
+    "X-API-Secret-Key": process.env.NUVVI_SECRET_KEY,
+  },
+});
+
+ws.on("message", async (raw) => {
+  const evt = JSON.parse(raw.toString());
+  if (evt.event === "movement.created") {
+    console.log("Pago:", evt.movement.amount_cop, evt.movement.voice_text);
+    // Descarga el MP3 efímero (30 min) para reproducirlo en caja o soundbox:
+    const mp3 = await fetch("${env.API_BASE_URL.replace(/\/+$/, "")}" + evt.movement.voice_url, {
+      headers: {
+        "X-API-Public-Key": process.env.NUVVI_PUBLIC_KEY,
+        "X-API-Secret-Key": process.env.NUVVI_SECRET_KEY,
+      },
+    }).then((r) => r.arrayBuffer());
+  }
+});`}
+            tone="light"
+          />
+          <CopyableCode
+            label="Conectar otra app por WSS (Python)"
+            code={`import asyncio, json, websockets, httpx
+
+async def listen():
+    headers = {
+        "X-API-Public-Key": "nvv_pub_...",
+        "X-API-Secret-Key": "nvv_sec_...",
+    }
+    async with websockets.connect("${wsBase}", additional_headers=headers) as ws:
+        async for raw in ws:
+            evt = json.loads(raw)
+            if evt.get("event") == "movement.created":
+                mov = evt["movement"]
+                print(mov["source_label"], mov["amount_cop"], mov["voice_text"])
+                # Audio MP3 neuronal (caché efímero 30 min):
+                audio_url = "${env.API_BASE_URL.replace(/\/+$/, "")}" + mov["voice_url"]
+                mp3 = httpx.get(audio_url, headers=headers).content
+
+asyncio.run(listen())`}
             tone="light"
           />
         </div>
@@ -303,14 +384,29 @@ export function ApiIntegrationTab({
   companyId,
   canManage,
   companyName,
+  socketState = "connected",
+  lastMovement = null,
+  selectedVoice = "es-CO-SalomeNeural",
+  voiceActiveId = null,
+  voiceLoadingId = null,
+  onPlayMovement,
+  onStopAudio,
 }: {
   companyId: string;
   canManage: boolean;
   companyName?: string;
+  socketState?: NuvviPaySocketState;
+  lastMovement?: NuvviPayMovement | null;
+  selectedVoice?: string;
+  voiceActiveId?: string | null;
+  voiceLoadingId?: string | null;
+  onPlayMovement?: (movement: NuvviPayMovement) => void;
+  onStopAudio?: () => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [docsOpen, setDocsOpen] = useState(false);
   const apiBase = `${env.API_BASE_URL.replace(/\/+$/, "")}/api/v1/nuvvipay`;
+  const wsUrl = `${env.API_BASE_URL.replace(/\/+$/, "").replace(/^http/i, (m) => (m.toLowerCase() === "https" ? "wss" : "ws"))}/ws/nuvvipay/`;
   const copyText = async (text: string, key: string, message = "Copiado al portapapeles.") => {
     try {
       await navigator.clipboard.writeText(text);
@@ -379,33 +475,123 @@ export function ApiIntegrationTab({
           ))}
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid gap-3 lg:grid-cols-3">
           <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">URL base de la API</p>
+              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">URL base REST (API v1)</p>
               <CopyButton text={apiBase} label="URL base" copyKey="api-base" copied={copied} onCopy={(text, key, message) => void copyText(text, key, message)} />
             </div>
-            <code className="mt-2 block break-all rounded-xl border border-[#D9ECFA] bg-white p-3 font-mono text-[11px] font-bold text-[#246FC1]">
+            <code className="mt-2 block break-all rounded-xl border border-[#D9ECFA] bg-white p-3 font-mono text-[10.5px] font-bold text-[#246FC1]">
               {apiBase}
             </code>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-[#6C8398]">
+              Cabeceras: <code className="font-mono font-bold text-[#102F4B]">X-API-Public-Key</code> y{" "}
+              <code className="font-mono font-bold text-[#102F4B]">X-API-Secret-Key</code>.
+            </p>
           </div>
+
           <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-            <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Autenticación</p>
-            <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#526E85]">
-              Encabezados <code className="font-mono font-bold text-[#102F4B]">X-API-Public-Key</code> y{" "}
-              <code className="font-mono font-bold text-[#102F4B]">X-API-Secret-Key</code>, o{" "}
-              <code className="font-mono font-bold text-[#102F4B]">Authorization: ApiKey &lt;public&gt;:&lt;secret&gt;</code>.
-              Las llaves son por empresa y se administran abajo.
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">WebSocket en vivo (WSS)</p>
+              <CopyButton text={wsUrl} label="URL WSS" copyKey="ws-url" copied={copied} onCopy={(text, key, message) => void copyText(text, key, message)} />
+            </div>
+            <code className="mt-2 block break-all rounded-xl border border-[#D9ECFA] bg-white p-3 font-mono text-[10.5px] font-bold text-[#178C68]">
+              {wsUrl}
+            </code>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-[#6C8398]">
+              Autentica apps externas con <code className="font-mono font-bold text-[#102F4B]">X-API-Public-Key</code> /{" "}
+              <code className="font-mono font-bold text-[#102F4B]">X-API-Secret-Key</code>,{" "}
+              <code className="font-mono font-bold text-[#102F4B]">Authorization: ApiKey</code> o query{" "}
+              <code className="font-mono font-bold text-[#102F4B]">api_public_key</code> /{" "}
+              <code className="font-mono font-bold text-[#102F4B]">api_secret_key</code>.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 font-manrope text-xs font-extrabold text-[#102F4B]">
+                <Volume2 size={14} className="text-[#178C68]" /> Audio en tiempo real
+              </p>
+              <span className="rounded-full border border-[#A7E6D1] bg-white px-2 py-0.5 text-[9.5px] font-bold text-[#178C68]">
+                30 min efímero
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#39566F]">
+              Cada evento <code className="font-mono font-bold text-[#102F4B]">movement.created</code> (WSS y webhook) incluye{" "}
+              <code className="font-mono font-bold">voice_text</code>, <code className="font-mono font-bold">voice_id</code>{" "}
+              (<code className="font-mono">{selectedVoice}</code>) y <code className="font-mono font-bold">voice_url</code>{" "}
+              para descargar el MP3 neuronal sin guardar archivos.
             </p>
           </div>
         </div>
 
-        <div className="mt-4 flex items-start gap-2 rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-3.5 text-[11px] leading-relaxed text-[#39566F]">
+        {/* Monitor en vivo */}
+        <div className="mt-4 rounded-2xl border border-[#D9ECFA] bg-gradient-to-br from-[#FBFDFF] to-[#F1F8FF] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Radio size={15} className="text-[#246FC1]" />
+              <p className="font-manrope text-xs font-extrabold text-[#102F4B]">Monitor de notificaciones en vivo</p>
+            </div>
+            <LiveConnectionPill state={socketState} />
+          </div>
+          {lastMovement ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <NuvviPaySourceBadge source={lastMovement.source} label={lastMovement.source_label} size="md" />
+                <div className="min-w-0">
+                  <p className="font-manrope text-sm font-extrabold text-[#102F4B]">
+                    {formatNuvviPayCop(lastMovement.amount_cop)} · {lastMovement.device_name || "Dispositivo"}
+                  </p>
+                  <p className="truncate text-[11px] text-[#526E85]">
+                    {lastMovement.voice_text || lastMovement.raw_text} · {relativeTime(lastMovement.received_at)}
+                  </p>
+                </div>
+              </div>
+              {onPlayMovement && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (voiceActiveId === lastMovement.id && onStopAudio) {
+                      onStopAudio();
+                    } else {
+                      onPlayMovement(lastMovement);
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition",
+                    voiceActiveId === lastMovement.id
+                      ? "border-[#246FC1] bg-[#246FC1] text-white"
+                      : "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] hover:bg-[#DCF6EC]",
+                  )}
+                >
+                  {voiceLoadingId === lastMovement.id ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : voiceActiveId === lastMovement.id ? (
+                    <SoundwaveBars />
+                  ) : (
+                    <Play size={12} fill="currentColor" />
+                  )}
+                  {voiceActiveId === lastMovement.id ? "Sonando…" : "Escuchar audio"}
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="mt-2.5 text-[11.5px] leading-relaxed text-[#6C8398]">
+              Esperando el próximo pago en vivo… Cuando llegue una notificación por Nuvvi Móvil, Atajos iPhone o{" "}
+              <code className="font-mono font-bold text-[#102F4B]">POST /events/</code>, aparecerá aquí al instante con su
+              anuncio de voz listo para escuchar y se enviará automáticamente a tus aplicaciones conectadas por{" "}
+              <strong>WSS</strong> y <strong>Webhooks</strong>.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-3.5 text-[11px] leading-relaxed text-[#39566F]">
           <ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#178C68]" />
           <span>
-            <strong>Respuesta en tiempo real:</strong> cuando se crea un movimiento, NuvviPay lo publica por WebSocket y
-            dispara los webhooks suscritos con el evento <code className="font-mono font-bold">nuvvipay.movement.created</code>.
-            La respuesta del POST incluye el movimiento con monto, medio, remitente y texto original.
+            <strong>Doble entrega en tiempo real:</strong> cada pago validado se transmite al instante por{" "}
+            <strong>WebSocket (WSS)</strong> a apps conectadas con API Key y dispara los webhooks firmados con{" "}
+            <code className="font-mono font-bold">nuvvipay.movement.created</code> incluyendo el enlace temporal de audio{" "}
+            <code className="font-mono font-bold">voice_url</code>.
           </span>
         </div>
       </section>
