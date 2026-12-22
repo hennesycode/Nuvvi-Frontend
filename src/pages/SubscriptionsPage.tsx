@@ -121,6 +121,7 @@ export function SubscriptionsPage() {
   const [createBillingCycle, setCreateBillingCycle] = useState<BillingCycle>("monthly");
   const [plannedStart, setPlannedStart] = useState("");
   const [createAgreedPrice, setCreateAgreedPrice] = useState("");
+  const [createRequiresElectronicInvoice, setCreateRequiresElectronicInvoice] = useState(true);
   const [initialPaymentIssue, setInitialPaymentIssue] = useState<{ subscriptionId: number; amount: string | null; message: string } | null>(null);
   const canReviewPayments = !!currentUser && (currentUser.is_superuser || currentUser.admin_role === "superadmin" || currentUser.admin_role === "finance");
   const canCreateSubscription = !!currentUser && (currentUser.is_superuser || currentUser.admin_role === "superadmin");
@@ -237,6 +238,7 @@ export function SubscriptionsPage() {
         ...(kind === "bundle" ? { bundle: Number(id) } : { plan: Number(id) }),
         billing_cycle: createBillingCycle,
         planned_start: new Date(plannedStart).toISOString(),
+        requires_electronic_invoice: createRequiresElectronicInvoice,
         ...(createAgreedPrice.trim() ? { agreed_price: createAgreedPrice.trim() } : {}),
       };
       return (await apiClient.post<Subscription>("/subscriptions/", payload)).data;
@@ -289,7 +291,7 @@ export function SubscriptionsPage() {
   return <main className="mx-auto max-w-[1500px] space-y-6 px-4 py-7 text-foreground sm:px-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <PageHeader title="Suscripciones" subtitle="Administración comercial de cuentas, ofertas, cobros, permisos y cupos" />
-      {canCreateSubscription && <button type="button" onClick={() => { setCreateTenantId(""); setCreateOffer(""); setCreateBillingCycle("monthly"); setPlannedStart(""); setCreateAgreedPrice(""); setCreateOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-4 text-sm font-bold text-white transition-colors hover:bg-[#1D5FA8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2"><Plus size={16} />Crear suscripción</button>}
+      {canCreateSubscription && <button type="button" onClick={() => { setCreateTenantId(""); setCreateOffer(""); setCreateBillingCycle("monthly"); setPlannedStart(""); setCreateAgreedPrice(""); setCreateRequiresElectronicInvoice(true); setCreateOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-4 text-sm font-bold text-white transition-colors hover:bg-[#1D5FA8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2"><Plus size={16} />Crear suscripción</button>}
     </div>
 
     {createOpen && canCreateSubscription && <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#102F4B]/40 p-4 backdrop-blur-sm" role="presentation">
@@ -303,6 +305,22 @@ export function SubscriptionsPage() {
             <label className="block space-y-1.5"><span className="text-sm font-semibold text-[#39566F]">Inicio planificado</span><input required type="datetime-local" value={plannedStart} onChange={(event) => setPlannedStart(event.target.value)} className={inputClass} /><span className="block text-xs text-[#6C8398]">El backend calcula el fin de período; no estimamos fechas aquí.</span></label>
           </div>
           <label className="block space-y-1.5"><span className="text-sm font-semibold text-[#39566F]">Precio pactado (opcional)</span><input type="number" min="0" step="0.01" value={createAgreedPrice} onChange={(event) => setCreateAgreedPrice(event.target.value)} className={inputClass} placeholder="Solo si acuerdas un importe distinto" /><span className="block text-xs text-[#6C8398]">Si lo indicas, sustituye la tarifa de catálogo; en ofertas sin precio es obligatorio.</span></label>
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3.5">
+            <span>
+              <span className="block text-sm font-bold text-[#102F4B]">Facturar electrónicamente (DIAN)</span>
+              <span className="block text-xs text-[#6C8398]">
+                {createRequiresElectronicInvoice
+                  ? "Los pagos confirmados y renovaciones generarán factura electrónica."
+                  : "Se incluirá en finanzas, pero no generará ni enviará factura electrónica."}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={createRequiresElectronicInvoice}
+              onChange={(event) => setCreateRequiresElectronicInvoice(event.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-[#D9ECFA] text-[#246FC1] focus:ring-[#246FC1]"
+            />
+          </label>
           <div className="rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-4" aria-live="polite"><p className="text-xs font-bold uppercase tracking-wide text-[#6C8398]">Estimación del primer período</p><p className="mt-1 text-xl font-extrabold text-[#102F4B]">{createAmountEstimate !== null && Number.isFinite(createAmountEstimate) ? formatPrice(createAmountEstimate) : "Requiere precio pactado"}</p><p className="mt-1 text-xs text-[#6C8398]">{createAgreedPrice.trim() ? "Importe pactado manualmente." : catalogEstimate !== null ? `Estimación de catálogo para frecuencia ${({ monthly: "mensual", quarterly: "trimestral", semiannual: "semestral", yearly: "anual" } as Record<BillingCycle, string>)[createBillingCycle]}. El importe definitivo será el devuelto por el servidor.` : "El catálogo no contiene una tarifa aplicable a esta frecuencia."}</p></div>
           {createSubscriptionMutation.isError && <p role="alert" className="rounded-xl border border-[#F5C8C8] bg-[#FFF6F6] p-3 text-sm text-[#A63E4B]">No se pudo crear la suscripción: {errorMessage(createSubscriptionMutation.error)}</p>}
           <div className="flex flex-wrap justify-end gap-2 border-t border-[#EEF6FC] pt-4"><button type="button" onClick={() => setCreateOpen(false)} className="min-h-11 rounded-xl border border-[#D9ECFA] px-4 text-sm font-bold text-[#39566F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]">Cancelar</button><button type="submit" disabled={createSubscriptionMutation.isPending || !createTenantId || !createOffer || !plannedStart || createAmountEstimate === null || !Number.isFinite(createAmountEstimate) || createAmountEstimate <= 0 || tenantsQuery.isLoading || tenantsQuery.isError || plansQuery.isLoading || plansQuery.isError || bundlesQuery.isLoading || bundlesQuery.isError} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#246FC1] px-4 text-sm font-bold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]">{createSubscriptionMutation.isPending ? <><Loader2 size={16} className="animate-spin" />Creando suscripción…</> : "Crear y registrar pago inicial"}</button></div>
@@ -339,6 +357,7 @@ export function SubscriptionsPage() {
           {initialPaymentIssue?.subscriptionId === subscription.id && !subscription.payments.some((payment) => payment.payment_kind === "initial" && payment.status === "pending") && <section role="alert" className="rounded-2xl border border-[#F2D39B] bg-[#FFF9ED] p-4"><p className="font-bold text-[#8A5700]">La suscripción existe y sigue pendiente; no se pudo completar el registro del pago inicial.</p><p className="mt-1 text-sm text-[#795A27]">{initialPaymentIssue.message} No se mostrará como pagada hasta verificarlo.</p><div className="mt-3 flex flex-wrap gap-2">{initialPaymentIssue.amount && <button type="button" disabled={initialPaymentMutation.isPending} onClick={() => initialPaymentMutation.mutate({ subscriptionId: subscription.id, amount: initialPaymentIssue.amount! })} className="min-h-11 rounded-xl bg-[#246FC1] px-4 text-sm font-bold text-white disabled:opacity-50">{initialPaymentMutation.isPending ? "Reintentando…" : "Reintentar registro del pago inicial"}</button>}{initialPaymentIssue.amount && <button type="button" onClick={() => setPaymentAmount(initialPaymentIssue.amount!)} className="min-h-11 rounded-xl border border-[#D9ECFA] bg-white px-4 text-sm font-bold text-[#244A6B]">Usar importe calculado en el formulario</button>}</div></section>}
           <Card title="Cuenta y vigencia" icon={Building2}><div className="grid grid-cols-2 gap-x-4 gap-y-4"><Field label="Tenant / cuenta" value={subscription.tenant_detail?.name} /><Field label="Oferta contratada" value={subscription.plan_snapshot?.name} /><Field label="Precio congelado" value={`${formatPrice(subscription.price_snapshot, subscription.currency)} / ${cycleLabel(subscription.billing_cycle)}`} /><Field label="Estado" value={<Status value={subscription.status} />} /><Field label="Inicio del período" value={formatDate(subscription.current_period_start)} /><Field label="Fin del período" value={formatDate(subscription.current_period_end)} /><Field label="Importe del período (API)" value={formatPrice(subscription.pricing_breakdown?.amount_due, subscription.pricing_breakdown?.currency || subscription.currency)} /></div>
             <Field label="Frecuencia soportada por el backend" value={{ monthly: "Mensual", quarterly: "Trimestral", semiannual: "Semestral", yearly: "Anual" }[subscription.billing_cycle] || subscription.billing_cycle} />
+            <Field label="Facturación electrónica" value={subscription.requires_electronic_invoice === false ? "No (solo finanzas)" : "Sí (genera FE)"} />
             {subscription.plan_snapshot?.components?.length > 0 && <div className="mt-4 rounded-xl bg-[#F8FCFF] p-3"><p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#6C8398]">Componentes y condiciones guardadas</p><ul className="space-y-2">{subscription.plan_snapshot.components.map((component: Record<string, unknown>) => <li key={String(component.id)} className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-[#244A6B]">{String(component.name)} <small className="text-[#6C8398]">· v{String(component.version)}</small></span><span className="text-xs text-[#6C8398]">{String(component.plan_type)} · {component.quote_only ? "Cotización" : "Precio fijo"}</span></li>)}</ul></div>}
             {subscription.plan_snapshot?.kind === "bundle" && <p className="mt-3 text-xs text-[#6C8398]">Combo: descuento {subscription.plan_snapshot.bundle_discount_percent ?? 0}% · Las condiciones corresponden a la oferta contratada, no al catálogo actual.</p>}
           </Card>

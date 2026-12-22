@@ -176,6 +176,7 @@ export interface Subscription {
   price_snapshot: string;
   discount_percent?: string;
   auto_renew?: boolean;
+  requires_electronic_invoice?: boolean;
   whatsapp_reminders_enabled?: boolean;
   whatsapp_reminder_days?: number;
   matias_quota?: MatiasQuotaInfo;
@@ -219,6 +220,7 @@ export interface SubscriptionCreateInput {
   agreed_price?: string;
   discount_percent?: string;
   auto_renew?: boolean;
+  requires_electronic_invoice?: boolean;
   whatsapp_reminders_enabled?: boolean;
   whatsapp_reminder_days?: number;
 }
@@ -252,6 +254,7 @@ export interface SubscriptionPayment {
     tenant_phone: string;
     plan_name: string;
     billing_cycle: Subscription["billing_cycle"];
+    requires_electronic_invoice?: boolean;
   };
   period_start: string | null;
   period_end: string | null;

@@ -59,6 +59,12 @@ interface BillingSummary {
   pending_payments_amount: string;
   confirmed_payments_amount: string;
   mrr_estimate: string;
+  electronic_invoice_subscriptions_count?: number;
+  non_electronic_invoice_subscriptions_count?: number;
+  electronic_invoice_confirmed_amount?: string;
+  non_electronic_invoice_confirmed_amount?: string;
+  electronic_invoice_pending_count?: number;
+  non_electronic_invoice_pending_count?: number;
 }
 
 const PAGE_SIZE = 50;
@@ -137,6 +143,8 @@ const historyActionLabels: Record<string, string> = {
   grace_expired: "Período de gracia vencido",
   past_due: "Suscripción vencida (en mora)",
   refund_coverage_lost: "Cobertura perdida por reembolso",
+  electronic_invoice_created: "Factura electrónica generada",
+  electronic_invoice_skipped: "Sin factura electrónica (solo finanzas)",
 };
 
 const paymentMethodLabels: Record<string, string> = {
@@ -238,6 +246,7 @@ export function AdminSubscriptionsPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [einvoiceFilter, setEinvoiceFilter] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -256,8 +265,9 @@ export function AdminSubscriptionsPage() {
     const p = new URLSearchParams({ page: String(page) });
     if (search.trim()) p.set("search", search.trim());
     if (statusFilter) p.set("status", statusFilter);
+    if (einvoiceFilter) p.set("requires_electronic_invoice", einvoiceFilter);
     return p.toString();
-  }, [page, search, statusFilter]);
+  }, [page, search, statusFilter, einvoiceFilter]);
 
   const listQuery = useQuery({
     queryKey: ["subscriptions", subQueryString],
@@ -349,14 +359,25 @@ export function AdminSubscriptionsPage() {
         <KpiCard
           label="MRR estimado"
           value={summary ? formatCop(summary.mrr_estimate) : "—"}
-          sub="Ingreso mensual recurrente activo"
+          sub={
+            summary && typeof summary.non_electronic_invoice_subscriptions_count === "number"
+              ? `${summary.electronic_invoice_subscriptions_count ?? 0} con FE · ${summary.non_electronic_invoice_subscriptions_count} sin FE`
+              : "Ingreso mensual recurrente activo"
+          }
           icon={CreditCard}
           tone="blue"
         />
         <KpiCard
           label="Pagos por verificar"
           value={summary ? formatCop(summary.pending_payments_amount) : "—"}
-          sub={summary ? `${summary.pending_payments_count} cobro(s) pendientes` : undefined}
+          sub={
+            summary
+              ? typeof summary.non_electronic_invoice_pending_count === "number" &&
+                summary.non_electronic_invoice_pending_count > 0
+                ? `${summary.pending_payments_count} pendiente(s) · ${summary.non_electronic_invoice_pending_count} sin FE`
+                : `${summary.pending_payments_count} cobro(s) pendientes`
+              : undefined
+          }
           icon={Wallet}
           tone="amber"
         />
@@ -413,6 +434,11 @@ export function AdminSubscriptionsPage() {
           statusFilter={statusFilter}
           setStatusFilter={(v) => {
             setStatusFilter(v);
+            setPage(1);
+          }}
+          einvoiceFilter={einvoiceFilter}
+          setEinvoiceFilter={(v) => {
+            setEinvoiceFilter(v);
             setPage(1);
           }}
           page={page}
@@ -491,6 +517,8 @@ function SubscriptionsTab({
   setSearch,
   statusFilter,
   setStatusFilter,
+  einvoiceFilter,
+  setEinvoiceFilter,
   page,
   setPage,
   totalPages,
@@ -509,6 +537,8 @@ function SubscriptionsTab({
   setSearch: (v: string) => void;
   statusFilter: string;
   setStatusFilter: (v: string) => void;
+  einvoiceFilter: "" | "true" | "false";
+  setEinvoiceFilter: (v: "" | "true" | "false") => void;
   page: number;
   setPage: (fn: (p: number) => number) => void;
   totalPages: number;
@@ -577,7 +607,7 @@ function SubscriptionsTab({
   });
 
   const toggleMutation = useMutation({
-    mutationFn: async (patch: Partial<Pick<Subscription, "auto_renew" | "whatsapp_reminders_enabled">>) =>
+    mutationFn: async (patch: Partial<Pick<Subscription, "auto_renew" | "whatsapp_reminders_enabled" | "requires_electronic_invoice">>) =>
       (await apiClient.patch(`/subscriptions/${activeId}/`, patch)).data,
     onSuccess: async () => {
       await onRefresh(activeId);
@@ -744,7 +774,7 @@ function SubscriptionsTab({
   return (
     <div className="space-y-4">
       {/* Filters */}
-      <div className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_2px_12px_rgba(79,159,240,0.04)] md:grid-cols-[1fr_220px]">
+      <div className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_2px_12px_rgba(79,159,240,0.04)] md:grid-cols-[1fr_200px_220px]">
         <div className="relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
           <input
@@ -761,6 +791,16 @@ function SubscriptionsTab({
               {statusLabels[s]}
             </option>
           ))}
+        </select>
+        <select
+          value={einvoiceFilter}
+          onChange={(e) => setEinvoiceFilter(e.target.value as "" | "true" | "false")}
+          aria-label="Filtrar por facturación electrónica"
+          className={inputClass}
+        >
+          <option value="">FE: Todas</option>
+          <option value="true">Con factura electrónica</option>
+          <option value="false">Sin factura electrónica</option>
         </select>
       </div>
 
@@ -809,9 +849,14 @@ function SubscriptionsTab({
                       >
                         <td className="px-4 py-3.5">
                           <p className="font-bold text-[#102F4B]">{item.tenant_detail?.name || `Cuenta #${item.tenant}`}</p>
-                          <p className="text-xs text-[#6C8398]">
-                            #{item.id} {item.auto_renew ? "· Auto" : "· Manual"}
-                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#6C8398]">
+                            <span>#{item.id} {item.auto_renew ? "· Auto" : "· Manual"}</span>
+                            {item.requires_electronic_invoice === false && (
+                              <span className="inline-flex items-center rounded-full bg-[#FFF3E0] px-2 py-0.5 text-[10px] font-bold text-[#B97812]">
+                                Sin FE
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3.5">
                           <p className="font-semibold text-[#39566F]">{item.plan_snapshot?.name || "Plan"}</p>
@@ -897,7 +942,20 @@ function SubscriptionsTab({
                       </p>
                     </div>
                   </div>
-                  <StatusPill status={sub.status} map={statusStyles} labels={statusLabels} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold",
+                        sub.requires_electronic_invoice === false
+                          ? "bg-[#FFF3E0] text-[#B97812]"
+                          : "bg-[#E8F0FE] text-[#246FC1]"
+                      )}
+                    >
+                      <FileText size={12} />
+                      {sub.requires_electronic_invoice === false ? "Sin factura electrónica" : "Con factura electrónica"}
+                    </span>
+                    <StatusPill status={sub.status} map={statusStyles} labels={statusLabels} />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
@@ -933,6 +991,27 @@ function SubscriptionsTab({
                     >
                       <RefreshCw size={13} />
                       {sub.auto_renew ? "Renovación automática" : "Renovación manual"}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={toggleMutation.isPending}
+                      onClick={() =>
+                        toggleMutation.mutate({
+                          requires_electronic_invoice: !(sub.requires_electronic_invoice ?? true),
+                        })
+                      }
+                      className={cn(
+                        "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors",
+                        sub.requires_electronic_invoice === false
+                          ? "border-[#F2D39B] bg-[#FFF3E0] text-[#B97812]"
+                          : "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68]"
+                      )}
+                    >
+                      <FileText size={13} />
+                      {sub.requires_electronic_invoice === false
+                        ? "Sin factura electrónica"
+                        : "Factura electrónica activa"}
                     </button>
 
                     {sub.status === "active" && (
@@ -1389,6 +1468,16 @@ function SubscriptionsTab({
                                 {h.details.reference ? ` · Ref: ${String(h.details.reference)}` : ""}
                               </p>
                             )}
+                            {h.action === "electronic_invoice_skipped" && (
+                              <p className="text-[#B97812]">
+                                {String(h.details?.reason || "Registrado solo en finanzas, sin emitir factura electrónica.")}
+                              </p>
+                            )}
+                            {h.action === "electronic_invoice_created" && h.details?.total && (
+                              <p className="text-[#178C68]">
+                                Borrador/emisión creada por {formatCop(String(h.details.total))}
+                              </p>
+                            )}
                           </div>
                           <span className="shrink-0 text-[#6C8398]">{formatDate(h.created_at)}</span>
                         </div>
@@ -1817,9 +1906,18 @@ function PaymentsTab({
                       <p className="font-bold text-[#102F4B]">
                         {p.subscription_detail?.tenant_name || `Suscripción #${p.subscription}`}
                       </p>
-                      <p className="text-xs text-[#6C8398]">
-                        {p.subscription_detail?.plan_name || "Plan"} · #{p.subscription}
-                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#6C8398]">
+                        <span>{p.subscription_detail?.plan_name || "Plan"} · #{p.subscription}</span>
+                        {p.subscription_detail?.requires_electronic_invoice === false ? (
+                          <span className="inline-flex items-center rounded-full bg-[#FFF3E0] px-2 py-0.5 text-[10px] font-bold text-[#B97812]">
+                            Sin FE
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-bold text-[#246FC1]">
+                            FE
+                          </span>
+                        )}
+                      </div>
                     </button>
                   </td>
                   <td className="px-5 py-3.5 text-xs font-semibold text-[#39566F]">
@@ -1899,9 +1997,25 @@ function PaymentsTab({
                 verifyMutation.mutate();
               }}
             >
-              <div className="rounded-xl bg-[#F8FCFF] p-3 text-xs">
-                <span className="text-[#6C8398]">Importe:</span>{" "}
-                <strong className="text-sm text-[#102F4B]">{formatCop(reviewPayment.amount, reviewPayment.currency)}</strong>
+              <div className="rounded-xl bg-[#F8FCFF] p-3 text-xs space-y-1">
+                <p>
+                  <span className="text-[#6C8398]">Importe:</span>{" "}
+                  <strong className="text-sm text-[#102F4B]">{formatCop(reviewPayment.amount, reviewPayment.currency)}</strong>
+                </p>
+                {decision === "confirm" && (
+                  <p
+                    className={cn(
+                      "font-semibold",
+                      reviewPayment.subscription_detail?.requires_electronic_invoice === false
+                        ? "text-[#B97812]"
+                        : "text-[#178C68]"
+                    )}
+                  >
+                    {reviewPayment.subscription_detail?.requires_electronic_invoice === false
+                      ? "Solo se registrará en finanzas (sin generar ni enviar factura electrónica)."
+                      : "Al confirmar se procesará la factura electrónica según la configuración fiscal."}
+                  </p>
+                )}
               </div>
               <select
                 value={decision}
@@ -2308,6 +2422,7 @@ function CreateSubscriptionModal({
   const [agreedPrice, setAgreedPrice] = useState("");
   const [discountPercent, setDiscountPercent] = useState("0");
   const [autoRenew, setAutoRenew] = useState(true);
+  const [requiresElectronicInvoice, setRequiresElectronicInvoice] = useState(true);
 
   const activeRegisteredCompaniesQuery = useQuery({
     queryKey: ["active-registered-companies-for-subscription"],
@@ -2374,6 +2489,7 @@ function CreateSubscriptionModal({
         planned_start: new Date(`${startDate}T00:00:00`).toISOString(),
         discount_percent: (Number(discountPercent) || 0).toFixed(2),
         auto_renew: autoRenew,
+        requires_electronic_invoice: requiresElectronicInvoice,
         whatsapp_reminders_enabled: true,
         ...(agreedPrice.trim() ? { agreed_price: agreedPrice.trim() } : {}),
       };
@@ -2526,6 +2642,40 @@ function CreateSubscriptionModal({
               className="h-4 w-4 rounded border-[#D9ECFA] text-[#246FC1] focus:ring-[#246FC1]"
             />
           </div>
+
+          <label
+            htmlFor="create-sub-electronic-invoice"
+            className={cn(
+              "flex cursor-pointer items-start justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors",
+              requiresElectronicInvoice
+                ? "border-[#D9ECFA] bg-[#F8FCFF]"
+                : "border-[#F2D39B] bg-[#FFF9ED]"
+            )}
+          >
+            <div className="space-y-1">
+              <FieldLabel
+                label="Facturar electrónicamente (DIAN)"
+                hint="Si se marca, los pagos confirmados de esta suscripción y sus renovaciones generarán factura electrónica. Si se desmarca, solo contará en finanzas y no se facturará electrónicamente de aquí en adelante."
+              />
+              <p
+                className={cn(
+                  "text-[11px] font-medium",
+                  requiresElectronicInvoice ? "text-[#178C68]" : "text-[#B97812]"
+                )}
+              >
+                {requiresElectronicInvoice
+                  ? "Los cobros confirmados y renovaciones generarán factura electrónica."
+                  : "Se incluirá en finanzas, pero no generará ni enviará factura electrónica (ni en renovaciones futuras)."}
+              </p>
+            </div>
+            <input
+              id="create-sub-electronic-invoice"
+              type="checkbox"
+              checked={requiresElectronicInvoice}
+              onChange={(e) => setRequiresElectronicInvoice(e.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-[#D9ECFA] text-[#246FC1] focus:ring-[#246FC1]"
+            />
+          </label>
 
           <div className="flex justify-end gap-2 border-t border-[#EEF6FC] pt-3">
             <Button

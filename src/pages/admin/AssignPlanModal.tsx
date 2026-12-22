@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CreditCard, Loader2, MessageSquare, RefreshCw, X } from "lucide-react";
+import { CheckCircle2, CreditCard, FileText, Loader2, MessageSquare, RefreshCw, X } from "lucide-react";
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,7 @@ export function AssignPlanModal({
   const [endDate, setEndDate] = useState(() => addCycleToDateInput(todayDateInput(), "monthly"));
   const [endTouched, setEndTouched] = useState(false);
   const [autoRenew, setAutoRenew] = useState(true);
+  const [requiresElectronicInvoice, setRequiresElectronicInvoice] = useState(true);
   const [whatsappReminders, setWhatsappReminders] = useState(true);
 
   const plansQuery = useQuery({
@@ -171,6 +172,7 @@ export function AssignPlanModal({
         agreed_price: rateNum.toFixed(2),
         discount_percent: discNum.toFixed(2),
         auto_renew: autoRenew,
+        requires_electronic_invoice: requiresElectronicInvoice,
         whatsapp_reminders_enabled: whatsappReminders,
       };
 
@@ -424,6 +426,38 @@ export function AssignPlanModal({
               />
             </div>
           </div>
+
+          <label
+            htmlFor="assign-plan-electronic-invoice"
+            className={cn(
+              "flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-colors",
+              requiresElectronicInvoice
+                ? "border-[#D9ECFA] bg-[#F8FCFF]"
+                : "border-[#F2D39B] bg-[#FFF9ED]"
+            )}
+          >
+            <div className="flex items-start gap-2.5">
+              <FileText
+                size={16}
+                className={cn("mt-0.5 shrink-0", requiresElectronicInvoice ? "text-[#246FC1]" : "text-[#B97812]")}
+              />
+              <div>
+                <p className="text-xs font-bold text-[#102F4B]">Facturar electrónicamente (DIAN)</p>
+                <p className="text-[11px] text-[#6C8398]">
+                  {requiresElectronicInvoice
+                    ? "Generar factura electrónica en los pagos confirmados y renovaciones"
+                    : "Solo registrar en finanzas; no se generará ni enviará factura electrónica"}
+                </p>
+              </div>
+            </div>
+            <input
+              id="assign-plan-electronic-invoice"
+              type="checkbox"
+              checked={requiresElectronicInvoice}
+              onChange={(e) => setRequiresElectronicInvoice(e.target.checked)}
+              className="h-4 w-4 shrink-0 rounded border-[#D9ECFA] text-[#246FC1] focus:ring-[#246FC1]"
+            />
+          </label>
 
           <div className="flex items-center justify-between rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-4 py-3">
             <div className="flex items-center gap-2.5">
