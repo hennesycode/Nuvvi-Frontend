@@ -75,7 +75,15 @@ export function AdminPlansPage() {
         max_users: form.max_users,
         accountant_users: form.accountant_users,
         ...(form.category === "payroll_addon" ? { max_employees: form.max_employees } : {}),
-        ...(isNuvviPay ? { has_api_access: form.has_api_access } : {}),
+        ...(isNuvviPay
+          ? {
+              max_devices: form.max_devices,
+              max_notifications_per_month: form.max_notifications_per_month,
+              has_api_access: form.has_api_access,
+              has_voice_alerts: form.has_voice_alerts,
+              has_ios_shortcuts: form.has_ios_shortcuts,
+            }
+          : {}),
         catalog_status: "published",
         visibility: form.quote_only ? "quote" : "public",
         is_active: true,
@@ -97,7 +105,7 @@ export function AdminPlansPage() {
   return <main className="plan-catalog w-full min-w-0 space-y-6 pb-8 text-foreground">
     <header className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-[30px] font-semibold tracking-tight">Planes y precios</h1><p className="mt-1 text-sm text-muted-foreground">Crea y administra los planes publicados de NUVVI</p></div><Button onClick={() => open({ category: tab })} className="bg-[#246FC1] text-white shadow-none hover:bg-[#1b5fa8]"><Plus size={18} className="mr-2"/>Crear plan</Button></header>
     <CatalogTabs tab={tab} counts={counts} onChange={setTab}/>
-    <section id="plan-catalog-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="space-y-4">
+    <section id="plan-catalog-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="space-y-4 focus:outline-none">
       <p className="text-sm text-muted-foreground">Precios en pesos colombianos (COP). El pago anual cubre 12 meses.</p>
       {query.isLoading ? <p role="status" className="rounded-xl border bg-card p-8">Cargando planes…</p> : query.isError ? <div role="alert" className="space-y-3 rounded-xl border bg-card p-6"><p>No se pudo cargar el catálogo.</p><Button variant="outline" onClick={() => query.refetch()}>Reintentar</Button></div> : counts[tab] === 0 ? <div className="rounded-xl border bg-card p-8 text-center"><h2 className="text-lg font-semibold">Todavía no hay planes en esta categoría</h2><p className="mt-2 text-muted-foreground">Crea el primer plan para publicarlo en el catálogo.</p></div> : <div className="plan-grid">{tab === "bundles" ? bundles.map(bundle => <PlanCard key={bundle.id} bundle={bundle} onEdit={() => open({ category: tab, bundle })}/>) : [...current.filter(p => !p.quote_only && p.plan_type !== "enterprise"), ...current.filter(p => p.quote_only || p.plan_type === "enterprise")].map(plan => <PlanCard key={plan.id} plan={plan} onEdit={() => open({ category: tab, plan })}/>)}</div>}
     </section>

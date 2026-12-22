@@ -8,12 +8,25 @@ export interface NuvviPaySubscription {
   status: string;
   status_label: string;
   plan_name: string;
+  plan_type?: string;
+  is_nuvvipay_only?: boolean;
   billing_cycle: string;
   current_period_start: string | null;
   current_period_end: string | null;
   auto_renew?: boolean;
   is_active: boolean;
   access_covered: boolean;
+  limits?: {
+    max_devices: number | null;
+    max_notifications_per_month: number | null;
+    used_devices: number;
+    used_notifications_month: number;
+  };
+  features?: {
+    voice_alerts: boolean;
+    ios_shortcuts: boolean;
+    api_access: boolean;
+  };
   reason: string;
 }
 

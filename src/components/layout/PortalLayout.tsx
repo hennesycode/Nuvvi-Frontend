@@ -58,11 +58,14 @@ export interface PortalContextData {
     id: number;
     status: string;
     plan_name: string;
+    plan_type?: string;
+    is_nuvvipay_only?: boolean;
     billing_cycle: string;
     current_period_start: string;
     current_period_end: string;
     price_snapshot: string;
     auto_renew: boolean;
+    effective_permissions?: Record<string, any>;
     effective_limits: Record<string, any>;
     quota: {
       assigned_documents: number;
@@ -176,6 +179,7 @@ function PortalNavList({
   pathname,
   onNavigate,
   canCreate,
+  nuvvipayOnly,
   query,
   onQueryChange,
   searchRef,
@@ -185,6 +189,7 @@ function PortalNavList({
   pathname: string;
   onNavigate: (to: string) => void;
   canCreate?: boolean;
+  nuvvipayOnly?: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   searchRef?: RefObject<HTMLInputElement>;
@@ -192,6 +197,7 @@ function PortalNavList({
 }) {
   const tokens = normalizeNavText(query).split(/\s+/).filter(Boolean);
   const sections = portalSections
+    .filter((section) => !nuvvipayOnly || section.title === "NuvviPay")
     .map((section) => ({
       ...section,
       items: section.items
@@ -353,7 +359,23 @@ export function PortalLayout() {
 
   const activeCompany = contextQuery.data?.active_company ?? null;
   const companies = contextQuery.data?.companies ?? [];
-  const canCreateInvoices = ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(activeCompany?.role_label || "");
+  const subscription = contextQuery.data?.subscription ?? null;
+  const isNuvviPayOnly = Boolean(
+    subscription?.is_nuvvipay_only ||
+      subscription?.plan_type === "nuvvipay" ||
+      subscription?.effective_permissions?.nuvvipay_only,
+  );
+  const canCreateInvoices =
+    !isNuvviPayOnly && ["Titular", "Owner", "Admin", "Accountant", "Seller"].includes(activeCompany?.role_label || "");
+
+  const isAllowedNuvviPayRoute =
+    location.pathname.startsWith("/app/nuvvipay") || location.pathname === "/app/perfil";
+
+  useEffect(() => {
+    if (isNuvviPayOnly && !isAllowedNuvviPayRoute) {
+      navigate("/app/nuvvipay/movimientos", { replace: true });
+    }
+  }, [isAllowedNuvviPayRoute, isNuvviPayOnly, navigate]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -379,7 +401,7 @@ export function PortalLayout() {
         )}
       >
         <div className="flex items-center h-16 px-4 border-b border-[#D9ECFA] gap-3">
-          <button onClick={() => navigate("/app/dashboard")} className="shrink-0">
+          <button onClick={() => navigate(isNuvviPayOnly ? "/app/nuvvipay/movimientos" : "/app/dashboard")} className="shrink-0">
             <img src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="h-8 w-8" />
           </button>
           {!collapsed && <span className="text-[#102F4B] font-bold text-sm font-manrope">NUVVI</span>}
@@ -403,6 +425,7 @@ export function PortalLayout() {
             navigate(to);
           }}
           canCreate={canCreateInvoices}
+          nuvvipayOnly={isNuvviPayOnly}
           query={navQuery}
           onQueryChange={setNavQuery}
           searchRef={desktopSearchRef}
@@ -462,6 +485,7 @@ export function PortalLayout() {
                   setMobileOpen(false);
                 }}
                 canCreate={canCreateInvoices}
+                nuvvipayOnly={isNuvviPayOnly}
                 query={navQuery}
                 onQueryChange={setNavQuery}
                 searchRef={mobileSearchRef}
@@ -579,7 +603,13 @@ export function PortalLayout() {
         </header>
 
         <main className="flex-1 overflow-y-auto p-5 lg:p-6">
-          <Outlet context={{ portal: contextQuery.data, isLoading: contextQuery.isLoading }} />
+          {isNuvviPayOnly && !isAllowedNuvviPayRoute ? (
+            <div className="mx-auto max-w-xl rounded-3xl border border-[#D9ECFA] bg-white p-8 text-center">
+              <p className="font-manrope text-sm font-bold text-[#102F4B]">Redirigiendo a NuvviPay…</p>
+            </div>
+          ) : (
+            <Outlet context={{ portal: contextQuery.data, isLoading: contextQuery.isLoading }} />
+          )}
         </main>
       </div>
     </div>

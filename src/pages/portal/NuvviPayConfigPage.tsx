@@ -368,8 +368,20 @@ export function NuvviPayConfigPage() {
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">Dispositivos</p>
-                <p className="mt-1 font-manrope text-xl font-extrabold tabular-nums">{onlineDevices}/{stats.active_devices}</p>
-                <p className="text-[11px] font-semibold text-white/60">en línea</p>
+                <p className="mt-1 font-manrope text-xl font-extrabold tabular-nums">
+                  {onlineDevices}/{stats.active_devices}
+                  {subscription.limits?.max_devices !== null && subscription.limits?.max_devices !== undefined && (
+                    <span className="ml-1 text-xs font-semibold text-white/60">
+                      (máx. {subscription.limits.max_devices})
+                    </span>
+                  )}
+                </p>
+                <p className="text-[11px] font-semibold text-white/60">
+                  {subscription.limits?.max_notifications_per_month !== null &&
+                  subscription.limits?.max_notifications_per_month !== undefined
+                    ? `${subscription.limits.used_notifications_month}/${subscription.limits.max_notifications_per_month} avisos mes`
+                    : "en línea"}
+                </p>
               </div>
             </div>
           </div>

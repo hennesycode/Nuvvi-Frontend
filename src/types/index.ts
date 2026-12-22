@@ -62,12 +62,16 @@ export interface Plan {
   max_branches: number | null;
   max_documents_per_month: number | null;
   max_employees: number | null;
+  max_devices?: number | null;
+  max_notifications_per_month?: number | null;
   requires_base_plan: boolean;
   certificate_included_annual: boolean;
   support_level: "standard" | "priority" | "custom";
   has_inventory: boolean;
   has_cash_register: boolean;
   has_api_access: boolean;
+  has_voice_alerts?: boolean;
+  has_ios_shortcuts?: boolean;
   commercial_status: "legacy" | "proposal" | "approved";
   tax_validation_status: "unknown" | "pending" | "validated";
   tax_validation_note: string;

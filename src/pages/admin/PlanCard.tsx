@@ -19,6 +19,31 @@ export function LimitsSummary({ plan }: { plan: Plan }) {
   if (isNuvviPay) {
     return (
       <ul className="space-y-2 text-sm">
+        <li className="inline-flex w-fit rounded-full bg-[#EDF8FF] px-2.5 py-0.5 text-xs font-semibold text-[#246FC1]">
+          Solo acceso a NuvviPay
+        </li>
+        <li className="flex items-start gap-2">
+          <UsersRound size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+          <span>
+            Dispositivos:{" "}
+            <b>
+              {plan.max_devices === null || plan.max_devices === undefined
+                ? "Ilimitados"
+                : plan.max_devices.toLocaleString("es-CO")}
+            </b>
+          </span>
+        </li>
+        <li className="flex items-start gap-2">
+          <FileText size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+          <span>
+            Notificaciones / mes:{" "}
+            <b>
+              {plan.max_notifications_per_month === null || plan.max_notifications_per_month === undefined
+                ? "Ilimitadas"
+                : plan.max_notifications_per_month.toLocaleString("es-CO")}
+            </b>
+          </span>
+        </li>
         {plan.max_users !== null && (
           <li className="flex items-start gap-2">
             <UsersRound size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
@@ -29,7 +54,31 @@ export function LimitsSummary({ plan }: { plan: Plan }) {
           </li>
         )}
         <li className="flex items-start gap-2">
-          <Check size={18} className="mt-0.5 shrink-0 text-emerald-800" />
+          {plan.has_voice_alerts === false ? (
+            <Minus size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <Check size={18} className="mt-0.5 shrink-0 text-emerald-800" />
+          )}
+          <span>
+            Voz neuronal: <b>{plan.has_voice_alerts === false ? "No incluido" : "Incluido"}</b>
+          </span>
+        </li>
+        <li className="flex items-start gap-2">
+          {plan.has_ios_shortcuts === false ? (
+            <Minus size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <Check size={18} className="mt-0.5 shrink-0 text-emerald-800" />
+          )}
+          <span>
+            Atajos iPhone: <b>{plan.has_ios_shortcuts === false ? "No incluido" : "Incluido"}</b>
+          </span>
+        </li>
+        <li className="flex items-start gap-2">
+          {plan.has_api_access ? (
+            <Check size={18} className="mt-0.5 shrink-0 text-emerald-800" />
+          ) : (
+            <Minus size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
+          )}
           <span>
             API, WSS y Webhooks: <b>{plan.has_api_access ? "Incluido" : "No incluido"}</b>
           </span>
