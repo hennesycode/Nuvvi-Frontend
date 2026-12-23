@@ -110,12 +110,14 @@ function SidebarNavList({
             return (
               <button
                 key={item.to}
+                type="button"
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => onNavigate(item.to)}
                 className={cn(
-                  "flex items-center gap-3 w-full rounded-xl text-sm font-medium transition-all duration-200",
+                  "flex items-center gap-3 w-full rounded-xl text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1 [@media(pointer:coarse)]:min-h-11",
                   collapsed ? "justify-center px-0 py-3" : "px-3 py-2.5",
                   isActive
-                    ? "bg-[#E8F0FE] text-[#246FC1]"
+                    ? "bg-[#E8F0FE] text-[#246FC1] font-semibold"
                     : "text-[#39566F] hover:bg-[#F8FCFF] hover:text-[#102F4B]"
                 )}
                 title={collapsed ? item.label : undefined}
@@ -179,8 +181,10 @@ export function AdminLayout() {
             <span className="text-[#102F4B] font-bold text-sm font-manrope">NUVVI</span>
           )}
           <button
+            type="button"
+            aria-label={collapsed ? "Expandir menú lateral" : "Contraer menú lateral"}
             onClick={() => setCollapsed(!collapsed)}
-            className={`ml-auto p-1 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF] transition-colors ${collapsed ? "rotate-180 mx-auto" : ""}`}
+            className={`ml-auto p-1.5 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] ${collapsed ? "rotate-180 mx-auto" : ""}`}
           >
             <ChevronDown size={16} className={`${collapsed ? "-rotate-90" : "rotate-90"}`} />
           </button>
@@ -231,8 +235,13 @@ export function AdminLayout() {
                   <img src="/logo-favicon-nuvvi.png" alt="Nuvvi" className="h-8 w-8" />
                   <span className="text-[#102F4B] font-bold text-sm font-manrope">NUVVI</span>
                 </div>
-                <button onClick={() => setMobileOpen(false)} className="p-2 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF]">
-                  <X size={20} />
+                <button
+                  type="button"
+                  aria-label="Cerrar menú"
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#6C8398] hover:bg-[#F8FCFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]"
+                >
+                  <X size={20} aria-hidden="true" />
                 </button>
               </div>
               <SidebarNavList
@@ -256,18 +265,24 @@ export function AdminLayout() {
 
       {/* Main content */}
       <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
-        <header className="flex items-center justify-between h-16 px-5 border-b border-[#D9ECFA] bg-white shrink-0">
+        <header className="flex items-center justify-between h-16 px-4 sm:px-6 border-b border-[#D9ECFA] bg-white shrink-0">
           <button
+            type="button"
+            aria-label="Abrir menú de navegación"
             onClick={() => setMobileOpen(true)}
-            className="p-2 rounded-lg text-[#39566F] hover:bg-[#F8FCFF] lg:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#39566F] hover:bg-[#F8FCFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] lg:hidden"
           >
-            <Menu size={20} />
+            <Menu size={20} aria-hidden="true" />
           </button>
           <div />
-          <div className="flex items-center gap-3">
-            <button className="p-2 rounded-lg text-[#6C8398] hover:bg-[#F8FCFF] transition-colors relative">
-              <Bell size={18} />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#C94455]" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              aria-label="Notificaciones"
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl text-[#6C8398] hover:bg-[#F8FCFF] transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+            >
+              <Bell size={18} aria-hidden="true" />
+              <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#C94455]" />
             </button>
             <div ref={userMenuRef} className="relative border-l border-[#D9ECFA] pl-3">
               <button
@@ -314,7 +329,7 @@ export function AdminLayout() {
             </div>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto bg-background p-4 md:p-8">
+        <main className="flex-1 overflow-y-auto bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>

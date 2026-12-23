@@ -39,9 +39,9 @@ const OVERALL_BADGE: Record<string, { label: string; cls: string }> = {
 };
 
 const btnPrimary =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1F5FA8] disabled:opacity-50";
+  "inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1F5FA8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1 disabled:opacity-50 [@media(pointer:coarse)]:min-h-11";
 const btnSecondary =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2 text-xs font-bold text-[#246FC1] transition hover:bg-[#F8FCFF] disabled:opacity-40";
+  "inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2 text-xs font-bold text-[#246FC1] transition hover:bg-[#F8FCFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1 disabled:opacity-40 [@media(pointer:coarse)]:min-h-11";
 
 export function AdminDianPanel() {
   const [search, setSearch] = useState("");
@@ -171,82 +171,135 @@ export function AdminDianPanel() {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4">
-        <div className="relative min-w-[240px] flex-1">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:p-4">
+        <div className="relative min-w-0">
+          <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar empresa o NIT..."
-            className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-white pl-9 pr-3 text-sm text-[#102F4B] focus:border-[#246FC1] focus:outline-none"
+            aria-label="Buscar empresa o NIT"
+            className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm text-[#102F4B] outline-none focus-visible:border-[#246FC1] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#246FC1]/20 [@media(pointer:coarse)]:min-h-11"
           />
         </div>
         <select
           value={envFilter}
           onChange={(e) => setEnvFilter(e.target.value)}
-          className="h-10 rounded-xl border border-[#D9ECFA] bg-white px-3 text-xs font-bold text-[#102F4B]"
+          aria-label="Filtrar ambiente DIAN"
+          className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-xs font-bold text-[#102F4B] outline-none focus-visible:border-[#246FC1] focus-visible:ring-2 focus-visible:ring-[#246FC1]/20 sm:w-auto [@media(pointer:coarse)]:min-h-11"
         >
           <option value="">Todos los ambientes</option>
           <option value="production">Producción</option>
           <option value="sandbox">Sandbox</option>
         </select>
         <button type="button" onClick={() => overviewQuery.refetch()} className={btnSecondary}>
-          <RefreshCw size={14} /> Actualizar
+          <RefreshCw size={14} aria-hidden="true" /> Actualizar
         </button>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-[#D9ECFA] bg-white">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#EEF6FC] bg-[#F8FCFF] text-[10px] font-bold uppercase text-[#6C8398]">
-            <tr>
-              <th className="p-3.5">Empresa</th>
-              <th className="p-3.5">Ambiente</th>
-              <th className="p-3.5">MATIAS</th>
-              <th className="p-3.5">Certificado</th>
-              <th className="p-3.5">Software</th>
-              <th className="p-3.5">Habilitación</th>
-              <th className="p-3.5">Resolución</th>
-              <th className="p-3.5">Cupo</th>
-              <th className="p-3.5">Estado</th>
-              <th className="p-3.5 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#EEF6FC]">
-            {rows.map((r) => {
-              const badge = OVERALL_BADGE[r.overall_status] || OVERALL_BADGE.configuring;
-              return (
-                <tr key={r.company_id} className="hover:bg-[#F8FCFF]">
-                  <td className="p-3.5">
-                    <p className="font-bold text-[#102F4B]">{r.company_name}</p>
-                    <p className="text-[11px] text-[#6C8398]">NIT {r.nit}</p>
-                  </td>
-                  <td className="p-3.5 font-semibold text-[#39566F]">{r.environment}</td>
-                  <td className="p-3.5">{r.matias_linked ? <span className="font-bold text-[#178C68]">Vinculada</span> : <span className="text-[#9B2C3F]">Pendiente</span>}</td>
-                  <td className="p-3.5 text-[#39566F]">{r.certificate.status}</td>
-                  <td className="p-3.5 text-[#39566F]">{r.software_id ? `#${r.software_id}` : "—"}</td>
-                  <td className="p-3.5 font-semibold text-[#102F4B]">{r.progress_done}/{r.progress_total}</td>
-                  <td className="p-3.5 text-[#39566F]">{r.numbering_count > 0 ? `${r.numbering_count} activa(s)` : "Pendiente"}</td>
-                  <td className="p-3.5 text-[#39566F]">{r.quota.available}/{r.quota.quota}</td>
-                  <td className="p-3.5">
-                    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}>
-                      {badge.label}
-                    </span>
-                  </td>
-                  <td className="p-3.5 text-right">
-                    <button type="button" onClick={() => setSelectedId(r.company_id)} className={btnSecondary} title="Ver checklist DIAN">
-                      <Eye size={13} /> Revisar
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-            {!overviewQuery.isLoading && rows.length === 0 && (
+      <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Resumen de habilitación DIAN"
+          className="hidden overflow-x-auto md:block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1]"
+        >
+          <table className="w-full min-w-[820px] text-left text-xs">
+            <thead className="border-b border-[#EEF6FC] bg-[#F8FCFF] text-[10px] font-bold uppercase text-[#6C8398]">
               <tr>
-                <td colSpan={10} className="p-8 text-center text-sm text-[#6C8398]">Sin empresas para los filtros seleccionados.</td>
+                <th scope="col" className="p-3.5">Empresa</th>
+                <th scope="col" className="p-3.5">Ambiente</th>
+                <th scope="col" className="p-3.5">MATIAS</th>
+                <th scope="col" className="p-3.5">Certificado</th>
+                <th scope="col" className="p-3.5">Software</th>
+                <th scope="col" className="p-3.5">Habilitación</th>
+                <th scope="col" className="p-3.5">Resolución</th>
+                <th scope="col" className="p-3.5">Cupo</th>
+                <th scope="col" className="p-3.5">Estado</th>
+                <th scope="col" className="p-3.5 text-right">Acciones</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[#EEF6FC]">
+              {rows.map((r) => {
+                const badge = OVERALL_BADGE[r.overall_status] || OVERALL_BADGE.configuring;
+                return (
+                  <tr key={r.company_id} className="hover:bg-[#F8FCFF]">
+                    <td className="p-3.5">
+                      <p className="font-bold text-[#102F4B]">{r.company_name}</p>
+                      <p className="text-[11px] tabular-nums text-[#6C8398]">NIT {r.nit}</p>
+                    </td>
+                    <td className="whitespace-nowrap p-3.5 font-semibold text-[#39566F]">{r.environment}</td>
+                    <td className="whitespace-nowrap p-3.5">{r.matias_linked ? <span className="font-bold text-[#178C68]">Vinculada</span> : <span className="text-[#9B2C3F]">Pendiente</span>}</td>
+                    <td className="whitespace-nowrap p-3.5 text-[#39566F]">{r.certificate.status}</td>
+                    <td className="whitespace-nowrap p-3.5 tabular-nums text-[#39566F]">{r.software_id ? `#${r.software_id}` : "—"}</td>
+                    <td className="whitespace-nowrap p-3.5 font-semibold tabular-nums text-[#102F4B]">{r.progress_done}/{r.progress_total}</td>
+                    <td className="whitespace-nowrap p-3.5 text-[#39566F]">{r.numbering_count > 0 ? `${r.numbering_count} activa(s)` : "Pendiente"}</td>
+                    <td className="whitespace-nowrap p-3.5 tabular-nums text-[#39566F]">{r.quota.available}/{r.quota.quota}</td>
+                    <td className="p-3.5">
+                      <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+                    </td>
+                    <td className="p-3.5 text-right">
+                      <button type="button" onClick={() => setSelectedId(r.company_id)} className={btnSecondary} title="Ver checklist DIAN">
+                        <Eye size={13} aria-hidden="true" /> Revisar
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!overviewQuery.isLoading && rows.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="p-8 text-center text-sm text-[#6C8398]">Sin empresas para los filtros seleccionados.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile cards for DIAN overview */}
+        <div className="divide-y divide-[#EEF6FC] md:hidden">
+          {rows.map((r) => {
+            const badge = OVERALL_BADGE[r.overall_status] || OVERALL_BADGE.configuring;
+            return (
+              <article key={r.company_id} className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[#102F4B]">{r.company_name}</h3>
+                    <p className="text-xs tabular-nums text-[#6C8398]">NIT {r.nit} · {r.environment}</p>
+                  </div>
+                  <span className={`inline-flex shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}>
+                    {badge.label}
+                  </span>
+                </div>
+                <dl className="grid grid-cols-2 gap-2 rounded-xl bg-[#F8FCFF] p-3 text-xs">
+                  <div>
+                    <dt className="text-[10px] font-semibold uppercase text-[#6C8398]">MATIAS</dt>
+                    <dd className="font-bold">{r.matias_linked ? <span className="text-[#178C68]">Vinculada</span> : <span className="text-[#9B2C3F]">Pendiente</span>}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold uppercase text-[#6C8398]">Habilitación</dt>
+                    <dd className="font-bold tabular-nums text-[#102F4B]">{r.progress_done}/{r.progress_total}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold uppercase text-[#6C8398]">Certificado</dt>
+                    <dd className="text-[#39566F]">{r.certificate.status}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold uppercase text-[#6C8398]">Cupo</dt>
+                    <dd className="tabular-nums text-[#39566F]">{r.quota.available}/{r.quota.quota}</dd>
+                  </div>
+                </dl>
+                <button type="button" onClick={() => setSelectedId(r.company_id)} className={`${btnSecondary} w-full`}>
+                  <Eye size={14} aria-hidden="true" /> Revisar checklist DIAN
+                </button>
+              </article>
+            );
+          })}
+          {!overviewQuery.isLoading && rows.length === 0 && (
+            <p className="p-6 text-center text-sm text-[#6C8398]">Sin empresas para los filtros seleccionados.</p>
+          )}
+        </div>
       </div>
 
       <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
@@ -355,7 +408,12 @@ export function AdminDianPanel() {
             No hay solicitudes de revisión fiscal registradas.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Solicitudes de revisión fiscal"
+            className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1]"
+          >
             <table className="w-full divide-y divide-[#EEF6FC] text-xs">
               <thead className="bg-[#F8FCFF] text-left font-semibold uppercase text-[#5B7690]">
                 <tr>

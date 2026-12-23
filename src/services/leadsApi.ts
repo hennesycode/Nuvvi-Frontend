@@ -229,4 +229,7 @@ export const leadsAdminApi = {
     const { data } = await apiClient.post<LeadDetail>(`/leads/${id}/notes/`, payload);
     return data;
   },
+  async remove(id: string) {
+    await apiClient.delete(`/leads/${id}/`);
+  },
 };

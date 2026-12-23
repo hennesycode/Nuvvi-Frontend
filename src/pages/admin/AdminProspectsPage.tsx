@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   Building2,
   CalendarClock,
   Check,
@@ -11,6 +12,8 @@ import {
   Clock,
   Copy,
   Eye,
+  FilterX,
+  Loader2,
   Mail,
   MessageCircle,
   Phone,
@@ -19,6 +22,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -67,10 +71,18 @@ const PAYROLL_SIZE_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
-  comenzar: "Formulario /comenzar",
-  cotizacion_empresarial: "Cotización empresarial",
+  comenzar: "/comenzar",
+  cotizacion_empresarial: "Cotización",
   contacto_web: "Contacto web",
-  landing_nomina: "Landing nómina",
+  landing_nomina: "Nómina",
+};
+
+const apiErrorMessage = (error: unknown, fallback: string) => {
+  const err = error as { response?: { data?: { detail?: string } }; message?: string };
+  if (typeof err?.response?.data?.detail === "string" && err.response.data.detail.trim()) {
+    return err.response.data.detail;
+  }
+  return fallback;
 };
 
 const statusMeta = (status: LeadStatus) =>
@@ -97,14 +109,16 @@ const formatDateTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("es-CO", {
+  const formatted = new Intl.DateTimeFormat("es-CO", {
     timeZone: "America/Bogota",
     day: "2-digit",
     month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: true,
   }).format(date);
+  return formatted.replace(/\s*a\.\s*m\./i, " a.m.").replace(/\s*p\.\s*m\./i, " p.m.").replace(" de ", " ");
 };
 
 const toDatetimeLocal = (iso: string | null | undefined) => {
@@ -125,12 +139,140 @@ const whatsappLink = (phone: string, firstName: string) => {
   return `https://wa.me/${full}?text=${text}`;
 };
 
+function IconActionButton({
+  title,
+  icon,
+  onClick,
+  tone = "blue",
+  disabled = false,
+  className,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  tone?: "blue" | "green" | "danger" | "neutral";
+  disabled?: boolean;
+  className?: string;
+}) {
+  const tones = {
+    blue: "border-[#BFDDFB] bg-[#EDF8FF] text-[#246FC1] hover:border-[#246FC1] hover:bg-[#246FC1] hover:text-white",
+    green: "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] hover:border-[#178C68] hover:bg-[#178C68] hover:text-white",
+    danger: "border-[#F5C6CB] bg-[#FFF1F3] text-[#C94455] hover:border-[#C94455] hover:bg-[#C94455] hover:text-white",
+    neutral: "border-[#D9ECFA] bg-white text-[#39566F] hover:border-[#4F9FF0] hover:bg-[#EDF8FF] hover:text-[#246FC1]",
+  };
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45 [@media(hover:hover)]:hover:-translate-y-px [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+        tones[tone],
+        className,
+      )}
+    >
+      {icon}
+    </button>
+  );
+}
+
+function DeleteLeadModal({
+  lead,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  lead: LeadSummaryItem | LeadDetail | null;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal
+      open={Boolean(lead)}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      size="sm"
+      busy={busy}
+      title="Eliminar prospecto"
+      description="Esta acción no se puede deshacer."
+      icon={<Trash2 size={18} className="text-[#C94455]" />}
+      footer={
+        <div className="flex w-full items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+            className="min-h-10 rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || !lead}
+            onClick={onConfirm}
+            className="min-h-10 gap-1.5 rounded-xl bg-[#C94455] text-white hover:bg-[#A83242]"
+          >
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+            {busy ? "Eliminando..." : "Sí, eliminar"}
+          </Button>
+        </div>
+      }
+    >
+      {lead && (
+        <div className="space-y-3 text-sm text-[#39566F]">
+          <div className="flex items-start gap-3 rounded-2xl border border-[#F5C6CB] bg-[#FFF5F6] p-3.5 text-[#9B2C3F]">
+            <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-bold">¿Seguro que deseas eliminar este prospecto?</p>
+              <p className="text-xs leading-relaxed">
+                Se eliminará su registro y toda su bitácora de seguimiento. Si llegó a generar una orden de pago, esa orden se conservará intacta.
+              </p>
+            </div>
+          </div>
+
+          <dl className="space-y-1.5 rounded-xl border border-[#EEF6FC] bg-[#F8FCFF] p-3 text-xs">
+            <div className="flex justify-between gap-2">
+              <dt className="font-semibold text-[#6C8398]">Prospecto</dt>
+              <dd className="truncate font-bold text-[#102F4B]">{lead.full_name || "Sin nombre"}</dd>
+            </div>
+            {lead.company_name && (
+              <div className="flex justify-between gap-2">
+                <dt className="font-semibold text-[#6C8398]">Empresa</dt>
+                <dd className="truncate font-semibold text-[#102F4B]">{lead.company_name}</dd>
+              </div>
+            )}
+            {lead.email && (
+              <div className="flex justify-between gap-2">
+                <dt className="font-semibold text-[#6C8398]">Correo</dt>
+                <dd className="truncate text-[#39566F]">{lead.email}</dd>
+              </div>
+            )}
+            {lead.document_display && (
+              <div className="flex justify-between gap-2">
+                <dt className="font-semibold text-[#6C8398]">Documento</dt>
+                <dd className="tabular-nums text-[#39566F]">{lead.document_display}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 function LeadManageModal({
   leadId,
   onClose,
+  onRequestDelete,
 }: {
   leadId: string | null;
   onClose: () => void;
+  onRequestDelete: (lead: LeadDetail) => void;
 }) {
   const queryClient = useQueryClient();
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -181,8 +323,8 @@ function LeadManageModal({
       setDraftFollowup("");
       inventoryToast.success("Seguimiento actualizado correctamente.");
     },
-    onError: () => {
-      inventoryToast.error("No pudimos actualizar el seguimiento del prospecto.");
+    onError: (error) => {
+      inventoryToast.error("No se pudo actualizar", apiErrorMessage(error, "No pudimos actualizar el seguimiento del prospecto."));
     },
   });
 
@@ -199,10 +341,10 @@ function LeadManageModal({
       setNoteText("");
       setDraftStatus("");
       setDraftFollowup("");
-      inventoryToast.success("Registro añadido a la bitácora.");
+      inventoryToast.success("Bitácora actualizada", "El registro fue añadido correctamente.");
     },
-    onError: () => {
-      inventoryToast.error("No pudimos guardar la nota.");
+    onError: (error) => {
+      inventoryToast.error("No se pudo guardar", apiErrorMessage(error, "No pudimos guardar la nota en la bitácora."));
     },
   });
 
@@ -210,9 +352,10 @@ function LeadManageModal({
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(key);
+      inventoryToast.success("Copiado", `${key === "email" ? "Correo" : "Teléfono"} copiado al portapapeles.`);
       window.setTimeout(() => setCopiedField(null), 1500);
     } catch {
-      inventoryToast.error("No se pudo copiar al portapapeles.");
+      inventoryToast.error("Error al copiar", "No se pudo copiar al portapapeles.");
     }
   };
 
@@ -234,19 +377,30 @@ function LeadManageModal({
       }
       icon={<UserPlus size={20} />}
       footer={
-        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[#6C8398]">
-            Los cambios quedan registrados en la bitácora con fecha y responsable.
-          </p>
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {lead && (
+              <IconActionButton
+                title="Eliminar prospecto"
+                tone="danger"
+                disabled={isBusy}
+                onClick={() => onRequestDelete(lead)}
+                icon={<Trash2 size={16} aria-hidden="true" />}
+              />
+            )}
+            <p className="hidden text-xs text-[#6C8398] sm:block">
+              Los cambios quedan registrados en la bitácora.
+            </p>
+          </div>
           <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy} className="min-h-10 rounded-xl border-[#D9ECFA]">
               Cerrar
             </Button>
             <Button
               type="button"
               onClick={() => updateMutation.mutate()}
               disabled={!lead || isBusy}
-              className="bg-[#246FC1] text-white hover:bg-[#1B59A1]"
+              className="min-h-10 rounded-xl bg-[#246FC1] text-white hover:bg-[#1B59A1]"
             >
               {updateMutation.isPending ? "Guardando..." : "Guardar seguimiento"}
             </Button>
@@ -524,9 +678,15 @@ function LeadManageModal({
               />
               <Button
                 type="button"
-                onClick={() => noteMutation.mutate()}
-                disabled={!noteText.trim() || isBusy}
-                className="w-full bg-[#102F4B] text-white hover:bg-[#1B4266]"
+                onClick={() => {
+                  if (!noteText.trim()) {
+                    inventoryToast.warning("Campo requerido", "Escribe una nota o detalle del contacto antes de guardar.");
+                    return;
+                  }
+                  noteMutation.mutate();
+                }}
+                disabled={isBusy}
+                className="w-full rounded-xl bg-[#102F4B] text-white hover:bg-[#1B4266]"
               >
                 <Send size={14} className="mr-1.5" />
                 {noteMutation.isPending ? "Guardando..." : "Registrar en bitácora"}
@@ -540,12 +700,14 @@ function LeadManageModal({
 }
 
 export function AdminProspectsPage() {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [page, setPage] = useState(1);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LeadSummaryItem | LeadDetail | null>(null);
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), page_size: "20" });
@@ -572,6 +734,27 @@ export function AdminProspectsPage() {
   const total = listQuery.data?.count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 20));
   const summary = summaryQuery.data;
+  const hasFilters = Boolean(search.trim() || statusFilter || stageFilter || sourceFilter);
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => leadsAdminApi.remove(id),
+    onSuccess: async (_data, deletedId) => {
+      const targetName = deleteTarget?.company_name || deleteTarget?.full_name || "El prospecto";
+      setDeleteTarget(null);
+      if (selectedLeadId === deletedId) setSelectedLeadId(null);
+      if (leads.length === 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-leads"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-leads-summary"] }),
+      ]);
+      inventoryToast.success("Prospecto eliminado", `${targetName} fue eliminado correctamente.`);
+    },
+    onError: (error) => {
+      inventoryToast.error("Error al eliminar", apiErrorMessage(error, "No pudimos eliminar el prospecto. Intenta nuevamente."));
+    },
+  });
 
   const resetFilters = () => {
     setSearch("");
@@ -631,44 +814,42 @@ export function AdminProspectsPage() {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
-      className="space-y-6"
+      className="mx-auto w-full max-w-[1520px] space-y-4 sm:space-y-5"
     >
       {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#A7E6D1] bg-[#EBFBF5] px-3 py-1 text-[11px] font-bold text-[#178C68]">
-            <span className="h-2 w-2 rounded-full bg-[#178C68] animate-pulse" />
-            En tiempo real · {summary?.today ?? 0} hoy
-          </div>
-          <h1 className="mt-2 font-manrope text-2xl font-extrabold text-[#102F4B]">
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-manrope text-xl font-extrabold tracking-tight text-[#102F4B] [text-wrap:balance] sm:text-2xl">
             Gestión de prospectos
           </h1>
-          <p className="mt-1 text-sm text-[#6C8398]">
-            Seguimiento en tiempo real de interesados, formularios web y solicitudes pendientes.
+          <p className="mt-1 text-xs text-[#6C8398] [text-wrap:pretty] sm:text-sm">
+            Seguimiento de interesados, formularios web y solicitudes pendientes.
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
+        <IconActionButton
+          title="Actualizar prospectos"
+          tone="blue"
+          disabled={listQuery.isFetching || summaryQuery.isFetching}
           onClick={() => {
             void listQuery.refetch();
             void summaryQuery.refetch();
           }}
-          className="self-start border-[#D9ECFA] bg-white text-[#246FC1] hover:bg-[#EDF8FF] lg:self-end"
-        >
-          <RefreshCw
-            size={15}
-            className={cn("mr-1.5", (listQuery.isFetching || summaryQuery.isFetching) && "animate-spin")}
-          />
-          Actualizar
-        </Button>
-      </div>
+          className="min-h-10 min-w-10"
+          icon={
+            <RefreshCw
+              size={17}
+              aria-hidden="true"
+              className={cn((listQuery.isFetching || summaryQuery.isFetching) && "animate-spin")}
+            />
+          }
+        />
+      </header>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {/* KPI Strip: 2 cols mobile -> 3 cols tablet/laptop (zero truncation!) -> 6 cols ultrawide */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 2xl:grid-cols-6">
         {kpis.map((kpi) => {
-          const active = statusFilter === kpi.status && (kpi.status !== "" || statusFilter === "");
+          const active = statusFilter === kpi.status && kpi.status !== "";
           const Icon = kpi.icon;
           return (
             <button
@@ -679,18 +860,18 @@ export function AdminProspectsPage() {
                 setPage(1);
               }}
               className={cn(
-                "flex items-center gap-3 rounded-2xl border bg-white p-3.5 text-left transition hover:border-[#4F9FF0]",
-                active && kpi.status !== ""
-                  ? "border-[#246FC1] ring-2 ring-[#246FC1]/12"
+                "flex min-w-0 items-center gap-3 rounded-2xl border bg-white px-3.5 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1 hover:border-[#4F9FF0]",
+                active
+                  ? "border-[#246FC1] ring-2 ring-[#246FC1]/15"
                   : "border-[#D9ECFA] shadow-[0_2px_12px_rgba(79,159,240,0.04)]",
               )}
             >
               <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", kpi.tone)}>
-                <Icon size={17} />
+                <Icon size={17} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[11px] font-semibold text-[#6C8398]">{kpi.label}</p>
-                <p className="font-manrope text-lg font-extrabold text-[#102F4B] tabular-nums">
+                <p className="text-[11px] font-semibold leading-tight text-[#6C8398]">{kpi.label}</p>
+                <p className="mt-0.5 font-manrope text-lg font-extrabold leading-none text-[#102F4B] tabular-nums">
                   {kpi.value}
                 </p>
               </div>
@@ -700,33 +881,39 @@ export function AdminProspectsPage() {
       </div>
 
       {/* Filters */}
-      <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_2px_12px_rgba(79,159,240,0.04)] sm:p-5">
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto]">
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[#39566F]">Buscar</span>
+      <section className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] sm:p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_auto] xl:items-end">
+          <div className="min-w-0 sm:col-span-2 xl:col-span-1">
+            <label htmlFor="leads-search" className="mb-1.5 block text-xs font-semibold text-[#39566F]">
+              Buscar
+            </label>
             <div className="relative">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
               <input
+                id="leads-search"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Nombre, correo, teléfono, empresa o NIT/CC"
-                className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0] focus:bg-white"
+                placeholder="Nombre, correo, NIT o tel."
+                className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm text-[#102F4B] outline-none transition-colors placeholder:text-[#7890A5] focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/20 [@media(pointer:coarse)]:min-h-11"
               />
             </div>
-          </label>
+          </div>
 
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[#39566F]">Estado de gestión</span>
+          <div className="min-w-0">
+            <label htmlFor="leads-status" className="mb-1.5 block text-xs font-semibold text-[#39566F]">
+              Estado
+            </label>
             <select
+              id="leads-status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0]"
+              className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none transition-colors focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/20 [@media(pointer:coarse)]:min-h-11"
             >
               <option value="">Todos</option>
               {STATUS_OPTIONS.map((opt) => (
@@ -735,17 +922,20 @@ export function AdminProspectsPage() {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[#39566F]">Avance del embudo</span>
+          <div className="min-w-0">
+            <label htmlFor="leads-stage" className="mb-1.5 block text-xs font-semibold text-[#39566F]">
+              Avance embudo
+            </label>
             <select
+              id="leads-stage"
               value={stageFilter}
               onChange={(e) => {
                 setStageFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0]"
+              className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none transition-colors focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/20 [@media(pointer:coarse)]:min-h-11"
             >
               <option value="">Todos</option>
               {STAGE_OPTIONS.map((opt) => (
@@ -754,36 +944,38 @@ export function AdminProspectsPage() {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[#39566F]">Origen</span>
-            <select
-              value={sourceFilter}
-              onChange={(e) => {
-                setSourceFilter(e.target.value);
-                setPage(1);
-              }}
-              className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none focus:border-[#4F9FF0]"
-            >
-              <option value="">Todos</option>
-              {(summary?.sources ?? []).map((src) => (
-                <option key={src} value={src}>
-                  {formatSource(src)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="flex items-end">
-            <Button
-              type="button"
-              variant="outline"
+          <div className="flex items-end gap-2 sm:col-span-2 xl:col-span-2">
+            <div className="min-w-0 flex-1">
+              <label htmlFor="leads-source" className="mb-1.5 block text-xs font-semibold text-[#39566F]">
+                Origen
+              </label>
+              <select
+                id="leads-source"
+                value={sourceFilter}
+                onChange={(e) => {
+                  setSourceFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none transition-colors focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/20 [@media(pointer:coarse)]:min-h-11"
+              >
+                <option value="">Todos</option>
+                {(summary?.sources ?? []).map((src) => (
+                  <option key={src} value={src}>
+                    {formatSource(src)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <IconActionButton
+              title="Limpiar filtros"
+              tone="neutral"
+              disabled={!hasFilters}
               onClick={resetFilters}
-              className="h-10 w-full border-[#D9ECFA] text-[#39566F] lg:w-auto"
-            >
-              Limpiar
-            </Button>
+              className="min-h-10 min-w-10"
+              icon={<FilterX size={16} aria-hidden="true" />}
+            />
           </div>
         </div>
       </section>
@@ -818,47 +1010,59 @@ export function AdminProspectsPage() {
         ) : (
           <>
             {/* Desktop table */}
-            <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E6F1FA] bg-[#F8FCFF] text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Listado de prospectos"
+              className="hidden overflow-x-auto lg:block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1]"
+            >
+              <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-[#F8FCFF] text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
                   <tr>
-                    <th className="px-4 py-3">Prospecto</th>
-                    <th className="px-4 py-3">Empresa / Documento</th>
-                    <th className="px-4 py-3">Origen y avance</th>
-                    <th className="px-4 py-3">Plan de interés</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3">Actividad</th>
-                    <th className="px-4 py-3 text-right">Acción</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-4 py-3">Prospecto</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-3 py-3">Empresa / Doc.</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-3 py-3">Avance</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-3 py-3">Plan</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-3 py-3">Estado</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-3 py-3">Actividad</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#E6F1FA] px-4 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EEF6FC]">
                   {leads.map((lead) => {
                     const offer = lead.selected_offer?.name ? lead.selected_offer : lead.recommended_offer;
+                    const waUrl = whatsappLink(lead.phone, lead.first_name);
                     return (
-                      <tr key={lead.id} className="transition hover:bg-[#F8FCFF]/90">
-                        <td className="px-4 py-3.5">
-                          <p className="font-bold text-[#102F4B]">{lead.full_name || "Sin nombre"}</p>
-                          <p className="text-xs text-[#6C8398]">{lead.email || "—"}</p>
-                          {lead.phone && <p className="text-xs text-[#526E85] tabular-nums">{lead.phone}</p>}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-[#102F4B]">{lead.company_name || "Pendiente"}</p>
-                          <p className="text-xs text-[#6C8398] tabular-nums">
-                            {lead.document_display || "Sin documento aún"}
+                      <tr key={lead.id} className="transition-colors hover:bg-[#F8FCFF]/90">
+                        <th scope="row" className="max-w-[230px] px-4 py-3.5 text-left font-normal">
+                          <p className="truncate font-bold leading-snug text-[#102F4B]" title={lead.full_name || "Sin nombre"}>
+                            {lead.full_name || "Sin nombre"}
+                          </p>
+                          <p className="truncate text-xs text-[#6C8398]" title={lead.email || ""}>
+                            {lead.email || "—"}
+                          </p>
+                          {lead.phone && <p className="whitespace-nowrap text-xs text-[#526E85] tabular-nums">{lead.phone}</p>}
+                        </th>
+                        <td className="max-w-[200px] px-3 py-3.5">
+                          <p className="truncate font-semibold text-[#102F4B]" title={lead.company_name || "Pendiente"}>
+                            {lead.company_name || "Pendiente"}
+                          </p>
+                          <p className="whitespace-nowrap text-xs text-[#6C8398] tabular-nums">
+                            {lead.document_display || "Sin documento"}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="whitespace-nowrap px-3 py-3.5">
                           <span
                             className={cn(
-                              "inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
+                              "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none",
                               stageMeta(lead.funnel_stage).badgeClass,
                             )}
                           >
                             {lead.funnel_stage_label}
                           </span>
-                          <p className="mt-1 text-[11px] text-[#6C8398]">{formatSource(lead.source)}</p>
+                          <p className="mt-1 whitespace-nowrap text-[11px] text-[#6C8398]">{formatSource(lead.source)}</p>
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="whitespace-nowrap px-3 py-3.5">
                           {offer?.name ? (
                             <>
                               <p className="font-semibold text-[#102F4B]">{offer.name}</p>
@@ -870,36 +1074,52 @@ export function AdminProspectsPage() {
                             <span className="text-xs text-[#94A8BA]">Por definir</span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="whitespace-nowrap px-3 py-3.5">
                           <span
                             className={cn(
-                              "inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
+                              "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none",
                               statusMeta(lead.status).badgeClass,
                             )}
                           >
                             {lead.status_label}
                           </span>
                           {lead.assigned_to_name && (
-                            <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#6C8398]">
-                              <UserCheck size={11} />
+                            <p className="mt-1 flex items-center gap-1 whitespace-nowrap text-[11px] text-[#6C8398]">
+                              <UserCheck size={11} aria-hidden="true" />
                               {lead.assigned_to_name}
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#526E85]">
+                        <td className="whitespace-nowrap px-3 py-3.5 text-xs font-medium text-[#526E85] tabular-nums">
                           {formatDateTime(lead.last_activity_at)}
                         </td>
-                        <td className="px-4 py-3.5 text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelectedLeadId(lead.id)}
-                            className="border-[#D9ECFA] text-[#246FC1] hover:bg-[#EDF8FF]"
-                          >
-                            <Eye size={14} className="mr-1.5" />
-                            Gestionar
-                          </Button>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {waUrl && (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Escribir por WhatsApp"
+                                aria-label={`Escribir por WhatsApp a ${lead.full_name || "prospecto"}`}
+                                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 hover:border-[#178C68] hover:bg-[#178C68] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#178C68] focus-visible:ring-offset-1 [@media(hover:hover)]:hover:-translate-y-px [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                              >
+                                <MessageCircle size={16} aria-hidden="true" />
+                              </a>
+                            )}
+                            <IconActionButton
+                              title={`Gestionar ${lead.full_name || "prospecto"}`}
+                              tone="blue"
+                              onClick={() => setSelectedLeadId(lead.id)}
+                              icon={<Eye size={16} aria-hidden="true" />}
+                            />
+                            <IconActionButton
+                              title={`Eliminar ${lead.full_name || "prospecto"}`}
+                              tone="danger"
+                              onClick={() => setDeleteTarget(lead)}
+                              icon={<Trash2 size={16} aria-hidden="true" />}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -912,8 +1132,9 @@ export function AdminProspectsPage() {
             <div className="divide-y divide-[#EEF6FC] lg:hidden">
               {leads.map((lead) => {
                 const offer = lead.selected_offer?.name ? lead.selected_offer : lead.recommended_offer;
+                const waUrl = whatsappLink(lead.phone, lead.first_name);
                 return (
-                  <div key={lead.id} className="space-y-3 p-4">
+                  <article key={lead.id} className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate font-bold text-[#102F4B]">
@@ -923,7 +1144,7 @@ export function AdminProspectsPage() {
                       </div>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold",
+                          "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold leading-none",
                           statusMeta(lead.status).badgeClass,
                         )}
                       >
@@ -931,41 +1152,62 @@ export function AdminProspectsPage() {
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#39566F]">
-                      <Building2 size={13} className="text-[#246FC1]" />
+                      <Building2 size={13} aria-hidden="true" className="shrink-0 text-[#246FC1]" />
                       <span className="font-semibold">{lead.company_name || "Empresa pendiente"}</span>
                       {lead.document_display && (
-                        <span className="text-[#6C8398] tabular-nums">· {lead.document_display}</span>
+                        <span className="whitespace-nowrap text-[#6C8398] tabular-nums">· {lead.document_display}</span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={cn(
-                          "rounded-full border px-2.5 py-0.5 text-[10px] font-bold",
+                          "whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold leading-none",
                           stageMeta(lead.funnel_stage).badgeClass,
                         )}
                       >
                         {lead.funnel_stage_label}
                       </span>
                       {offer?.name && (
-                        <span className="rounded-full border border-[#D9ECFA] bg-[#F8FCFF] px-2.5 py-0.5 text-[10px] font-bold text-[#246FC1]">
+                        <span className="whitespace-nowrap rounded-full border border-[#D9ECFA] bg-[#F8FCFF] px-2.5 py-1 text-[10px] font-bold leading-none text-[#246FC1]">
                           {offer.name}
                         </span>
                       )}
+                      <span className="whitespace-nowrap rounded-full border border-[#EEF6FC] bg-[#F8FCFF] px-2 py-1 text-[10px] font-semibold leading-none text-[#6C8398]">
+                        {formatSource(lead.source)}
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="text-[11px] text-[#6C8398]">{formatDateTime(lead.last_activity_at)}</span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setSelectedLeadId(lead.id)}
-                        className="border-[#D9ECFA] text-[#246FC1]"
-                      >
-                        <Eye size={13} className="mr-1" />
-                        Gestionar
-                      </Button>
+                    <div className="flex items-center justify-between gap-2 border-t border-[#EEF6FC] pt-2.5">
+                      <span className="whitespace-nowrap text-[11px] font-medium text-[#6C8398] tabular-nums">
+                        {formatDateTime(lead.last_activity_at)}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Escribir por WhatsApp"
+                            aria-label={`Escribir por WhatsApp a ${lead.full_name || "prospecto"}`}
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] transition-colors hover:bg-[#178C68] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#178C68]"
+                          >
+                            <MessageCircle size={17} aria-hidden="true" />
+                          </a>
+                        )}
+                        <IconActionButton
+                          title={`Gestionar ${lead.full_name || "prospecto"}`}
+                          tone="blue"
+                          onClick={() => setSelectedLeadId(lead.id)}
+                          icon={<Eye size={17} aria-hidden="true" />}
+                        />
+                        <IconActionButton
+                          title={`Eliminar ${lead.full_name || "prospecto"}`}
+                          tone="danger"
+                          onClick={() => setDeleteTarget(lead)}
+                          icon={<Trash2 size={17} aria-hidden="true" />}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
@@ -1002,7 +1244,21 @@ export function AdminProspectsPage() {
         )}
       </section>
 
-      <LeadManageModal leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} />
+      <LeadManageModal
+        leadId={selectedLeadId}
+        onClose={() => {
+          if (!deleteTarget) setSelectedLeadId(null);
+        }}
+        onRequestDelete={(lead) => setDeleteTarget(lead)}
+      />
+      <DeleteLeadModal
+        lead={deleteTarget}
+        busy={deleteMutation.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
+        }}
+      />
     </motion.div>
   );
 }

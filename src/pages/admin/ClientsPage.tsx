@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Building2, CheckCircle2, CircleHelp, Copy, CreditCard, Eye, FileCheck2, Loader2, Pencil, Power, PowerOff, RefreshCw, Search, Settings, Trash2, X } from "lucide-react";
+import { BarChart3, Building2, CheckCircle2, CircleHelp, Copy, CreditCard, Eye, FileCheck2, Loader2, Pencil, Power, PowerOff, RefreshCw, Search, Settings, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ type ConfirmConfig = {
   onConfirm: () => void;
 };
 
-const inputClass = "h-11 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none transition-all focus:ring-2 focus:ring-[#4F9FF0]/20";
+const inputClass = "h-10 w-full rounded-xl border border-[#D9ECFA] bg-white px-3 text-sm text-[#102F4B] outline-none transition-all focus-visible:border-[#4F9FF0] focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/25 [@media(pointer:coarse)]:min-h-11";
 const emptyForm = emptyClientForm;
 
 function formatDate(value?: string | null) {
@@ -85,7 +85,11 @@ function statusStyle(value?: string) {
 }
 
 function StatusPill({ value, label }: { value?: string; label?: string }) {
-  return <span className={cn("inline-flex items-center rounded-full px-3 py-1 text-xs font-bold", statusStyle(value))}>{label || value || "Sin estado"}</span>;
+  return (
+    <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold leading-none", statusStyle(value))}>
+      {label || value || "Sin estado"}
+    </span>
+  );
 }
 
 const fieldHelp: Record<string, string> = {
@@ -325,56 +329,133 @@ export function ClientsPage() {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.25, 0.1, 0.25, 1] }} className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div><h1 className="text-2xl font-extrabold text-[#102F4B] font-manrope">Clientes</h1><p className="mt-1 text-sm text-[#6C8398]">Clientes administrados en NUVVI y vinculados con el proveedor. Cada cliente requerirá su propia configuración DIAN antes de emitir documentos.</p></div>
-        <div className="flex flex-wrap gap-2">
-          <div className="inline-flex rounded-xl border border-[#D9ECFA] bg-[#F4F9FD] p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("directory")}
-              className={cn("rounded-lg px-3 py-1.5 text-xs font-bold transition", viewMode === "directory" ? "bg-white text-[#246FC1] shadow-sm" : "text-[#526E85]")}
-            >
-              Directorio
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("dian")}
-              className={cn("rounded-lg px-3 py-1.5 text-xs font-bold transition", viewMode === "dian" ? "bg-white text-[#246FC1] shadow-sm" : "text-[#526E85]")}
-            >
-              Habilitación DIAN
-            </button>
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.25, 0.1, 0.25, 1] }} className="mx-auto w-full max-w-[1520px] space-y-5">
+      {/* Header: title on left, aligned action bar on right, tabs cleanly below */}
+      <header className="space-y-4">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0">
+            <h1 className="font-manrope text-2xl font-extrabold tracking-tight text-[#102F4B] [text-wrap:balance]">
+              Clientes
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#6C8398] [text-wrap:pretty]">
+              Administra tus empresas vinculadas con el proveedor y su alistamiento DIAN antes de emitir documentos.
+            </p>
           </div>
-          <Button onClick={() => { setForm(emptyForm(environment)); setCreating(true); }} className="h-11 rounded-xl bg-[#4F9FF0] hover:bg-[#246FC1]"><Building2 size={16} className="mr-2" />Crear cliente</Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={async () => {
-              const url = `${window.location.origin}/registro`;
-              try {
-                await navigator.clipboard.writeText(url);
-                toast.success("Enlace copiado", `Envía este enlace al cliente para que se registre: ${url}`);
-              } catch {
-                toast.info("Enlace de registro", url);
-              }
-            }}
-            className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#246FC1] hover:bg-[#E8F0FE]"
+
+          <div
+            role="group"
+            aria-label="Acciones de clientes"
+            className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center md:shrink-0 md:flex-nowrap"
           >
-            <Copy size={16} className="mr-2" />Copiar enlace de registro
-          </Button>
-          <Button variant="outline" onClick={() => reconcileMutation.mutate()} disabled={isBusy} className="h-11 rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF]"><RefreshCw size={16} className={cn("mr-2", reconcileMutation.isPending && "animate-spin")} />Sincronizar</Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => {
+                const url = `${window.location.origin}/registro`;
+                try {
+                  await navigator.clipboard.writeText(url);
+                  toast.success("Enlace copiado", `Envía este enlace al cliente para que se registre: ${url}`);
+                } catch {
+                  toast.info("Enlace de registro", url);
+                }
+              }}
+              className="min-h-10 justify-center whitespace-nowrap rounded-xl border-[#D9ECFA] bg-white px-3.5 text-xs font-bold text-[#246FC1] transition-colors hover:bg-[#E8F0FE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2 sm:text-sm [@media(pointer:coarse)]:min-h-11"
+            >
+              <Copy size={15} aria-hidden="true" className="mr-1.5 shrink-0" />
+              Copiar enlace
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => reconcileMutation.mutate()}
+              disabled={isBusy}
+              className="min-h-10 justify-center whitespace-nowrap rounded-xl border-[#D9ECFA] bg-white px-3.5 text-xs font-bold text-[#39566F] transition-colors hover:bg-[#F8FCFF] hover:text-[#102F4B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2 sm:text-sm [@media(pointer:coarse)]:min-h-11"
+            >
+              <RefreshCw size={15} aria-hidden="true" className={cn("mr-1.5 shrink-0", reconcileMutation.isPending && "animate-spin")} />
+              Sincronizar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => { setForm(emptyForm(environment)); setCreating(true); }}
+              className="col-span-2 min-h-10 justify-center whitespace-nowrap rounded-xl bg-[#246FC1] px-4 text-sm font-bold text-white shadow-[0_6px_16px_rgba(36,111,193,0.18)] transition-colors hover:bg-[#1D5FA8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2 sm:col-span-1 [@media(pointer:coarse)]:min-h-11"
+            >
+              <Building2 size={15} aria-hidden="true" className="mr-1.5 shrink-0" />
+              Crear cliente
+            </Button>
+          </div>
         </div>
-      </div>
+
+        {/* View switcher tabs */}
+        <div
+          role="tablist"
+          aria-label="Vistas de clientes"
+          className="flex items-center gap-1 overflow-x-auto border-b border-[#D9ECFA]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "directory"}
+            onClick={() => setViewMode("directory")}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1] [@media(pointer:coarse)]:min-h-11",
+              viewMode === "directory"
+                ? "border-[#246FC1] text-[#246FC1]"
+                : "border-transparent text-[#6C8398] hover:text-[#102F4B]"
+            )}
+          >
+            <Users size={16} aria-hidden="true" />
+            Directorio
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "dian"}
+            onClick={() => setViewMode("dian")}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1] [@media(pointer:coarse)]:min-h-11",
+              viewMode === "dian"
+                ? "border-[#246FC1] text-[#246FC1]"
+                : "border-transparent text-[#6C8398] hover:text-[#102F4B]"
+            )}
+          >
+            <ShieldCheck size={16} aria-hidden="true" />
+            Habilitación DIAN
+          </button>
+        </div>
+      </header>
 
       {viewMode === "dian" ? (
         <AdminDianPanel />
       ) : (
       <>
-      <section className="grid gap-4 rounded-3xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_18px_rgba(79,159,240,0.08)] lg:grid-cols-[1fr_auto_auto_auto]">
-        <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por razón social, NIT o correo" className="h-11 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm outline-none" /></div>
-        <select value={localStatus} onChange={(event) => setLocalStatus(event.target.value)} className={inputClass}><option value="">Estado local</option><option value="ACTIVE">Activo</option><option value="SUSPENDED">Suspendido</option><option value="ARCHIVED">Archivado</option></select>
-        <select value={providerStatus} onChange={(event) => setProviderStatus(event.target.value)} className={inputClass}><option value="">Estado del proveedor</option><option value="REGISTERED">Registrado</option><option value="PENDING_CREATION">Creación pendiente</option><option value="SYNC_ERROR">Error</option><option value="REMOTE_DISABLED">Deshabilitado</option></select>
-        <select value={environment} onChange={(event) => setEnvironment(event.target.value as Environment)} className={inputClass}><option value="sandbox">Sandbox</option><option value="production">Producción</option></select>
+      <section className="grid grid-cols-1 gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3.5 shadow-[0_2px_14px_rgba(79,159,240,0.06)] sm:grid-cols-2 sm:p-4 xl:grid-cols-[minmax(0,1fr)_185px_210px_150px]">
+        <div className="relative sm:col-span-2 xl:col-span-1">
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar por razón social, NIT o correo"
+            aria-label="Buscar clientes"
+            className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm text-[#102F4B] outline-none transition-all placeholder:text-[#7890A5] focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/25 [@media(pointer:coarse)]:min-h-11"
+          />
+        </div>
+        <select value={localStatus} onChange={(event) => setLocalStatus(event.target.value)} aria-label="Filtrar por estado local" className={inputClass}>
+          <option value="">Estado local: Todos</option>
+          <option value="ACTIVE">Activo</option>
+          <option value="SUSPENDED">Suspendido</option>
+          <option value="ARCHIVED">Archivado</option>
+        </select>
+        <select value={providerStatus} onChange={(event) => setProviderStatus(event.target.value)} aria-label="Filtrar por estado del proveedor" className={inputClass}>
+          <option value="">Proveedor: Todos</option>
+          <option value="REGISTERED">Registrado</option>
+          <option value="PENDING_CREATION">Creación pendiente</option>
+          <option value="SYNC_ERROR">Error</option>
+          <option value="REMOTE_DISABLED">Deshabilitado</option>
+        </select>
+        <select value={environment} onChange={(event) => setEnvironment(event.target.value as Environment)} aria-label="Seleccionar ambiente" className={inputClass}>
+          <option value="sandbox">Sandbox</option>
+          <option value="production">Producción</option>
+        </select>
       </section>
 
       {companiesQuery.isLoading && <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 text-sm text-[#39566F]"><Loader2 size={18} className="animate-spin text-[#246FC1]" />Cargando clientes del ambiente seleccionado.</div>}
@@ -473,14 +554,194 @@ export function ClientsPage() {
 }
 
 function IconAction({ title, icon, onClick, danger = false }: { title: string; icon: React.ReactNode; onClick: () => void; danger?: boolean }) {
-  return <button type="button" aria-label={title} onClick={onClick} className={cn("group/action relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-2", danger ? "text-[#B42335] hover:bg-[#FDE8E8] focus-visible:bg-[#FDE8E8]" : "text-[#39566F] hover:bg-[#E8F0FE] hover:text-[#246FC1] focus-visible:bg-[#E8F0FE]")}>
-    {icon}
-    <span aria-hidden="true" className={cn("pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold opacity-0 shadow-[0_6px_18px_rgba(16,47,75,0.16)] transition-all duration-200 ease-out group-hover/action:translate-x-0 group-hover/action:opacity-100 group-focus-visible/action:translate-x-0 group-focus-visible/action:opacity-100", danger ? "border-[#F5C6CB] text-[#A51D30]" : "border-[#D9ECFA] text-[#244A6B]")}>{title}</span>
-  </button>;
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+        danger
+          ? "text-[#B42335] hover:border-[#F5C6CB] hover:bg-[#FFF1F3] focus-visible:bg-[#FFF1F3]"
+          : "text-[#39566F] hover:border-[#D9ECFA] hover:bg-[#E8F0FE] hover:text-[#246FC1] focus-visible:bg-[#E8F0FE]"
+      )}
+    >
+      {icon}
+    </button>
+  );
+}
+
+function MobileActionButton({ label, icon, onClick, danger = false, primary = false }: { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean; primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1",
+        primary
+          ? "border-[#246FC1]/25 bg-[#E8F0FE] text-[#246FC1] hover:bg-[#D9ECFA]"
+          : danger
+          ? "border-[#F5C6CB] bg-[#FFF5F6] text-[#B42335] hover:bg-[#FDE8E8]"
+          : "border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F8FCFF] hover:text-[#102F4B]"
+      )}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
 }
 
 function CompaniesTable({ companies, busy, onView, onEdit, onAssignPlan, onStats, onSync, onEnable, onDisable, onArchive }: { companies: Company[]; busy: boolean; onView: (company: Company) => void; onEdit: (company: Company) => void; onAssignPlan: (company: Company) => void; onStats: (company: Company) => void; onSync: (company: Company) => void; onEnable: (company: Company) => void; onDisable: (company: Company) => void; onArchive: (company: Company) => void }) {
-  return <section className="overflow-hidden rounded-3xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.08)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-5 py-4"><div className="flex items-center gap-3"><div className="rounded-2xl bg-[#E8F0FE] p-3 text-[#246FC1]"><FileCheck2 size={20} /></div><div><p className="font-bold text-[#102F4B]">Clientes en NUVVI: {companies.length}</p><p className="text-xs text-[#6C8398]">Clientes registrados en esta vista y ambiente.</p></div></div></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-[#F8FCFF] text-center text-xs uppercase tracking-wide text-[#6C8398]"><tr><th className="whitespace-nowrap px-5 py-3">Cliente</th><th className="whitespace-nowrap px-5 py-3">NIT</th><th className="px-5 py-3">Estado proveedor</th><th className="px-5 py-3">Facturación</th><th className="px-5 py-3">Última sincronización</th><th className="whitespace-nowrap px-5 py-3">Acciones</th></tr></thead><tbody className="divide-y divide-[#EEF6FC]">{companies.map((company) => <tr key={company.id} className="hover:bg-[#F8FCFF]"><td className="px-5 py-4 text-left"><p className="font-bold text-[#102F4B]">{company.legal_name}</p><p className="text-xs text-[#6C8398]">{company.email}</p></td><td className="px-5 py-4 text-center font-semibold text-[#39566F]">{company.nit}</td><td className="px-5 py-4 text-center"><StatusPill value={company.provider_link?.provider_status} label={company.provider_link?.provider_status_label} /></td><td className="px-5 py-4 text-center"><StatusPill value={company.onboarding_status} label={company.onboarding_status_label} /></td><td className="px-5 py-4 text-center text-[#6C8398]">{formatDate(company.provider_link?.last_sync_at)}</td><td className="px-5 py-4"><div className="flex justify-center gap-1"><IconAction title="Ver" onClick={() => onView(company)} icon={<Eye size={16} />} /><IconAction title="Editar" onClick={() => onEdit(company)} icon={<Pencil size={16} />} /><IconAction title="Asignar plan" onClick={() => onAssignPlan(company)} icon={<CreditCard size={16} />} /><IconAction title="Sincronizar" onClick={() => onSync(company)} icon={<RefreshCw size={16} />} /><IconAction title="Estadísticas" onClick={() => onStats(company)} icon={<BarChart3 size={16} />} />{company.provider_link?.enabled_in_provider ? <IconAction title="Desactivar proveedor" danger onClick={() => onDisable(company)} icon={<PowerOff size={16} />} /> : <IconAction title="Habilitar" onClick={() => onEnable(company)} icon={<Power size={16} />} />}<IconAction title="Eliminar cliente" danger onClick={() => onArchive(company)} icon={<Trash2 size={16} />} /></div></td></tr>)}{!busy && !companies.length && <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[#6C8398]">No hay clientes registrados para los filtros actuales.</td></tr>}</tbody></table></div></section>;
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.06)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-4 py-3.5 sm:px-5 sm:py-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#246FC1]">
+            <FileCheck2 size={19} aria-hidden="true" />
+          </div>
+          <div>
+            <h2 id="clients-table-caption" className="text-sm font-extrabold text-[#102F4B] sm:text-base">
+              Clientes en NUVVI: <span className="tabular-nums">{companies.length}</span>
+            </h2>
+            <p className="text-xs text-[#6C8398]">Clientes registrados en esta vista y ambiente.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop & Landscape Tablet: Semantic scrollable table */}
+      <div
+        tabIndex={0}
+        role="region"
+        aria-labelledby="clients-table-caption"
+        className="hidden overflow-x-auto lg:block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1]"
+      >
+        <table className="w-full min-w-[920px] border-separate border-spacing-0 text-sm">
+          <thead className="sticky top-0 z-10 bg-[#F8FCFF] text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
+            <tr>
+              <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-5 py-3 text-left">Cliente</th>
+              <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3 text-left">NIT</th>
+              <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3 text-center">Estado proveedor</th>
+              <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3 text-center">Facturación</th>
+              <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3 text-center">Última sincronización</th>
+              <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-5 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#EEF6FC]">
+            {companies.map((company) => (
+              <tr key={company.id} className="transition-colors hover:bg-[#F8FCFF]">
+                <th scope="row" className="px-5 py-4 text-left font-normal">
+                  <p className="font-bold leading-snug text-[#102F4B]">{company.legal_name}</p>
+                  <p className="mt-0.5 text-xs text-[#6C8398] [overflow-wrap:anywhere]">{company.email}</p>
+                </th>
+                <td className="whitespace-nowrap px-4 py-4 font-semibold tabular-nums text-[#39566F]">{company.nit}</td>
+                <td className="px-4 py-4 text-center">
+                  <StatusPill value={company.provider_link?.provider_status} label={company.provider_link?.provider_status_label} />
+                </td>
+                <td className="px-4 py-4 text-center">
+                  <StatusPill value={company.onboarding_status} label={company.onboarding_status_label} />
+                </td>
+                <td className="whitespace-nowrap px-4 py-4 text-center text-xs font-medium tabular-nums text-[#6C8398]">
+                  {formatDate(company.provider_link?.last_sync_at)}
+                </td>
+                <td className="px-5 py-4">
+                  <div className="flex justify-end">
+                    <div
+                      role="group"
+                      aria-label={`Acciones para ${company.legal_name}`}
+                      className="inline-flex items-center gap-0.5 rounded-xl border border-[#EEF6FC] bg-[#F8FCFF] p-1"
+                    >
+                      <div role="group" aria-label="Gestión" className="flex items-center gap-0.5">
+                        <IconAction title="Ver ficha" onClick={() => onView(company)} icon={<Eye size={16} aria-hidden="true" />} />
+                        <IconAction title="Editar" onClick={() => onEdit(company)} icon={<Pencil size={16} aria-hidden="true" />} />
+                        <IconAction title="Asignar plan" onClick={() => onAssignPlan(company)} icon={<CreditCard size={16} aria-hidden="true" />} />
+                      </div>
+                      <span aria-hidden="true" className="mx-1 h-5 w-px bg-[#D9ECFA]" />
+                      <div role="group" aria-label="Proveedor" className="flex items-center gap-0.5">
+                        <IconAction title="Sincronizar" onClick={() => onSync(company)} icon={<RefreshCw size={16} aria-hidden="true" />} />
+                        <IconAction title="Estadísticas" onClick={() => onStats(company)} icon={<BarChart3 size={16} aria-hidden="true" />} />
+                      </div>
+                      <span aria-hidden="true" className="mx-1 h-5 w-px bg-[#D9ECFA]" />
+                    <div role="group" aria-label="Estado y eliminación" className="flex items-center gap-0.5">
+                      {company.provider_link?.enabled_in_provider ? (
+                        <IconAction title="Desactivar proveedor" danger onClick={() => onDisable(company)} icon={<PowerOff size={16} aria-hidden="true" />} />
+                      ) : (
+                        <IconAction title="Habilitar proveedor" onClick={() => onEnable(company)} icon={<Power size={16} aria-hidden="true" />} />
+                      )}
+                      <IconAction title="Eliminar cliente" danger onClick={() => onArchive(company)} icon={<Trash2 size={16} aria-hidden="true" />} />
+                    </div>
+                  </div>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {!busy && !companies.length && (
+              <tr>
+                <td colSpan={6} className="px-5 py-12 text-center text-sm text-[#6C8398]">
+                  No hay clientes registrados para los filtros actuales.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile & Portrait Tablet: Stacked touch-friendly cards (zero horizontal scroll) */}
+      <div className="divide-y divide-[#EEF6FC] lg:hidden">
+        {companies.map((company) => (
+          <article key={company.id} className="space-y-3.5 p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold leading-snug text-[#102F4B]">{company.legal_name}</h3>
+                <p className="mt-0.5 text-xs text-[#6C8398] [overflow-wrap:anywhere]">{company.email}</p>
+              </div>
+              <span className="inline-flex w-fit shrink-0 items-center rounded-lg border border-[#D9ECFA] bg-[#F8FCFF] px-2.5 py-1 text-xs font-bold tabular-nums text-[#39566F]">
+                NIT {company.nit}
+              </span>
+            </div>
+
+            <dl className="grid grid-cols-1 gap-2.5 rounded-xl bg-[#F8FCFF] p-3 text-xs sm:grid-cols-3">
+              <div className="space-y-1">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#6C8398]">Estado proveedor</dt>
+                <dd><StatusPill value={company.provider_link?.provider_status} label={company.provider_link?.provider_status_label} /></dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#6C8398]">Facturación</dt>
+                <dd><StatusPill value={company.onboarding_status} label={company.onboarding_status_label} /></dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#6C8398]">Última sincronización</dt>
+                <dd className="font-semibold tabular-nums text-[#39566F]">{formatDate(company.provider_link?.last_sync_at)}</dd>
+              </div>
+            </dl>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <MobileActionButton primary label="Ver ficha" icon={<Eye size={15} aria-hidden="true" />} onClick={() => onView(company)} />
+              <MobileActionButton label="Editar" icon={<Pencil size={15} aria-hidden="true" />} onClick={() => onEdit(company)} />
+              <MobileActionButton label="Asignar plan" icon={<CreditCard size={15} aria-hidden="true" />} onClick={() => onAssignPlan(company)} />
+              <MobileActionButton label="Sincronizar" icon={<RefreshCw size={15} aria-hidden="true" />} onClick={() => onSync(company)} />
+              <MobileActionButton label="Estadísticas" icon={<BarChart3 size={15} aria-hidden="true" />} onClick={() => onStats(company)} />
+              {company.provider_link?.enabled_in_provider ? (
+                <MobileActionButton danger label="Desactivar" icon={<PowerOff size={15} aria-hidden="true" />} onClick={() => onDisable(company)} />
+              ) : (
+                <MobileActionButton label="Habilitar" icon={<Power size={15} aria-hidden="true" />} onClick={() => onEnable(company)} />
+              )}
+              <div className="col-span-2 sm:col-span-2">
+                <div className="grid grid-cols-1">
+                  <MobileActionButton danger label="Eliminar cliente" icon={<Trash2 size={15} aria-hidden="true" />} onClick={() => onArchive(company)} />
+                </div>
+              </div>
+            </div>
+          </article>
+        ))}
+        {!busy && !companies.length && (
+          <div className="px-4 py-12 text-center text-sm text-[#6C8398]">
+            No hay clientes registrados para los filtros actuales.
+          </div>
+        )}
+      </div>
+    </section>
+  );
 }
 
 type DianResource = "software" | "resolutions" | "numbering-range" | "certificate";
