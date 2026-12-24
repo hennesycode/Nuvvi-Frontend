@@ -190,3 +190,74 @@
     transform: scaleY(0.75);
   }
 }
+
+/* Validación progresiva tras interacción + layout adaptable por contenedor para el constructor de facturas */
+.invoice-builder-shell {
+  container: invoice-builder / inline-size;
+}
+
+.invoice-builder-grid {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.invoice-payment-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container invoice-builder (inline-size >= 48rem) and (inline-size < 70rem) {
+  .invoice-payment-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@container invoice-builder (inline-size >= 70rem) {
+  .invoice-builder-grid {
+    grid-template-columns: minmax(0, 1fr) 22.5rem;
+    gap: 1.5rem;
+  }
+
+  .invoice-builder-aside {
+    position: sticky;
+    top: 1.25rem;
+  }
+}
+
+.admin-theme .admin-control:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #c94455;
+  background-color: #fff7f8;
+}
+
+.admin-theme .admin-control:is(:user-invalid, .user-invalid-fallback):focus {
+  border-color: #c94455;
+  box-shadow: 0 0 0 3px rgba(201, 68, 85, 0.14);
+}
+
+.admin-theme .admin-control:not([data-custom-invalid="true"]):is(:user-valid, .user-valid-fallback) {
+  border-color: #178c68;
+}
+
+.admin-heading-balance {
+  text-wrap: balance;
+}
+
+.admin-body-pretty {
+  text-wrap: pretty;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}

@@ -323,31 +323,56 @@ export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminIn
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+        className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between"
       >
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F0FE] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#246FC1]">
-            <ShieldCheck size={13} /> Cuenta principal · {company?.legal_name || "NUVVI"}
+        <div className="min-w-0">
+          <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-[#E8F0FE] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#246FC1]">
+            <ShieldCheck size={13} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">Cuenta principal · {company?.legal_name || "NUVVI"}</span>
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#102F4B] font-manrope">
+          <h1 className="admin-heading-balance mt-2 text-2xl font-extrabold tracking-tight text-[#102F4B] font-manrope">
             {meta.title}
           </h1>
-          <p className="text-sm text-[#6C8398]">{meta.subtitle}</p>
+          <p className="admin-body-pretty text-sm text-[#6C8398]">{meta.subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[#D9ECFA] bg-white p-0.5 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
+          <div
+            role="radiogroup"
+            aria-label="Ambiente de facturación"
+            className="inline-flex rounded-xl border border-[#D9ECFA] bg-white p-1 text-xs font-bold shadow-sm"
+          >
             <button
               type="button"
-              onClick={() => setEnvironment("sandbox")}
-              className={`rounded-lg px-3 py-1.5 transition ${environment === "sandbox" ? "bg-[#246FC1] text-white" : "text-[#39566F]"}`}
+              role="radio"
+              aria-checked={environment === "sandbox"}
+              onClick={() => {
+                if (environment === "sandbox") return;
+                setEnvironment("sandbox");
+                if (section === "new") {
+                  inventoryToast.info("Ambiente Sandbox activo", "Las facturas que crees serán de prueba.");
+                }
+              }}
+              className={`min-h-[34px] rounded-lg px-3 py-1.5 transition ${
+                environment === "sandbox" ? "bg-[#246FC1] text-white shadow-sm" : "text-[#39566F] hover:bg-[#F8FCFF]"
+              }`}
             >
               Sandbox
             </button>
             <button
               type="button"
-              onClick={() => setEnvironment("production")}
-              className={`rounded-lg px-3 py-1.5 transition ${environment === "production" ? "bg-[#178C68] text-white" : "text-[#39566F]"}`}
+              role="radio"
+              aria-checked={environment === "production"}
+              onClick={() => {
+                if (environment === "production") return;
+                setEnvironment("production");
+                if (section === "new") {
+                  inventoryToast.warning("Ambiente Producción activo", "Los documentos que emitas serán reales ante la DIAN.");
+                }
+              }}
+              className={`min-h-[34px] rounded-lg px-3 py-1.5 transition ${
+                environment === "production" ? "bg-[#178C68] text-white shadow-sm" : "text-[#39566F] hover:bg-[#F8FCFF]"
+              }`}
             >
               Producción
             </button>
@@ -356,18 +381,21 @@ export function AdminInvoicingPage({ section = "invoices" }: { section?: AdminIn
             type="button"
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#D9ECFA] bg-white px-4 py-2 text-xs font-bold text-[#246FC1] hover:bg-[#F8FCFF] disabled:opacity-50"
+            aria-label="Sincronizar emisor con MATIAS"
+            title="Sincronizar datos fiscales y resoluciones con MATIAS"
+            className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-xl border border-[#D9ECFA] bg-white px-3.5 py-2 text-xs font-bold text-[#246FC1] shadow-sm transition hover:bg-[#F8FCFF] disabled:opacity-50"
           >
-            <RefreshCw size={14} className={syncMutation.isPending ? "animate-spin" : ""} />
-            Sincronizar con MATIAS
+            <RefreshCw size={14} className={syncMutation.isPending ? "animate-spin" : ""} aria-hidden="true" />
+            <span className="hidden sm:inline">Sincronizar MATIAS</span>
+            <span className="sm:hidden">Sincronizar</span>
           </button>
           {section === "invoices" && (
             <button
               type="button"
               onClick={() => navigate("/admin/facturacion/nueva")}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#246FC1] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1D5FA8]"
+              className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-xl bg-[#246FC1] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D5FA8]"
             >
-              <Plus size={15} /> Crear factura
+              <Plus size={15} aria-hidden="true" /> Crear factura
             </button>
           )}
         </div>

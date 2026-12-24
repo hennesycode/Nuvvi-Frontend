@@ -80,6 +80,9 @@ export type ServiceInvoicePayload = {
     tax_regime_id?: string;
     tax_level_id?: string;
     country_id?: string;
+    department_id?: string;
+    city_id?: string;
+    identity_document_id?: string;
     address?: string;
     mobile?: string;
     department_name?: string;
@@ -142,6 +145,10 @@ export type MatiasCatalogOptionRow = {
   id?: string | number;
   code?: string | number;
   name?: string;
+  name_means_payment?: string;
+  means_payment?: string;
+  name_payment?: string;
+  label?: string;
   description?: string;
   document_name?: string;
   abbreviation?: string;
