@@ -4,27 +4,24 @@ import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  Building2,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   CreditCard,
+  Eye,
   FileText,
   Gauge,
   Loader2,
-  PauseCircle,
-  PlayCircle,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
-  Users,
   Wallet,
   X,
 } from "lucide-react";
+import { SubscriptionDetailModal, type DetailTabKey } from "./SubscriptionDetailModal";
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -68,7 +65,6 @@ interface BillingSummary {
 }
 
 const PAGE_SIZE = 50;
-const billingCycles: BillingCycle[] = ["monthly", "quarterly", "semiannual", "yearly"];
 const statuses = ["pending", "active", "past_due", "suspended", "inactive", "canceled", "expired", "archived"] as const;
 
 const statusLabels: Record<string, string> = {
@@ -114,45 +110,6 @@ const cycleLabels: Record<string, string> = {
   quarterly: "Trimestral",
   semiannual: "Semestral",
   yearly: "Anual",
-};
-
-const historyActionLabels: Record<string, string> = {
-  created: "Suscripción creada",
-  updated: "Suscripción actualizada",
-  transition: "Cambio de estado",
-  renewal_planned: "Renovación planificada",
-  auto_renewal_scheduled: "Renovación automática programada",
-  renewal_effective: "Renovación aplicada",
-  renewal_paid_in_advance: "Renovación pagada por adelantado",
-  payment_created: "Cobro registrado",
-  payment_confirmed: "Pago confirmado",
-  payment_manually_confirm: "Pago verificado",
-  payment_manually_reject: "Pago rechazado",
-  payment_deleted: "Pago pendiente eliminado",
-  payment_failed: "Pago fallido",
-  payment_refunded: "Pago reembolsado",
-  payment_coverage_activated: "Período activado por pago",
-  plan_changed: "Plan y tarifa actualizados",
-  plan_change_scheduled: "Cambio de plan programado (próximo período)",
-  addon_added: "Adicional agregado",
-  addon_deactivated: "Adicional desactivado",
-  matias_quota_synced: "Cuota MATIAS sincronizada",
-  matias_quota_sync_error: "Error al sincronizar cuota MATIAS",
-  matias_quota_deleted: "Cuota MATIAS eliminada",
-  documents_granted: "Documentos adicionales agregados",
-  grace_expired: "Período de gracia vencido",
-  past_due: "Suscripción vencida (en mora)",
-  refund_coverage_lost: "Cobertura perdida por reembolso",
-  electronic_invoice_created: "Factura electrónica generada",
-  electronic_invoice_skipped: "Sin factura electrónica (solo finanzas)",
-};
-
-const paymentMethodLabels: Record<string, string> = {
-  manual: "Manual",
-  bank_transfer: "Transferencia",
-  cash: "Efectivo",
-  card: "Tarjeta",
-  auto_renewal: "Renovación automática",
 };
 
 const inputClass =
@@ -225,8 +182,8 @@ function KpiCard({
       </div>
       <div className="min-w-0">
         <p className="text-xs font-semibold text-[#6C8398]">{label}</p>
-        <p className="truncate text-lg font-extrabold text-[#102F4B]">{value}</p>
-        {sub && <p className="truncate text-[11px] text-[#6C8398]">{sub}</p>}
+        <p className="text-lg font-extrabold tabular-nums text-[#102F4B]">{value}</p>
+        {sub && <p className="text-[11px] leading-snug text-[#6C8398]">{sub}</p>}
       </div>
     </div>
   );
@@ -248,8 +205,15 @@ export function AdminSubscriptionsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [einvoiceFilter, setEinvoiceFilter] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [modalSubId, setModalSubId] = useState<number | null>(null);
+  const [modalTab, setModalTab] = useState<DetailTabKey>("resumen");
+  const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const openDetailModal = (id: number, initialTab: DetailTabKey = "resumen") => {
+    setModalTab(initialTab);
+    setModalSubId(id);
+  };
 
   const switchTab = (next: TabKey) => {
     setTab(next);
@@ -277,12 +241,18 @@ export function AdminSubscriptionsPage() {
 
   const subscriptions = listQuery.data?.results ?? [];
   const totalPages = Math.max(1, Math.ceil((listQuery.data?.count ?? 0) / PAGE_SIZE));
-  const activeId = selectedId ?? subscriptions[0]?.id ?? null;
 
-  const detailQuery = useQuery({
-    queryKey: ["subscription", activeId],
-    enabled: activeId !== null && tab === "suscripciones",
-    queryFn: async () => (await apiClient.get<Subscription>(`/subscriptions/${activeId}/`)).data,
+  const deleteSubscriptionMutation = useMutation({
+    mutationFn: async (subscriptionId: number) => {
+      await apiClient.delete(`/subscriptions/${subscriptionId}/`);
+    },
+    onSuccess: async (_data, deletedId) => {
+      setDeleteTarget(null);
+      if (modalSubId === deletedId) setModalSubId(null);
+      await invalidateAll(null);
+      toast.success("Suscripción eliminada", "La suscripción fue removida correctamente.");
+    },
+    onError: (e) => toast.error("Error al eliminar", apiError(e)),
   });
 
   const plansQuery = useQuery({
@@ -446,14 +416,9 @@ export function AdminSubscriptionsPage() {
           totalPages={totalPages}
           listQuery={listQuery}
           subscriptions={subscriptions}
-          activeId={activeId}
-          setSelectedId={setSelectedId}
-          detailQuery={detailQuery}
-          plans={plans}
-          bundles={bundles}
           canManage={canManage}
-          canFinance={canFinance}
-          onRefresh={invalidateAll}
+          onView={(id) => openDetailModal(id, "resumen")}
+          onDelete={(sub) => setDeleteTarget(sub)}
         />
       )}
 
@@ -461,10 +426,7 @@ export function AdminSubscriptionsPage() {
         <PaymentsTab
           canFinance={canFinance}
           subscriptions={subscriptions}
-          onOpenSubscription={(id) => {
-            setSelectedId(id);
-            switchTab("suscripciones");
-          }}
+          onOpenSubscription={(id) => openDetailModal(id, "pagos")}
           onRefresh={invalidateAll}
         />
       )}
@@ -474,10 +436,7 @@ export function AdminSubscriptionsPage() {
           subscriptions={subscriptions}
           isLoading={listQuery.isLoading}
           canManage={canManage}
-          onOpenSubscription={(id) => {
-            setSelectedId(id);
-            switchTab("suscripciones");
-          }}
+          onOpenSubscription={(id) => openDetailModal(id, "resumen")}
           onRefresh={invalidateAll}
         />
       )}
@@ -486,10 +445,7 @@ export function AdminSubscriptionsPage() {
         <UsageTab
           subscriptions={subscriptions}
           isLoading={listQuery.isLoading}
-          onOpenSubscription={(id) => {
-            setSelectedId(id);
-            switchTab("suscripciones");
-          }}
+          onOpenSubscription={(id) => openDetailModal(id, "cuota")}
         />
       )}
 
@@ -499,1170 +455,25 @@ export function AdminSubscriptionsPage() {
           bundles={bundles}
           onClose={() => setCreateOpen(false)}
           onCreated={async (id) => {
-            setSelectedId(id);
             await invalidateAll(id);
+            openDetailModal(id, "resumen");
           }}
         />
       )}
-    </main>
-  );
-}
 
-/* -------------------------------------------------------------------------- */
-/* TAB 1: SUSCRIPCIONES (Master-Detail)                                       */
-/* -------------------------------------------------------------------------- */
-
-function SubscriptionsTab({
-  search,
-  setSearch,
-  statusFilter,
-  setStatusFilter,
-  einvoiceFilter,
-  setEinvoiceFilter,
-  page,
-  setPage,
-  totalPages,
-  listQuery,
-  subscriptions,
-  activeId,
-  setSelectedId,
-  detailQuery,
-  plans,
-  bundles,
-  canManage,
-  canFinance,
-  onRefresh,
-}: {
-  search: string;
-  setSearch: (v: string) => void;
-  statusFilter: string;
-  setStatusFilter: (v: string) => void;
-  einvoiceFilter: "" | "true" | "false";
-  setEinvoiceFilter: (v: "" | "true" | "false") => void;
-  page: number;
-  setPage: (fn: (p: number) => number) => void;
-  totalPages: number;
-  listQuery: ReturnType<typeof useQuery<ApiResponse<Subscription>>>;
-  subscriptions: Subscription[];
-  activeId: number | null;
-  setSelectedId: (id: number | null) => void;
-  detailQuery: ReturnType<typeof useQuery<Subscription>>;
-  plans: Plan[];
-  bundles: PlanBundle[];
-  canManage: boolean;
-  canFinance: boolean;
-  onRefresh: (subId?: number | null) => Promise<void>;
-}) {
-  const [offer, setOffer] = useState("");
-  const [cycle, setCycle] = useState<BillingCycle>("monthly");
-  const [agreedPrice, setAgreedPrice] = useState("");
-  const [effectiveMode, setEffectiveMode] = useState<"immediate" | "next_period">("next_period");
-  const [payAmount, setPayAmount] = useState("");
-  const [payMethod, setPayMethod] = useState("manual");
-  const [payRef, setPayRef] = useState("");
-  const [grantOpen, setGrantOpen] = useState(false);
-  const [grantCount, setGrantCount] = useState("5");
-  const [grantReason, setGrantReason] = useState("");
-  const [grantValidity, setGrantValidity] = useState<"current_period" | "1_month" | "3_months" | "1_year" | "custom">("1_month");
-  const [grantCustomDate, setGrantCustomDate] = useState("");
-  const [grantPaid, setGrantPaid] = useState(false);
-  const [grantAmount, setGrantAmount] = useState("");
-  const [grantMethod, setGrantMethod] = useState("manual");
-  const [grantRef, setGrantRef] = useState("");
-  const [reviewId, setReviewId] = useState<number | null>(null);
-  const [reviewDecision, setReviewDecision] = useState<"confirm" | "reject">("confirm");
-  const [reviewDate, setReviewDate] = useState(() => new Date().toISOString().slice(0, 16));
-  const [reviewRef, setReviewRef] = useState("");
-  const [reviewNotes, setReviewNotes] = useState("");
-
-  const sub = detailQuery.data;
-
-  const offerOptions = useMemo<SearchableSelectOption[]>(() => {
-    return [
-      ...plans.map((p) => ({
-        value: `plan:${p.id}`,
-        label: p.name,
-        sublabel: p.monthly_price ? `${formatCop(p.monthly_price)}/mes` : "Cotización",
-        group: "Planes",
-        keywords: p.code || "",
-      })),
-      ...bundles.map((b) => ({
-        value: `bundle:${b.id}`,
-        label: b.name,
-        sublabel: b.monthly_price ? `${formatCop(b.monthly_price)}/mes` : "Cotización",
-        group: "Combos",
-        keywords: b.slug || "",
-      })),
-    ];
-  }, [plans, bundles]);
-
-  const transitionMutation = useMutation({
-    mutationFn: async ({ status, reason }: { status: Subscription["status"]; reason: string }) =>
-      (await apiClient.post(`/subscriptions/${activeId}/transition/`, { status, reason: { note: reason } })).data,
-    onSuccess: async () => {
-      await onRefresh(activeId);
-      toast.success("Estado actualizado.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const toggleMutation = useMutation({
-    mutationFn: async (patch: Partial<Pick<Subscription, "auto_renew" | "whatsapp_reminders_enabled" | "requires_electronic_invoice">>) =>
-      (await apiClient.patch(`/subscriptions/${activeId}/`, patch)).data,
-    onSuccess: async () => {
-      await onRefresh(activeId);
-      toast.success("Preferencia actualizada.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const renewMutation = useMutation({
-    mutationFn: async () => (await apiClient.post(`/subscriptions/${activeId}/renew/`)).data,
-    onSuccess: async () => {
-      await onRefresh(activeId);
-      toast.success("Renovación planificada.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const changePlanMutation = useMutation({
-    mutationFn: async () => {
-      const [kind, id] = offer.split(":");
-      const mode =
-        sub && (sub.status === "active" || sub.status === "past_due") ? effectiveMode : "immediate";
-      const body: Record<string, unknown> = {
-        [kind]: Number(id),
-        billing_cycle: cycle,
-        effective_mode: mode,
-      };
-      if (agreedPrice.trim()) body.agreed_price = agreedPrice.trim();
-      return (await apiClient.post(`/subscriptions/${activeId}/change-plan/`, body)).data;
-    },
-    onSuccess: async () => {
-      const isNext = sub && (sub.status === "active" || sub.status === "past_due") && effectiveMode === "next_period";
-      setOffer("");
-      setAgreedPrice("");
-      await onRefresh(activeId);
-      toast.success(
-        isNext
-          ? "Cambio programado para el próximo período sin afectar el período ni pagos actuales."
-          : "Plan actualizado de inmediato y documentos disponibles acumulados."
-      );
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const grantDocumentsMutation = useMutation({
-    mutationFn: async () =>
-      (
-        await apiClient.post(`/subscriptions/${activeId}/grant-documents/`, {
-          documents_count: Number(grantCount),
-          reason: grantReason.trim(),
-          validity_preset: grantValidity,
-          expires_at: grantValidity === "custom" ? grantCustomDate : undefined,
-          paid: grantPaid,
-          amount: grantPaid ? grantAmount : "0",
-          payment_method: grantMethod,
-          provider_reference: grantRef.trim(),
-        })
-      ).data,
-    onSuccess: async () => {
-      setGrantOpen(false);
-      setGrantCount("5");
-      setGrantReason("");
-      setGrantPaid(false);
-      setGrantAmount("");
-      setGrantRef("");
-      await onRefresh(activeId);
-      toast.success("Documentos adicionales agregados al plan y registrados en el historial.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const syncMatiasMutation = useMutation({
-    mutationFn: async () => (await apiClient.post(`/subscriptions/${activeId}/matias-quota/`)).data,
-    onSuccess: async () => {
-      await onRefresh(activeId);
-      toast.success("Cuota sincronizada con MATIAS.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const refreshMatiasMutation = useMutation({
-    mutationFn: async () => (await apiClient.get(`/subscriptions/${activeId}/matias-quota/`)).data,
-    onSuccess: async () => {
-      await onRefresh(activeId);
-      toast.success("Consumo actualizado desde MATIAS.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const createPaymentMutation = useMutation({
-    mutationFn: async (explicitAmount?: string) => {
-      const fallbackAmount = String(
-        sub?.planned_period_start && sub.status !== "pending" && sub.pending_plan_change?.price
-          ? sub.pending_plan_change.price
-          : sub?.price_snapshot || ""
-      );
-      return (
-        await apiClient.post<SubscriptionPayment>("/subscription-payments/", {
-          subscription: activeId,
-          amount: explicitAmount || payAmount || fallbackAmount,
-          payment_kind: sub?.planned_period_start && sub.status !== "pending" ? "renewal" : "initial",
-          payment_method: payMethod,
-          provider_reference: payRef,
-        })
-      ).data;
-    },
-    onSuccess: async () => {
-      setPayAmount("");
-      setPayRef("");
-      await onRefresh(activeId);
-      toast.success("Cobro registrado como pendiente.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const verifyPaymentMutation = useMutation({
-    mutationFn: async (paymentId: number) =>
-      (
-        await apiClient.post<SubscriptionPayment>(`/subscription-payments/${paymentId}/verify/`, {
-          decision: reviewDecision,
-          paid_at: reviewDecision === "confirm" ? new Date(reviewDate).toISOString() : null,
-          evidence_reference: reviewRef.trim(),
-          notes: reviewNotes.trim(),
-        })
-      ).data,
-    onSuccess: async () => {
-      setReviewId(null);
-      setReviewRef("");
-      setReviewNotes("");
-      await onRefresh(activeId);
-      toast.success("Pago verificado.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
-  const [deletePaymentTarget, setDeletePaymentTarget] = useState<SubscriptionPayment | null>(null);
-
-  const deletePaymentMutation = useMutation({
-    mutationFn: async (paymentId: number) => {
-      await apiClient.delete(`/subscription-payments/${paymentId}/`);
-    },
-    onSuccess: async () => {
-      setDeletePaymentTarget(null);
-      await onRefresh(activeId);
-      toast.success("Pago eliminado y estado actualizado.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  const deleteSubscriptionMutation = useMutation({
-    mutationFn: async (subscriptionId: number) => {
-      await apiClient.delete(`/subscriptions/${subscriptionId}/`);
-    },
-    onSuccess: async (_data, deletedId) => {
-      setDeleteTarget(null);
-      if (activeId === deletedId) setSelectedId(null);
-      await onRefresh(null);
-      toast.success("Suscripción eliminada.");
-    },
-    onError: (e) => toast.error(apiError(e)),
-  });
-
-  return (
-    <div className="space-y-4">
-      {/* Filters */}
-      <div className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 shadow-[0_2px_12px_rgba(79,159,240,0.04)] md:grid-cols-[1fr_200px_220px]">
-        <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar cliente, NIT, plan o combo..."
-            className={`${inputClass} pl-9`}
-          />
-        </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}>
-          <option value="">Todos los estados</option>
-          {statuses.map((s) => (
-            <option key={s} value={s}>
-              {statusLabels[s]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={einvoiceFilter}
-          onChange={(e) => setEinvoiceFilter(e.target.value as "" | "true" | "false")}
-          aria-label="Filtrar por facturación electrónica"
-          className={inputClass}
-        >
-          <option value="">FE: Todas</option>
-          <option value="true">Con factura electrónica</option>
-          <option value="false">Sin factura electrónica</option>
-        </select>
-      </div>
-
-      {/* Master-Detail */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(440px,1fr)]">
-        {/* List */}
-        <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
-          <div className="flex items-center justify-between border-b border-[#EEF6FC] px-5 py-3.5">
-            <span className="text-sm font-extrabold text-[#102F4B]">
-              Listado ({listQuery.data?.count ?? 0})
-            </span>
-            <RefreshCw size={15} className={cn("text-[#6C8398]", listQuery.isFetching && "animate-spin")} />
-          </div>
-          <div className="max-h-[700px] overflow-auto">
-            {listQuery.isLoading ? (
-              <div className="flex items-center justify-center gap-2 p-12 text-sm text-[#6C8398]">
-                <Loader2 size={18} className="animate-spin" />
-                Cargando...
-              </div>
-            ) : subscriptions.length === 0 ? (
-              <div className="p-12 text-center text-sm text-[#6C8398]">
-                No hay suscripciones para los filtros actuales.
-              </div>
-            ) : (
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-[#F8FCFF] text-[11px] uppercase tracking-wide text-[#6C8398]">
-                  <tr>
-                    <th className="px-4 py-3">Cliente</th>
-                    <th className="px-4 py-3">Plan y tarifa</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3">Vence</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EEF6FC]">
-                  {subscriptions.map((item) => {
-                    const selected = activeId === item.id;
-                    return (
-                      <tr
-                        key={item.id}
-                        onClick={() => setSelectedId(item.id)}
-                        className={cn(
-                          "cursor-pointer transition-colors hover:bg-[#F8FCFF]",
-                          selected && "bg-[#E8F0FE]/55"
-                        )}
-                      >
-                        <td className="px-4 py-3.5">
-                          <p className="font-bold text-[#102F4B]">{item.tenant_detail?.name || `Cuenta #${item.tenant}`}</p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#6C8398]">
-                            <span>#{item.id} {item.auto_renew ? "· Auto" : "· Manual"}</span>
-                            {item.requires_electronic_invoice === false && (
-                              <span className="inline-flex items-center rounded-full bg-[#FFF3E0] px-2 py-0.5 text-[10px] font-bold text-[#B97812]">
-                                Sin FE
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-[#39566F]">{item.plan_snapshot?.name || "Plan"}</p>
-                          <p className="text-xs text-[#6C8398]">
-                            {formatCop(item.price_snapshot, item.currency)} / {cycleLabels[item.billing_cycle] || item.billing_cycle}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <StatusPill status={item.status} map={statusStyles} labels={statusLabels} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-[#39566F]">
-                          {formatDate(item.current_period_end)}
-                        </td>
-                        <td className="px-4 py-3.5 text-right">
-                          <button
-                            type="button"
-                            title="Eliminar suscripción"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDeleteTarget(item);
-                            }}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1F3] text-[#C94455] transition-colors hover:bg-[#FFE0E5] hover:text-[#9B2C3F]"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-          <div className="flex items-center justify-between border-t border-[#EEF6FC] px-4 py-3">
-            <span className="text-xs text-[#6C8398]">
-              Página {page} de {totalPages}
-            </span>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                className="flex h-8 items-center gap-1 rounded-lg border border-[#D9ECFA] px-2.5 text-xs font-semibold text-[#39566F] disabled:opacity-40"
-              >
-                <ChevronLeft size={14} /> Anterior
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="flex h-8 items-center gap-1 rounded-lg border border-[#D9ECFA] px-2.5 text-xs font-semibold text-[#39566F] disabled:opacity-40"
-              >
-                Siguiente <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Detail */}
-        <div className="space-y-4">
-          {!activeId ? (
-            <div className="flex min-h-60 items-center justify-center rounded-2xl border border-dashed border-[#C5DBEA] bg-white p-8 text-sm text-[#6C8398]">
-              Selecciona una suscripción para administrarla.
-            </div>
-          ) : detailQuery.isLoading ? (
-            <div className="flex min-h-60 items-center justify-center gap-2 rounded-2xl border border-[#D9ECFA] bg-white p-8 text-sm text-[#6C8398]">
-              <Loader2 size={18} className="animate-spin" />
-              Cargando detalle...
-            </div>
-          ) : sub ? (
-            <>
-              {/* Contractual overview + quick actions */}
-              <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF6FC] pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#246FC1]">
-                      <Building2 size={19} />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#102F4B]">{sub.tenant_detail?.name}</h2>
-                      <p className="text-xs text-[#6C8398]">
-                        {sub.plan_snapshot?.name} · {formatCop(sub.price_snapshot, sub.currency)} / {cycleLabels[sub.billing_cycle]}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold",
-                        sub.requires_electronic_invoice === false
-                          ? "bg-[#FFF3E0] text-[#B97812]"
-                          : "bg-[#E8F0FE] text-[#246FC1]"
-                      )}
-                    >
-                      <FileText size={12} />
-                      {sub.requires_electronic_invoice === false ? "Sin factura electrónica" : "Con factura electrónica"}
-                    </span>
-                    <StatusPill status={sub.status} map={statusStyles} labels={statusLabels} />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Inicio período</span>
-                    <p className="mt-1 font-bold text-[#102F4B]">{formatDate(sub.current_period_start)}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Vencimiento</span>
-                    <p className="mt-1 font-bold text-[#102F4B]">{formatDate(sub.current_period_end)}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Importe período</span>
-                    <p className="mt-1 font-bold text-[#246FC1]">
-                      {formatCop(sub.pricing_breakdown?.amount_due, sub.currency)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Preferences & Quick Actions */}
-                {canManage && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={toggleMutation.isPending}
-                      onClick={() => toggleMutation.mutate({ auto_renew: !sub.auto_renew })}
-                      className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors",
-                        sub.auto_renew
-                          ? "border-[#246FC1]/30 bg-[#E8F0FE] text-[#246FC1]"
-                          : "border-[#D9ECFA] bg-white text-[#39566F]"
-                      )}
-                    >
-                      <RefreshCw size={13} />
-                      {sub.auto_renew ? "Renovación automática" : "Renovación manual"}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={toggleMutation.isPending}
-                      onClick={() =>
-                        toggleMutation.mutate({
-                          requires_electronic_invoice: !(sub.requires_electronic_invoice ?? true),
-                        })
-                      }
-                      className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors",
-                        sub.requires_electronic_invoice === false
-                          ? "border-[#F2D39B] bg-[#FFF3E0] text-[#B97812]"
-                          : "border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68]"
-                      )}
-                    >
-                      <FileText size={13} />
-                      {sub.requires_electronic_invoice === false
-                        ? "Sin factura electrónica"
-                        : "Factura electrónica activa"}
-                    </button>
-
-                    {sub.status === "active" && (
-                      <button
-                        type="button"
-                        disabled={transitionMutation.isPending}
-                        onClick={() => transitionMutation.mutate({ status: "suspended", reason: "Suspensión administrativa" })}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#F5C6CB] bg-[#FDE8E8] px-3 text-xs font-bold text-[#C94455]"
-                      >
-                        <PauseCircle size={13} />
-                        Suspender
-                      </button>
-                    )}
-
-                    {sub.status === "suspended" && (
-                      <button
-                        type="button"
-                        disabled={transitionMutation.isPending}
-                        onClick={() => transitionMutation.mutate({ status: "active", reason: "Reactivación administrativa" })}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#246FC1] px-3 text-xs font-bold text-white"
-                      >
-                        <PlayCircle size={13} />
-                        Reactivar
-                      </button>
-                    )}
-
-                    {!["canceled", "suspended", "archived"].includes(sub.status) && !sub.planned_period_start && (
-                      <button
-                        type="button"
-                        disabled={renewMutation.isPending}
-                        onClick={() => renewMutation.mutate()}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-xs font-bold text-[#244A6B] hover:bg-[#E8F0FE]"
-                      >
-                        <CalendarClock size={13} />
-                        Planificar renovación
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {sub.planned_period_start && (
-                  <div className="rounded-xl bg-[#E8F0FE] px-3.5 py-2.5 text-xs font-semibold text-[#244A6B]">
-                    Renovación planificada: {formatDate(sub.planned_period_start)} — {formatDate(sub.planned_period_end)}
-                  </div>
-                )}
-              </section>
-
-              {/* Document quota & MATIAS sync */}
-              <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
-                    <FileText size={16} className="text-[#246FC1]" />
-                    Cuota de documentos
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-                        sub.matias_quota?.sync_status === "synced"
-                          ? "bg-[#D8F5EB] text-[#178C68]"
-                          : sub.matias_quota?.sync_status === "error"
-                          ? "bg-[#FDE8E8] text-[#C94455]"
-                          : "bg-[#FFF3E0] text-[#B97812]"
-                      )}
-                    >
-                      {sub.matias_quota?.sync_status === "synced"
-                        ? "Sincronizada MATIAS"
-                        : sub.matias_quota?.sync_status === "error"
-                        ? "Error MATIAS"
-                        : "Sin sincronizar"}
-                    </span>
-                    {canManage && (
-                      <button
-                        type="button"
-                        disabled={syncMatiasMutation.isPending}
-                        onClick={() => syncMatiasMutation.mutate()}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#E8F0FE] px-2.5 text-xs font-bold text-[#246FC1] hover:bg-[#D9ECFA] disabled:opacity-50"
-                      >
-                        <RefreshCw size={12} className={cn(syncMatiasMutation.isPending && "animate-spin")} />
-                        Sincronizar cuota
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={refreshMatiasMutation.isPending}
-                      onClick={() => refreshMatiasMutation.mutate()}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#D9ECFA] bg-white px-2.5 text-xs font-bold text-[#39566F] hover:bg-[#F8FCFF] disabled:opacity-50"
-                    >
-                      Actualizar consumo
-                    </button>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => setGrantOpen(true)}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#178C68] px-3 text-xs font-bold text-white hover:bg-[#137456]"
-                      >
-                        <Plus size={13} />
-                        Agregar documentos
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-5">
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Plan contratado</span>
-                    <p className="mt-1 truncate font-bold text-[#102F4B]">{sub.plan_snapshot?.name || "—"}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Asignados</span>
-                    <p className="mt-1 text-sm font-extrabold text-[#102F4B]">
-                      {sub.matias_quota?.assigned_documents ?? sub.matias_quota?.base_quota ?? 0}
-                    </p>
-                    {(sub.matias_quota?.rollover_documents ?? 0) > 0 && (
-                      <p className="text-[10px] font-semibold text-[#178C68]">
-                        +{sub.matias_quota?.rollover_documents} acumulados
-                      </p>
-                    )}
-                  </div>
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Consumidos</span>
-                    <p className="mt-1 text-sm font-extrabold text-[#102F4B]">
-                      {sub.matias_quota?.consumed_documents ?? 0}
-                    </p>
-                    {(sub.matias_quota?.committed_documents ?? 0) > 0 && (
-                      <p className="text-[10px] font-semibold text-[#B97812]">
-                        {sub.matias_quota?.committed_documents} en proceso
-                      </p>
-                    )}
-                  </div>
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Disponibles</span>
-                    <p className="mt-1 text-sm font-extrabold text-[#178C68]">
-                      {sub.matias_quota?.available_documents ?? 0}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-[#F8FCFF] p-3">
-                    <span className="text-[#6C8398]">Consumo</span>
-                    <p className="mt-1 text-sm font-extrabold text-[#246FC1]">
-                      {sub.matias_quota?.consumption_percent ?? 0}%
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF6FC]">
-                    <div
-                      className="h-full rounded-full bg-[#246FC1] transition-all"
-                      style={{ width: `${Math.min(100, sub.matias_quota?.consumption_percent ?? 0)}%` }}
-                    />
-                  </div>
-                  {sub.matias_quota?.start_date && sub.matias_quota?.end_date && (
-                    <p className="text-[11px] text-[#6C8398]">
-                      Vigencia en MATIAS: {sub.matias_quota.start_date} al {sub.matias_quota.end_date}
-                    </p>
-                  )}
-                  {sub.matias_quota?.sync_error && (
-                    <p className="rounded-lg bg-[#FFF6F6] px-3 py-2 text-xs font-semibold text-[#C94455]">
-                      {sub.matias_quota.sync_error}
-                    </p>
-                  )}
-                </div>
-
-                {/* User limits */}
-                <div className="rounded-xl bg-[#F8FCFF] p-3">
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#6C8398]">
-                    <Users size={13} /> Límites de usuarios del plan
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 text-xs text-[#39566F]">
-                    <div>
-                      <span className="text-[#6C8398]">Usuarios máx.</span>
-                      <p className="font-bold text-[#102F4B]">{sub.effective_limits?.invoicing?.max_users ?? "—"}</p>
-                    </div>
-                    <div>
-                      <span className="text-[#6C8398]">Contadores</span>
-                      <p className="font-bold text-[#102F4B]">{sub.effective_limits?.invoicing?.accountant_users ?? "—"}</p>
-                    </div>
-                    <div>
-                      <span className="text-[#6C8398]">Emisores / Sucursales</span>
-                      <p className="font-bold text-[#102F4B]">
-                        {sub.effective_limits?.invoicing?.max_issuers ?? "—"} / {sub.effective_limits?.invoicing?.max_branches ?? "—"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Payments for this subscription */}
-              <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
-                  <Wallet size={16} className="text-[#246FC1]" />
-                  Pagos de la suscripción
-                </h3>
-                <div className="space-y-2">
-                  {sub.payments.length ? (
-                    sub.payments.map((p) => (
-                      <div key={p.id} className="rounded-xl bg-[#F8FCFF] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold text-[#102F4B]">
-                              {formatCop(p.amount, p.currency)} · {paymentMethodLabels[p.payment_method] || p.payment_method || "Manual"}
-                            </p>
-                            <p className="text-xs text-[#6C8398]">
-                              {p.payment_kind === "renewal" ? "Renovación" : p.payment_kind === "partial" ? "Abono" : "Inicial"}
-                              {p.plan_name_snapshot ? ` · ${p.plan_name_snapshot}` : ""}
-                              {p.provider_reference ? ` · Ref: ${p.provider_reference}` : ""} · {formatDate(p.created_at)}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <StatusPill status={p.status} map={paymentStatusStyles} labels={paymentStatusLabels} />
-                            {p.status === "pending" && canFinance && (
-                              <button
-                                type="button"
-                                onClick={() => setReviewId(reviewId === p.id ? null : p.id)}
-                                className="rounded-lg border border-[#D9ECFA] bg-white px-2.5 py-1 text-xs font-bold text-[#246FC1] hover:bg-[#E8F0FE]"
-                              >
-                                {reviewId === p.id ? "Cerrar" : "Verificar"}
-                              </button>
-                            )}
-                            {canFinance && (
-                              <button
-                                type="button"
-                                disabled={deletePaymentMutation.isPending}
-                                onClick={() => setDeletePaymentTarget(p)}
-                                title="Eliminar pago"
-                                aria-label={`Eliminar pago ${p.id}`}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#F5C6CB] bg-white text-[#C94455] transition-colors hover:bg-[#FDE8E8] disabled:opacity-50"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {reviewId === p.id && (
-                          <form
-                            className="mt-3 grid gap-2 border-t border-[#D9ECFA] pt-3 sm:grid-cols-2"
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              verifyPaymentMutation.mutate(p.id);
-                            }}
-                          >
-                            <select
-                              value={reviewDecision}
-                              onChange={(e) => setReviewDecision(e.target.value as "confirm" | "reject")}
-                              className={inputClass}
-                            >
-                              <option value="confirm">Confirmar pago</option>
-                              <option value="reject">Rechazar pago</option>
-                            </select>
-                            {reviewDecision === "confirm" && (
-                              <input
-                                required
-                                type="datetime-local"
-                                value={reviewDate}
-                                onChange={(e) => setReviewDate(e.target.value)}
-                                className={inputClass}
-                              />
-                            )}
-                            <input
-                              required
-                              value={reviewRef}
-                              onChange={(e) => setReviewRef(e.target.value)}
-                              placeholder="Referencia / Comprobante"
-                              className={inputClass}
-                            />
-                            <input
-                              required
-                              value={reviewNotes}
-                              onChange={(e) => setReviewNotes(e.target.value)}
-                              placeholder="Observación"
-                              className={inputClass}
-                            />
-                            <Button
-                              type="submit"
-                              disabled={verifyPaymentMutation.isPending}
-                              className="rounded-xl bg-[#246FC1] text-white sm:col-span-2"
-                            >
-                              {verifyPaymentMutation.isPending ? "Procesando..." : "Guardar verificación"}
-                            </Button>
-                          </form>
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-[#6C8398]">No hay pagos registrados.</p>
-                  )}
-                </div>
-
-                {canFinance && (() => {
-                  const expectedSubAmount = String(
-                    sub.planned_period_start && sub.status !== "pending" && sub.pending_plan_change?.price
-                      ? sub.pending_plan_change.price
-                      : sub.price_snapshot
-                  );
-                  return (
-                    <div className="space-y-2 border-t border-[#EEF6FC] pt-3">
-                      <p className="text-[11px] font-semibold text-[#526E85]">
-                        Valor exacto de la suscripción: <strong className="text-[#102F4B]">{formatCop(expectedSubAmount, sub.currency)}</strong> (no permite montos arbitrarios; para recargas de documentos usa <em>Agregar documentos</em>).
-                      </p>
-                      <form
-                        className="grid gap-2 sm:grid-cols-4"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          createPaymentMutation.mutate(expectedSubAmount);
-                        }}
-                      >
-                        <div className="flex h-10 items-center rounded-xl border border-[#D9ECFA] bg-[#F4F9FD] px-3 text-sm font-extrabold text-[#102F4B]">
-                          {formatCop(expectedSubAmount, sub.currency)}
-                        </div>
-                        <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={inputClass}>
-                          <option value="manual">Manual</option>
-                          <option value="bank_transfer">Transferencia</option>
-                          <option value="cash">Efectivo</option>
-                          <option value="card">Tarjeta</option>
-                        </select>
-                        <input
-                          value={payRef}
-                          onChange={(e) => setPayRef(e.target.value)}
-                          placeholder="Referencia"
-                          className={inputClass}
-                        />
-                        <Button
-                          type="submit"
-                          disabled={createPaymentMutation.isPending}
-                          className="rounded-xl bg-[#246FC1] text-white"
-                        >
-                          + Registrar
-                        </Button>
-                      </form>
-                    </div>
-                  );
-                })()}
-              </section>
-
-              {/* Change plan & Contractual history */}
-              <div className="grid gap-4 md:grid-cols-2">
-                {canManage && (
-                  <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
-                    <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
-                      <CreditCard size={16} className="text-[#246FC1]" />
-                      Cambio de plan y tarifa
-                    </h3>
-                    {sub.pending_plan_change && (
-                      <div className="mb-3 rounded-xl border border-[#D9ECFA] bg-[#E8F0FE]/70 px-3 py-2 text-xs font-semibold text-[#244A6B]">
-                        Próximo período: <strong>{sub.pending_plan_change.plan_name}</strong>
-                        {sub.pending_plan_change.price ? ` · ${formatCop(sub.pending_plan_change.price)}` : ""}
-                      </div>
-                    )}
-                    <form
-                      className="space-y-2.5"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        changePlanMutation.mutate();
-                      }}
-                    >
-                      <SearchableSelect
-                        options={offerOptions}
-                        value={offer}
-                        onChange={setOffer}
-                        placeholder="Selecciona nuevo plan o combo"
-                        searchPlaceholder="Buscar plan o combo..."
-                        emptyText="Sin planes disponibles"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <select value={cycle} onChange={(e) => setCycle(e.target.value as BillingCycle)} className={inputClass}>
-                          {billingCycles.map((c) => (
-                            <option key={c} value={c}>
-                              {cycleLabels[c]}
-                            </option>
-                          ))}
-                        </select>
-                        <CurrencyInput
-                          value={agreedPrice}
-                          onChange={setAgreedPrice}
-                          placeholder="Tarifa pactada"
-                        />
-                      </div>
-                      {(sub.status === "active" || sub.status === "past_due") && (
-                        <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-1.5 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => setEffectiveMode("immediate")}
-                            className={cn(
-                              "rounded-lg px-2.5 py-2 text-left font-bold transition",
-                              effectiveMode === "immediate"
-                                ? "bg-white text-[#246FC1] shadow-sm"
-                                : "text-[#526E85] hover:text-[#102F4B]"
-                            )}
-                          >
-                            <span className="block">Inmediato</span>
-                            <span className="block text-[10px] font-medium text-[#6C8398]">Suma docs disponibles</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEffectiveMode("next_period")}
-                            className={cn(
-                              "rounded-lg px-2.5 py-2 text-left font-bold transition",
-                              effectiveMode === "next_period"
-                                ? "bg-white text-[#246FC1] shadow-sm"
-                                : "text-[#526E85] hover:text-[#102F4B]"
-                            )}
-                          >
-                            <span className="block">Próximo período</span>
-                            <span className="block text-[10px] font-medium text-[#6C8398]">Al renovar</span>
-                          </button>
-                        </div>
-                      )}
-                      <Button
-                        type="submit"
-                        disabled={!offer || changePlanMutation.isPending}
-                        className="w-full rounded-xl bg-[#246FC1] text-white"
-                      >
-                        {sub.status === "active" || sub.status === "past_due"
-                          ? effectiveMode === "immediate"
-                            ? "Aplicar cambio inmediato"
-                            : "Programar para próximo período"
-                          : "Aplicar cambio"}
-                      </Button>
-                    </form>
-                  </section>
-                )}
-
-                <section className="rounded-2xl border border-[#D9ECFA] bg-white p-5 shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
-                  <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-[#102F4B]">
-                    <Clock3 size={16} className="text-[#246FC1]" />
-                    Historial contractual
-                  </h3>
-                  <div className="max-h-48 space-y-2 overflow-auto pr-1">
-                    {sub.history.length ? (
-                      sub.history.map((h) => (
-                        <div key={h.id} className="flex items-start justify-between gap-2 rounded-lg bg-[#F8FCFF] px-3 py-2 text-xs">
-                          <div>
-                            <p className="font-bold text-[#102F4B]">{historyActionLabels[h.action] || h.action}</p>
-                            {h.from_status && h.to_status && h.from_status !== h.to_status && (
-                              <p className="text-[#6C8398]">
-                                {statusLabels[h.from_status] || h.from_status} → {statusLabels[h.to_status] || h.to_status}
-                              </p>
-                            )}
-                            {h.action === "documents_granted" && h.details && (
-                              <p className="text-[#39566F]">
-                                +{String(h.details.documents_added || 0)} docs · {String(h.details.reason || "")}
-                                {h.details.paid ? ` · Pagó ${formatCop(String(h.details.amount || 0))}` : " · Cortesía"}
-                              </p>
-                            )}
-                            {h.action === "plan_changed" && h.details?.accumulated_documents ? (
-                              <p className="text-[#178C68] font-semibold">
-                                +{String(h.details.accumulated_documents)} docs acumulados del plan anterior
-                              </p>
-                            ) : null}
-                            {h.action === "payment_created" && h.details?.amount && (
-                              <p className="text-[#6C8398]">
-                                {formatCop(String(h.details.amount))} · {String(h.details.payment_method || "manual")}
-                                {h.details.reference ? ` · Ref: ${String(h.details.reference)}` : ""}
-                              </p>
-                            )}
-                            {h.action === "electronic_invoice_skipped" && (
-                              <p className="text-[#B97812]">
-                                {String(h.details?.reason || "Registrado solo en finanzas, sin emitir factura electrónica.")}
-                              </p>
-                            )}
-                            {h.action === "electronic_invoice_created" && h.details?.total && (
-                              <p className="text-[#178C68]">
-                                Borrador/emisión creada por {formatCop(String(h.details.total))}
-                              </p>
-                            )}
-                          </div>
-                          <span className="shrink-0 text-[#6C8398]">{formatDate(h.created_at)}</span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-[#6C8398]">Sin movimientos registrados.</p>
-                    )}
-                  </div>
-                </section>
-              </div>
-            </>
-          ) : null}
-        </div>
-      </div>
-
-      <Modal
-        open={grantOpen}
-        onClose={() => !grantDocumentsMutation.isPending && setGrantOpen(false)}
-        title="Agregar documentos adicionales"
-        size="md"
-        busy={grantDocumentsMutation.isPending}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={grantDocumentsMutation.isPending}
-              onClick={() => setGrantOpen(false)}
-              className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F1F8FF] hover:text-[#102F4B]"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              disabled={
-                grantDocumentsMutation.isPending ||
-                Number(grantCount) < 1 ||
-                grantReason.trim().length < 3 ||
-                (grantValidity === "custom" && !grantCustomDate) ||
-                (grantPaid && Number(grantAmount) <= 0)
-              }
-              onClick={() => grantDocumentsMutation.mutate()}
-              className="rounded-xl bg-[#178C68] text-white hover:bg-[#137456]"
-            >
-              {grantDocumentsMutation.isPending ? "Agregando..." : "Confirmar y agregar"}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4 text-xs">
-          <div>
-            <p className="font-bold text-[#102F4B]">Cantidad de documentos</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {["5", "10", "25", "50", "100"].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setGrantCount(preset)}
-                  className={cn(
-                    "rounded-lg border px-3 py-1.5 font-bold transition",
-                    grantCount === preset
-                      ? "border-[#246FC1] bg-[#E8F0FE] text-[#246FC1]"
-                      : "border-[#D9ECFA] bg-white text-[#526E85]"
-                  )}
-                >
-                  +{preset}
-                </button>
-              ))}
-            </div>
-            <input
-              type="number"
-              min={1}
-              max={100000}
-              value={grantCount}
-              onChange={(e) => setGrantCount(e.target.value)}
-              className={`${inputClass} mt-2`}
-              placeholder="Cantidad personalizada"
-            />
-          </div>
-
-          <div>
-            <label className="font-bold text-[#102F4B]">Motivo</label>
-            <input
-              value={grantReason}
-              onChange={(e) => setGrantReason(e.target.value)}
-              placeholder="Ej. Recarga adicional acordada, cortesía soporte, ampliación temporal"
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-
-          <div>
-            <label className="font-bold text-[#102F4B]">Vigencia de los documentos</label>
-            <select
-              value={grantValidity}
-              onChange={(e) => setGrantValidity(e.target.value as typeof grantValidity)}
-              className={`${inputClass} mt-1`}
-            >
-              <option value="1_month">1 mes (30 días)</option>
-              <option value="3_months">3 meses (90 días)</option>
-              <option value="1_year">1 año (365 días)</option>
-              <option value="current_period">Mismo vencimiento del período actual</option>
-              <option value="custom">Fecha personalizada</option>
-            </select>
-            {grantValidity === "custom" && (
-              <input
-                type="date"
-                value={grantCustomDate}
-                onChange={(e) => setGrantCustomDate(e.target.value)}
-                className={`${inputClass} mt-2`}
-              />
-            )}
-          </div>
-
-          <div className="rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3 space-y-2.5">
-            <label className="flex items-center gap-2 font-bold text-[#102F4B]">
-              <input
-                type="checkbox"
-                checked={grantPaid}
-                onChange={(e) => setGrantPaid(e.target.checked)}
-                className="h-4 w-4 rounded border-[#D9ECFA] text-[#246FC1]"
-              />
-              ¿El cliente pagó por estos documentos adicionales?
-            </label>
-            {grantPaid && (
-              <div className="grid gap-2 sm:grid-cols-3">
-                <CurrencyInput value={grantAmount} onChange={setGrantAmount} placeholder="Monto pagado" />
-                <select value={grantMethod} onChange={(e) => setGrantMethod(e.target.value)} className={inputClass}>
-                  <option value="manual">Manual</option>
-                  <option value="bank_transfer">Transferencia</option>
-                  <option value="cash">Efectivo</option>
-                  <option value="card">Tarjeta</option>
-                </select>
-                <input
-                  value={grantRef}
-                  onChange={(e) => setGrantRef(e.target.value)}
-                  placeholder="Referencia"
-                  className={inputClass}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={Boolean(deletePaymentTarget)}
+      <SubscriptionDetailModal
+        subscriptionId={modalSubId}
+        initialTab={modalTab}
+        plans={plans}
+        bundles={bundles}
+        canManage={canManage}
+        canFinance={canFinance}
         onClose={() => {
-          if (!deletePaymentMutation.isPending) setDeletePaymentTarget(null);
+          if (!deleteTarget) setModalSubId(null);
         }}
-        title="Eliminar pago"
-        description="Esta acción quedará registrada en el historial contractual."
-        icon={<Trash2 size={18} />}
-        size="sm"
-        busy={deletePaymentMutation.isPending}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deletePaymentMutation.isPending}
-              onClick={() => setDeletePaymentTarget(null)}
-              className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F] hover:bg-[#F1F8FF] hover:text-[#102F4B]"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              disabled={deletePaymentMutation.isPending || !deletePaymentTarget}
-              onClick={() => deletePaymentTarget && deletePaymentMutation.mutate(deletePaymentTarget.id)}
-              className="rounded-xl bg-[#9B2C3F] text-white hover:bg-[#7F2132]"
-            >
-              {deletePaymentMutation.isPending ? "Eliminando..." : "Sí, eliminar pago"}
-            </Button>
-          </div>
-        }
-      >
-        {deletePaymentTarget && (
-          <p className="text-sm text-[#39566F]">
-            ¿Estás seguro de eliminar el pago de <strong>{formatCop(deletePaymentTarget.amount, deletePaymentTarget.currency)}</strong>
-            {deletePaymentTarget.status === "confirmed"
-              ? " (Confirmado)? Si corresponde al período actual, el saldo del período volverá a quedar pendiente y todo quedará registrado en el historial."
-              : "?"}
-          </p>
-        )}
-      </Modal>
+        onRefresh={invalidateAll}
+        onRequestDelete={(sub) => setDeleteTarget(sub)}
+      />
 
       <Modal
         open={Boolean(deleteTarget)}
@@ -1670,10 +481,12 @@ function SubscriptionsTab({
           if (!deleteSubscriptionMutation.isPending) setDeleteTarget(null);
         }}
         title="Eliminar suscripción"
+        description="Esta acción no se puede deshacer."
+        icon={<Trash2 size={18} className="text-[#C94455]" />}
         size="sm"
         busy={deleteSubscriptionMutation.isPending}
         footer={
-          <>
+          <div className="flex w-full justify-end gap-2">
             <button
               type="button"
               disabled={deleteSubscriptionMutation.isPending}
@@ -1688,14 +501,10 @@ function SubscriptionsTab({
               onClick={() => deleteTarget && deleteSubscriptionMutation.mutate(deleteTarget.id)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#C94455] px-4 py-2 text-xs font-bold text-white hover:bg-[#A83242] disabled:opacity-50"
             >
-              {deleteSubscriptionMutation.isPending ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Trash2 size={14} />
-              )}
+              {deleteSubscriptionMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
               {deleteSubscriptionMutation.isPending ? "Eliminando…" : "Sí, eliminar"}
             </button>
-          </>
+          </div>
         }
       >
         {deleteTarget && (
@@ -1726,6 +535,309 @@ function SubscriptionsTab({
           </div>
         )}
       </Modal>
+    </main>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* TAB 1: SUSCRIPCIONES (Tabla completa + Modal modular por pestañas)         */
+/* -------------------------------------------------------------------------- */
+
+function SubscriptionsTab({
+  search,
+  setSearch,
+  statusFilter,
+  setStatusFilter,
+  einvoiceFilter,
+  setEinvoiceFilter,
+  page,
+  setPage,
+  totalPages,
+  listQuery,
+  subscriptions,
+  canManage,
+  onView,
+  onDelete,
+}: {
+  search: string;
+  setSearch: (v: string) => void;
+  statusFilter: string;
+  setStatusFilter: (v: string) => void;
+  einvoiceFilter: "" | "true" | "false";
+  setEinvoiceFilter: (v: "" | "true" | "false") => void;
+  page: number;
+  setPage: (fn: (p: number) => number) => void;
+  totalPages: number;
+  listQuery: ReturnType<typeof useQuery<ApiResponse<Subscription>>>;
+  subscriptions: Subscription[];
+  canManage: boolean;
+  onView: (id: number) => void;
+  onDelete: (sub: Subscription) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {/* Filters */}
+      <div className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#D9ECFA] bg-white p-3.5 shadow-[0_2px_12px_rgba(79,159,240,0.04)] sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_200px_220px] sm:p-4">
+        <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
+          <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar cliente, NIT, plan o combo..."
+            aria-label="Buscar suscripciones"
+            className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] pl-9 pr-3 text-sm text-[#102F4B] outline-none transition-colors placeholder:text-[#7890A5] focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/25 [@media(pointer:coarse)]:min-h-11"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filtrar por estado"
+          className={inputClass}
+        >
+          <option value="">Estado: Todos</option>
+          {statuses.map((s) => (
+            <option key={s} value={s}>
+              {statusLabels[s]}
+            </option>
+          ))}
+        </select>
+        <select
+          value={einvoiceFilter}
+          onChange={(e) => setEinvoiceFilter(e.target.value as "" | "true" | "false")}
+          aria-label="Filtrar por facturación electrónica"
+          className={inputClass}
+        >
+          <option value="">FE: Todas</option>
+          <option value="true">Con factura electrónica</option>
+          <option value="false">Sin factura electrónica</option>
+        </select>
+      </div>
+
+      {/* Full-width Table (xl+) / Stacked Cards (<xl) */}
+      <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_12px_rgba(79,159,240,0.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-4 py-3.5 sm:px-5">
+          <div>
+            <h2 id="subscriptions-table-caption" className="text-sm font-extrabold text-[#102F4B] sm:text-base">
+              Suscripciones registradas (<span className="tabular-nums">{listQuery.data?.count ?? 0}</span>)
+            </h2>
+            <p className="text-xs text-[#6C8398]">
+              Haz clic en el ícono de ver para abrir el detalle completo en un modal por pestañas.
+            </p>
+          </div>
+          <RefreshCw size={15} className={cn("text-[#6C8398]", listQuery.isFetching && "animate-spin")} />
+        </div>
+
+        {listQuery.isLoading ? (
+          <div className="flex items-center justify-center gap-2 p-12 text-sm text-[#6C8398]">
+            <Loader2 size={18} className="animate-spin text-[#246FC1]" />
+            Cargando suscripciones...
+          </div>
+        ) : subscriptions.length === 0 ? (
+          <div className="p-12 text-center text-sm text-[#6C8398]">
+            No hay suscripciones para los filtros actuales.
+          </div>
+        ) : (
+          <>
+            {/* Desktop (1280px+): 7 spacious columns */}
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="subscriptions-table-caption"
+              className="hidden overflow-x-auto xl:block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#246FC1]"
+            >
+              <table className="w-full border-separate border-spacing-0 text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-[#F8FCFF] text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
+                  <tr>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-5 py-3">Cliente</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3">Plan y tarifa</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3">Fact. electrónica</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3">Vigencia</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3">Renovación</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-4 py-3">Estado</th>
+                    <th scope="col" className="whitespace-nowrap border-b border-[#EEF6FC] px-5 py-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EEF6FC]">
+                  {subscriptions.map((item) => {
+                    const days = daysUntil(item.current_period_end);
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => onView(item.id)}
+                        className="cursor-pointer transition-colors hover:bg-[#F8FCFF]"
+                      >
+                        <th scope="row" className="min-w-[220px] px-5 py-4 text-left font-normal">
+                          <p className="font-bold leading-snug text-[#102F4B]">
+                            {item.tenant_detail?.name || `Cuenta #${item.tenant}`}
+                          </p>
+                          <p className="mt-0.5 text-xs tabular-nums text-[#6C8398]">
+                            #{item.id}{item.tenant_detail?.nit ? ` · NIT ${item.tenant_detail.nit}` : ""}
+                          </p>
+                        </th>
+                        <td className="whitespace-nowrap px-4 py-4">
+                          <p className="font-semibold text-[#102F4B]">{item.plan_snapshot?.name || "Plan"}</p>
+                          <p className="mt-0.5 text-xs tabular-nums text-[#6C8398]">
+                            {formatCop(item.price_snapshot, item.currency)} / {cycleLabels[item.billing_cycle] || item.billing_cycle}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-4">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold leading-none",
+                              item.requires_electronic_invoice === false
+                                ? "bg-[#FFF3E0] text-[#B97812]"
+                                : "bg-[#E8F0FE] text-[#246FC1]",
+                            )}
+                          >
+                            <FileText size={11} aria-hidden="true" />
+                            {item.requires_electronic_invoice === false ? "Sin FE" : "Con FE"}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums">
+                          <p className="font-semibold text-[#39566F]">
+                            {formatDate(item.current_period_start)} → {formatDate(item.current_period_end)}
+                          </p>
+                          {days !== null && (
+                            <p className={cn("mt-0.5 font-semibold", days < 0 ? "text-[#C94455]" : days <= 15 ? "text-[#B97812]" : "text-[#6C8398]")}>
+                              {days < 0 ? `Venció hace ${Math.abs(days)}d` : days === 0 ? "Vence hoy" : `Faltan ${days} días`}
+                            </p>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-4 text-xs font-semibold text-[#39566F]">
+                          {item.auto_renew ? "Automática" : "Manual"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-4">
+                          <StatusPill status={item.status} map={statusStyles} labels={statusLabels} />
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              title={`Ver y gestionar suscripción #${item.id}`}
+                              aria-label={`Ver suscripción #${item.id}`}
+                              onClick={() => onView(item.id)}
+                              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-[#BFDDFB] bg-[#EDF8FF] text-[#246FC1] shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 hover:-translate-y-px hover:border-[#246FC1] hover:bg-[#246FC1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1"
+                            >
+                              <Eye size={16} aria-hidden="true" />
+                            </button>
+                            {canManage && (
+                              <button
+                                type="button"
+                                title={`Eliminar suscripción #${item.id}`}
+                                aria-label={`Eliminar suscripción #${item.id}`}
+                                onClick={() => onDelete(item)}
+                                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-[#F5C6CB] bg-[#FFF1F3] text-[#C94455] shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 hover:-translate-y-px hover:border-[#C94455] hover:bg-[#C94455] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C94455] focus-visible:ring-offset-1"
+                              >
+                                <Trash2 size={15} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Tablet & Mobile (< 1280px): Stacked cards */}
+            <div className="divide-y divide-[#EEF6FC] xl:hidden">
+              {subscriptions.map((item) => {
+                const days = daysUntil(item.current_period_end);
+                return (
+                  <article key={item.id} className="space-y-3 p-4 sm:p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-extrabold leading-snug text-[#102F4B]">
+                          {item.tenant_detail?.name || `Cuenta #${item.tenant}`}
+                        </h3>
+                        <p className="mt-0.5 text-xs tabular-nums text-[#6C8398]">
+                          #{item.id} · {item.plan_snapshot?.name || "Plan"} · {formatCop(item.price_snapshot, item.currency)} / {cycleLabels[item.billing_cycle] || item.billing_cycle}
+                        </p>
+                      </div>
+                      <StatusPill status={item.status} map={statusStyles} labels={statusLabels} />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none",
+                          item.requires_electronic_invoice === false
+                            ? "bg-[#FFF3E0] text-[#B97812]"
+                            : "bg-[#E8F0FE] text-[#246FC1]",
+                        )}
+                      >
+                        <FileText size={11} aria-hidden="true" />
+                        {item.requires_electronic_invoice === false ? "Sin FE" : "Con FE"}
+                      </span>
+                      <span className="whitespace-nowrap rounded-full bg-[#F4F9FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#39566F]">
+                        {item.auto_renew ? "Renovación automática" : "Renovación manual"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-[#EEF6FC] pt-3">
+                      <div className="text-xs tabular-nums">
+                        <p className="font-semibold text-[#39566F]">Vence {formatDate(item.current_period_end)}</p>
+                        {days !== null && (
+                          <p className={cn("font-semibold", days < 0 ? "text-[#C94455]" : days <= 15 ? "text-[#B97812]" : "text-[#6C8398]")}>
+                            {days < 0 ? `Venció hace ${Math.abs(days)}d` : days === 0 ? "Vence hoy" : `Faltan ${days} días`}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          title={`Ver y gestionar suscripción #${item.id}`}
+                          aria-label={`Ver suscripción #${item.id}`}
+                          onClick={() => onView(item.id)}
+                          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#BFDDFB] bg-[#EDF8FF] text-[#246FC1] transition-colors hover:bg-[#246FC1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]"
+                        >
+                          <Eye size={17} aria-hidden="true" />
+                        </button>
+                        {canManage && (
+                          <button
+                            type="button"
+                            title={`Eliminar suscripción #${item.id}`}
+                            aria-label={`Eliminar suscripción #${item.id}`}
+                            onClick={() => onDelete(item)}
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#F5C6CB] bg-[#FFF1F3] text-[#C94455] transition-colors hover:bg-[#C94455] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C94455]"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        <div className="flex items-center justify-between border-t border-[#EEF6FC] px-4 py-3 sm:px-5">
+          <span className="text-xs text-[#6C8398]">
+            Página {page} de {totalPages}
+          </span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+              className="flex h-8 items-center gap-1 rounded-lg border border-[#D9ECFA] px-2.5 text-xs font-semibold text-[#39566F] disabled:opacity-40"
+            >
+              <ChevronLeft size={14} /> Anterior
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              className="flex h-8 items-center gap-1 rounded-lg border border-[#D9ECFA] px-2.5 text-xs font-semibold text-[#39566F] disabled:opacity-40"
+            >
+              Siguiente <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
