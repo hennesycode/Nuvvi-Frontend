@@ -611,13 +611,20 @@ export function CheckoutPage() {
 
       navigate(`/pago/resultado?ref=${encodeURIComponent(order.reference)}`);
     } catch (err: unknown) {
-      const msg = axios.isAxiosError(err)
-        ? (err.response?.data as { detail?: string; error?: { reason?: string } } | undefined)?.detail ||
-          (err.response?.data as { error?: { reason?: string } } | undefined)?.error?.reason ||
-          err.message
-        : err instanceof Error
-          ? err.message
-          : "No pudimos iniciar el pago. Intenta de nuevo.";
+      let msg = "No pudimos iniciar el pago. Intenta de nuevo.";
+      if (axios.isAxiosError(err)) {
+        const data = err.response?.data as { detail?: string; error?: { reason?: string; messages?: unknown } } | undefined;
+        if (typeof data === "object" && data) {
+          msg = data.detail || data.error?.reason || msg;
+        } else if (err.message === "Network Error" || !err.response) {
+          msg =
+            "No pudimos comunicarnos con la pasarela de pago. Verifica tu conexión o intenta de nuevo en unos segundos.";
+        } else if (err.response.status >= 500) {
+          msg = "La pasarela de pago no respondió correctamente en este momento. Intenta de nuevo en unos segundos.";
+        }
+      } else if (err instanceof Error && err.message && err.message !== "Network Error") {
+        msg = err.message;
+      }
       setSubmitError(msg);
     } finally {
       setSubmitting(false);
