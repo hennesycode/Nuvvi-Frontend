@@ -57,15 +57,24 @@ export function CheckoutResultPage() {
     queryKey: ["checkout-order-status", reference, txId],
     queryFn: () => wompiCheckoutApi.getOrderStatus(reference, txId),
     enabled: Boolean(reference),
-    refetchInterval: (query) => {
-      const s = query.state.data?.status;
+                    refetchInterval: (query) => {
+      const data = query.state.data;
       if (mode === "offline") return false;
-      return s === "pending" ? 4000 : false;
+      if (data?.status === "pending") return 4000;
+      if (data?.status === "approved" && !data?.provisioned && !data?.subscription_summary?.id) return 5000;
+      return false;
     },
   });
 
   const order = statusQuery.data;
   const isApproved = order?.status === "approved";
+  const isProvisioned =
+    isApproved &&
+    Boolean(
+      order?.provisioned ??
+        (order?.subscription_summary?.id && order?.account_summary?.email),
+    );
+  const isActivating = isApproved && !isProvisioned;
   const isRejected =
     order?.status === "declined" ||
     order?.status === "error" ||
@@ -227,35 +236,54 @@ export function CheckoutResultPage() {
                       }`}
                     >
                       <Sparkles size={12} />
-                      {isApproved
-                        ? "Pago validado por Wompi"
-                        : isRejected
-                          ? "Pago no aprobado"
-                          : isOffline
-                            ? "Orden guardada · Pendiente de enlace"
-                            : "En espera de respuesta de Wompi"}
+                      {isProvisioned
+                        ? "Pago validado · Cuenta activa"
+                        : isActivating
+                          ? "Pago aprobado · Activando cuenta"
+                          : isRejected
+                            ? "Pago no aprobado"
+                            : isOffline
+                              ? "Orden guardada · Pendiente de enlace"
+                              : "En espera de respuesta de Wompi"}
                     </span>
                   </div>
 
                   <h1 className="mt-3 font-manrope text-2xl font-extrabold tracking-tight text-[#102F4B] sm:text-3xl">
-                    {isApproved
+                    {isProvisioned
                       ? "¡Gracias por tu compra!"
-                      : isRejected
-                        ? "No pudimos completar tu pago"
-                        : isOffline
-                          ? "¡Registramos tu solicitud!"
-                          : "Estamos verificando tu transacción"}
+                      : isActivating
+                        ? "Pago recibido, activando tu cuenta"
+                        : isRejected
+                          ? "No pudimos completar tu pago"
+                          : isOffline
+                            ? "¡Registramos tu solicitud!"
+                            : "Estamos verificando tu transacción"}
                   </h1>
 
                   <p className="mx-auto mt-2 max-w-[540px] text-sm leading-relaxed text-[#526E85]">
-                    {isApproved
-                      ? "Tu suscripción Nuvvi quedó confirmada y tu cuenta fue creada automáticamente. Revisa el resumen y tu correo."
-                      : isRejected
-                        ? order.status_message || "La entidad financiera no aprobó la transacción. Puedes reintentar con otro método de pago."
-                        : isOffline
-                          ? "Guardamos todos tus datos de facturación y tu plan elegido. Nuestro equipo te enviará el enlace seguro de pago Wompi muy pronto."
-                          : "Si ya aprobaste el pago en Nequi, PSE o tu banco, esta pantalla se actualizará sola en pocos segundos."}
+                    {isProvisioned
+                      ? order?.welcome_email_sent
+                        ? "Tu suscripción Nuvvi quedó activa y enviamos tus datos de acceso y bienvenida a tu correo."
+                        : "Tu suscripción Nuvvi quedó activa. Estamos terminando de enviar el correo con tus datos de acceso."
+                      : isActivating
+                        ? "Wompi ya confirmó tu pago y no se volverá a cobrar. Estamos finalizando la activación de tu empresa y suscripción."
+                        : isRejected
+                          ? order.status_message || "La entidad financiera no aprobó la transacción. Puedes reintentar con otro método de pago."
+                          : isOffline
+                            ? "Guardamos todos tus datos de facturación y tu plan elegido. Nuestro equipo te enviará el enlace seguro de pago Wompi muy pronto."
+                            : "Si ya aprobaste el pago en Nequi, PSE o tu banco, esta pantalla se actualizará sola en pocos segundos."}
                   </p>
+
+                  {isActivating && (
+                    <button
+                      type="button"
+                      onClick={() => void statusQuery.refetch()}
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#F2D39B] bg-[#FFF9ED] px-4 py-1.5 text-xs font-bold text-[#8A5A12] shadow-sm transition hover:bg-[#FFF3E0]"
+                    >
+                      <RefreshCw size={13} className={statusQuery.isFetching ? "animate-spin" : ""} />
+                      Reintentar activación ahora
+                    </button>
+                  )}
 
                   {!isApproved && !isRejected && !isOffline && (
                     <button
@@ -419,9 +447,11 @@ export function CheckoutResultPage() {
                           </p>
                           <p className="text-[#526E85] break-all">{account.email}</p>
                           <p className="text-[11px] font-semibold text-[#178C68]">
-                            {isApproved
-                              ? "Enlace para definir contraseña enviado al correo"
-                              : "Se enviará al confirmar el pago"}
+                            {isProvisioned && order?.welcome_email_sent
+                              ? "Datos de acceso enviados al correo"
+                              : isActivating
+                                ? "Activando cuenta y enviando acceso"
+                                : "Se enviará al confirmar el pago"}
                           </p>
                         </div>
                       )}

@@ -90,6 +90,9 @@ export interface PublicCheckoutOrder {
   paid_at: string | null;
   created_at: string;
   welcome_email_sent?: boolean;
+  account_created?: boolean;
+  subscription_created?: boolean;
+  provisioned?: boolean;
   billing_summary?: {
     person_type: string;
     document_type: string;
