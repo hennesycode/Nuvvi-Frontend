@@ -314,6 +314,10 @@ export function CheckoutPage() {
           subtitle: `${b.billing_plan_details.name} + ${b.payroll_plan_details.name}`,
           monthlyPrice: b.monthly_price,
           yearlyPrice: b.yearly_price,
+          certificateFee: Number(b.checkout_certificate_fee || b.billing_plan_details.checkout_certificate_fee || 0),
+          certificateIncludedAnnual: Boolean(
+            b.certificate_included_annual ?? b.billing_plan_details.certificate_included_annual,
+          ),
           quoteOnly: b.quote_only,
           discountPercent: b.discount_percent,
         };
@@ -330,6 +334,8 @@ export function CheckoutPage() {
       subtitle: p.short_description || "Suscripción Nuvvi",
       monthlyPrice: p.monthly_price,
       yearlyPrice: p.yearly_price,
+      certificateFee: Number(p.checkout_certificate_fee || 0),
+      certificateIncludedAnnual: Boolean(p.certificate_included_annual),
       quoteOnly: p.quote_only,
       discountPercent: 0,
     };
@@ -348,6 +354,15 @@ export function CheckoutPage() {
       ? currentOffer.monthlyPrice
       : currentOffer.yearlyPrice
     : null;
+  const activeCertificateFee =
+    currentOffer && billingCycle === "monthly" && currentOffer.certificateFee > 0
+      ? currentOffer.certificateFee
+      : 0;
+  const certificateIncludedYearly = Boolean(
+    currentOffer && billingCycle === "yearly" && currentOffer.certificateIncludedAnnual,
+  );
+  const totalPayable =
+    activePrice !== null ? Number(activePrice) + activeCertificateFee : null;
   const saving = currentOffer
     ? annualSaving(currentOffer.monthlyPrice, currentOffer.yearlyPrice)
     : null;
@@ -701,7 +716,7 @@ export function CheckoutPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-manrope text-base font-extrabold text-[#102F4B] tabular-nums">
-                      {formatCop(activePrice)}
+                      {formatCop(totalPayable)}
                     </span>
                     {mobileSummaryOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                   </div>
@@ -725,24 +740,48 @@ export function CheckoutPage() {
                         </button>
                       ))}
                     </div>
-                    {saving && billingCycle === "yearly" && (
-                      <div className="space-y-1 border-t border-[#E6F1FA] pt-2.5 text-xs">
-                        <div className="flex justify-between text-[#6C8398]">
-                          <span>Precio sin descuento (12 meses)</span>
-                          <span className="line-through tabular-nums">
-                            {formatCop(Number(currentOffer.monthlyPrice) * 12)}
-                          </span>
+                    <div className="space-y-1.5 border-t border-[#E6F1FA] pt-2.5 text-xs">
+                      {saving && billingCycle === "yearly" ? (
+                        <>
+                          <div className="flex justify-between text-[#6C8398]">
+                            <span>Precio sin descuento (12 meses)</span>
+                            <span className="line-through tabular-nums">
+                              {formatCop(Number(currentOffer.monthlyPrice) * 12)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between font-bold text-[#178C68]">
+                            <span>Descuento pago anual ({percent(saving.percent)}%)</span>
+                            <span className="tabular-nums">- {money(saving.amount)}</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex justify-between text-[#526E85]">
+                          <span>Suscripción {billingCycle === "monthly" ? "mensual" : "anual"}</span>
+                          <span className="font-semibold text-[#102F4B] tabular-nums">{formatCop(activePrice)}</span>
                         </div>
-                        <div className="flex justify-between font-bold text-[#178C68]">
-                          <span>Descuento pago anual ({percent(saving.percent)}%)</span>
-                          <span className="tabular-nums">- {money(saving.amount)}</span>
+                      )}
+                      {activeCertificateFee > 0 && (
+                        <div className="flex justify-between gap-2 text-[#526E85]">
+                          <span>Certificado digital anual (1 por NIT)</span>
+                          <span className="font-semibold text-[#102F4B] tabular-nums">{formatCop(activeCertificateFee)}</span>
                         </div>
-                        <div className="flex justify-between font-extrabold text-[#102F4B] pt-1">
-                          <span>Total a pagar</span>
-                          <span className="text-[#246FC1] tabular-nums">{formatCop(activePrice)}</span>
+                      )}
+                      {certificateIncludedYearly && (
+                        <div className="flex justify-between gap-2 text-[#526E85]">
+                          <span>Certificado digital anual</span>
+                          <span className="font-bold text-[#178C68]">Incluido</span>
                         </div>
+                      )}
+                      <div className="flex justify-between font-extrabold text-[#102F4B] pt-1.5 border-t border-[#E6F1FA]">
+                        <span>Total a pagar hoy</span>
+                        <span className="text-[#246FC1] tabular-nums">{formatCop(totalPayable)}</span>
                       </div>
-                    )}
+                      {activeCertificateFee > 0 && (
+                        <p className="text-[11px] text-[#6C8398]">
+                          Próxima renovación mensual: <strong>{formatCop(activePrice)}</strong> (sin volver a cobrar el certificado durante su vigencia anual).
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1741,7 +1780,7 @@ export function CheckoutPage() {
                     ) : wompiConfig?.ready_for_online_payment ? (
                       <>
                         <Lock size={17} />
-                        <span>Pagar {formatCop(activePrice)} con Wompi</span>
+                        <span>Pagar {formatCop(totalPayable)} con Wompi</span>
                       </>
                     ) : (
                       <>
@@ -1809,7 +1848,7 @@ export function CheckoutPage() {
                         </button>
                       </div>
 
-                      <div className="space-y-2 border-y border-[#E6F1FA] py-4 text-sm">
+                      <div className="space-y-2.5 border-y border-[#E6F1FA] py-4 text-sm">
                         {saving && billingCycle === "yearly" ? (
                           <>
                             <div className="flex justify-between text-[#526E85]">
@@ -1822,6 +1861,12 @@ export function CheckoutPage() {
                               <span>Descuento pago anual ({percent(saving.percent)}%)</span>
                               <span className="tabular-nums">- {money(saving.amount)}</span>
                             </div>
+                            <div className="flex justify-between text-[#526E85]">
+                              <span>Suscripción anual</span>
+                              <span className="font-semibold text-[#102F4B] tabular-nums">
+                                {formatCop(activePrice)}
+                              </span>
+                            </div>
                           </>
                         ) : (
                           <div className="flex justify-between text-[#526E85]">
@@ -1831,14 +1876,41 @@ export function CheckoutPage() {
                             </span>
                           </div>
                         )}
-                        <div className="flex items-baseline justify-between pt-2">
+                        {activeCertificateFee > 0 && (
+                          <div className="flex items-start justify-between gap-3 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 py-2.5">
+                            <div>
+                              <p className="text-xs font-bold text-[#102F4B]">Certificado digital anual</p>
+                              <p className="text-[11px] text-[#6C8398]">Firma electrónica DIAN · Vigencia 12 meses</p>
+                            </div>
+                            <span className="shrink-0 text-sm font-bold text-[#102F4B] tabular-nums">
+                              {formatCop(activeCertificateFee)}
+                            </span>
+                          </div>
+                        )}
+                        {certificateIncludedYearly && (
+                          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#B9E8D7] bg-[#F2FBF7] px-3 py-2.5">
+                            <div>
+                              <p className="text-xs font-bold text-[#0F6B52]">Certificado digital anual</p>
+                              <p className="text-[11px] text-[#178C68]">Incluido con tu pago anual</p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-[#D8F5EB] px-2.5 py-0.5 text-[11px] font-bold text-[#0F6B52]">
+                              Incluido
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-baseline justify-between border-t border-[#EEF6FC] pt-2.5">
                           <span className="font-manrope text-base font-extrabold text-[#102F4B]">
-                            Total a pagar
+                            Total a pagar hoy
                           </span>
                           <span className="font-manrope text-2xl font-extrabold text-[#246FC1] tabular-nums">
-                            {formatCop(activePrice)}
+                            {formatCop(totalPayable)}
                           </span>
                         </div>
+                        {activeCertificateFee > 0 && (
+                          <p className="text-[11px] leading-snug text-[#526E85]">
+                            Próxima renovación mensual: <strong className="text-[#102F4B]">{formatCop(activePrice)}</strong> (el certificado se cobra una sola vez al año por NIT).
+                          </p>
+                        )}
                         <p className="text-[11px] text-[#6C8398]">
                           COP · El valor final se verifica en servidor al crear la orden.
                         </p>

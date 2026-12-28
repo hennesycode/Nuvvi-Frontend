@@ -73,6 +73,12 @@ export interface PublicCheckoutOrder {
   currency: string;
   amount_in_cents: number;
   amount_cop: number;
+  pricing_summary?: {
+    plan_amount_in_cents: number;
+    certificate_amount_in_cents: number;
+    certificate_included: boolean;
+    total_amount_in_cents: number;
+  };
   selected_method_key: string;
   selected_method_label?: string;
   wompi_payment_type: string;

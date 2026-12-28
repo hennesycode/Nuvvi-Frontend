@@ -54,6 +54,7 @@ export interface Plan {
   monthly_price: string | null;
   yearly_price: string | null;
   monthly_certificate_fee: string;
+  checkout_certificate_fee?: string;
   quote_only: boolean;
   annual_document_quota: number | null;
   max_users: number | null;
@@ -98,6 +99,8 @@ export interface PlanBundle {
   payroll_plan_details: Plan;
   monthly_price: string | null;
   yearly_price: string | null;
+  certificate_included_annual?: boolean;
+  checkout_certificate_fee?: string;
   discount_percent: number;
   display_order: number;
   commercial_status: "proposal" | "approved";
