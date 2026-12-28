@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
   CheckCircle2,
+  Circle,
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   LogOut,
   ShieldCheck,
@@ -41,6 +43,9 @@ export function ForcePasswordChangePage() {
   const navigate = useNavigate();
   const { data: user } = useCurrentUser();
   const { logout } = useLogout();
+  const titleId = useId();
+  const descriptionId = useId();
+  const currentInputRef = useRef<HTMLInputElement>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -51,13 +56,57 @@ export function ForcePasswordChangePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    currentInputRef.current?.focus({ preventScroll: true });
+
+    const blockEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    document.addEventListener("keydown", blockEscape, true);
+    return () => {
+      document.removeEventListener("keydown", blockEscape, true);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
   const checks = useMemo(() => {
     const hasLength = newPassword.length >= 8;
     const hasLetterAndNumber = /[A-Za-z]/.test(newPassword) && /\d/.test(newPassword);
-    const differentFromCurrent = Boolean(newPassword) && newPassword !== currentPassword;
+    const hasSymbolOrUpper = /[A-Z]/.test(newPassword) || /[^A-Za-z0-9]/.test(newPassword);
+    const differentFromCurrent =
+      Boolean(newPassword) && (!currentPassword || newPassword !== currentPassword);
     const matchesConfirm = Boolean(confirmPassword) && newPassword === confirmPassword;
-    return { hasLength, hasLetterAndNumber, differentFromCurrent, matchesConfirm };
+
+    const score =
+      (hasLength ? 1 : 0) +
+      (hasLetterAndNumber ? 1 : 0) +
+      (hasSymbolOrUpper ? 1 : 0) +
+      (newPassword.length >= 12 ? 1 : 0);
+
+    return {
+      hasLength,
+      hasLetterAndNumber,
+      differentFromCurrent: Boolean(newPassword) && Boolean(currentPassword) && differentFromCurrent,
+      sameAsCurrent: Boolean(newPassword) && Boolean(currentPassword) && newPassword === currentPassword,
+      matchesConfirm,
+      mismatchConfirm: Boolean(confirmPassword) && newPassword !== confirmPassword,
+      score,
+    };
   }, [confirmPassword, currentPassword, newPassword]);
+
+  const strengthMeta = useMemo(() => {
+    if (!newPassword) return { label: "", color: "bg-[#E2EDF7]", width: "0%" };
+    if (checks.score <= 1) return { label: "Débil", color: "bg-red-500", width: "25%" };
+    if (checks.score === 2) return { label: "Aceptable", color: "bg-amber-500", width: "55%" };
+    if (checks.score === 3) return { label: "Buena", color: "bg-[#246FC1]", width: "80%" };
+    return { label: "Muy segura", color: "bg-emerald-500", width: "100%" };
+  }, [checks.score, newPassword]);
 
   const canSubmit =
     Boolean(currentPassword.trim()) &&
@@ -72,8 +121,16 @@ export function ForcePasswordChangePage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    if (!currentPassword.trim()) {
+      setError("Ingresa la contraseña temporal que te enviamos por correo.");
+      return;
+    }
+    if (checks.sameAsCurrent) {
+      setError("La nueva contraseña debe ser diferente a tu contraseña temporal.");
+      return;
+    }
     if (!canSubmit) {
-      setError("Completa los requisitos de seguridad antes de continuar.");
+      setError("Completa todos los requisitos de seguridad antes de actualizar tu contraseña.");
       return;
     }
 
@@ -86,13 +143,14 @@ export function ForcePasswordChangePage() {
       });
       logout();
       toast.success(
-        "Contraseña actualizada. Inicia sesión nuevamente con tu número de documento y tu nueva contraseña.",
+        "Contraseña actualizada",
+        "Inicia sesión nuevamente con tu número de documento y tu nueva contraseña.",
       );
       navigate("/login", { replace: true });
     } catch (err) {
       const msg = extractApiError(err);
       setError(msg);
-      toast.error(msg);
+      toast.error("No se pudo actualizar", msg);
     } finally {
       setSubmitting(false);
     }
@@ -100,185 +158,331 @@ export function ForcePasswordChangePage() {
 
   const handleLogout = () => {
     logout();
+    toast.info(
+      "Sesión cerrada",
+      "Tu contraseña temporal sigue activa. Debes cambiarla para acceder a tu cuenta.",
+    );
     navigate("/login", { replace: true });
   };
 
   const requirementItems = [
     { ok: checks.hasLength, label: "Mínimo 8 caracteres" },
     { ok: checks.hasLetterAndNumber, label: "Incluye letras y números" },
-    { ok: checks.differentFromCurrent, label: "Diferente a tu contraseña temporal" },
+    { ok: checks.differentFromCurrent, label: "Diferente a la temporal" },
     { ok: checks.matchesConfirm, label: "Las contraseñas coinciden" },
   ];
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0C1E33] p-4">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-36 -top-36 h-[440px] w-[440px] rounded-full bg-[#579BE9]/20 blur-[100px]" />
-        <div className="absolute -bottom-32 -right-32 h-[380px] w-[380px] rounded-full bg-[#80B9F7]/15 blur-[90px]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(87,155,233,0.08)_0%,_transparent_70%)]" />
+    <div className="relative min-h-screen overflow-hidden bg-[#F1F6FB]">
+      {/* Blurred backdrop silhouette symbolizing the locked client portal behind the modal */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 select-none opacity-60 blur-[6px]"
+      >
+        <div className="flex h-16 items-center justify-between border-b border-[#D9ECFA] bg-white px-6">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-[#246FC1]/20" />
+            <div className="h-4 w-28 rounded-md bg-[#102F4B]/15" />
+          </div>
+          <div className="h-8 w-36 rounded-full bg-[#D9ECFA]" />
+        </div>
+        <div className="mx-auto grid max-w-6xl gap-6 p-6 md:grid-cols-3">
+          <div className="h-28 rounded-2xl border border-[#D9ECFA] bg-white" />
+          <div className="h-28 rounded-2xl border border-[#D9ECFA] bg-white" />
+          <div className="h-28 rounded-2xl border border-[#D9ECFA] bg-white" />
+          <div className="h-64 rounded-2xl border border-[#D9ECFA] bg-white md:col-span-2" />
+          <div className="h-64 rounded-2xl border border-[#D9ECFA] bg-white" />
+        </div>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.4, ease: "easeOut" }}
-        className="relative w-full max-w-md"
+      {/* Non-dismissible modal overlay */}
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2944]/55 p-3 backdrop-blur-[4px] sm:p-5"
+        role="presentation"
       >
-        <div className="glass rounded-[28px] p-6 shadow-2xl shadow-[#579BE9]/10 sm:p-8">
-          <div className="text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#579BE9]/20 text-[#94C8FC] ring-1 ring-[#579BE9]/30">
-              <KeyRound size={26} aria-hidden="true" />
-            </div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94C8FC]">
-              {env.APP_NAME} · Primer ingreso
-            </p>
-            <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-white">
-              Crea tu nueva contraseña
-            </h1>
-            <p className="mt-2 text-xs leading-relaxed text-[#BFD4EA]">
-              Por seguridad, cambia la contraseña temporal que te enviamos por correo antes de entrar a tu panel. Al guardar, volverás a iniciar sesión.
-            </p>
-          </div>
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
+          initial={{ opacity: 0, y: 16, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
+          className="relative flex max-h-[94vh] w-full max-w-[490px] flex-col overflow-hidden rounded-3xl border border-[#D9ECFA] bg-white shadow-[0_32px_90px_rgba(11,41,68,0.38)]"
+        >
+          {/* Slim brand accent bar */}
+          <div className="h-1.5 w-full shrink-0 bg-[#246FC1]" />
 
-          {usernameDisplay && (
-            <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs text-[#D9ECFA]">
-              <UserIcon size={15} aria-hidden="true" className="shrink-0 text-[#80B9F7]" />
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9BB8D6]">
-                  Tu usuario de acceso
+          <div className="overflow-y-auto px-5 pb-6 pt-5 sm:px-7 sm:pb-7 sm:pt-6">
+            {/* Modal Header */}
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#C8E0F7] bg-[#EEF6FD] text-[#246FC1]">
+                <KeyRound size={22} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full bg-[#EEF6FD] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#1D5FA8]">
+                    {env.APP_NAME} · Primer ingreso
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                    Única vez
+                  </span>
+                </div>
+                <h1
+                  id={titleId}
+                  className="mt-2 text-lg font-extrabold leading-snug tracking-tight text-[#0C2540] sm:text-xl"
+                >
+                  Actualiza tu contraseña para continuar
+                </h1>
+                <p
+                  id={descriptionId}
+                  className="mt-1 text-xs leading-relaxed text-[#526B82] sm:text-[13px]"
+                >
+                  Cambia la contraseña temporal que recibiste por correo. Solo te pedimos este paso la primera vez que ingresas a tu cuenta de cliente.
                 </p>
-                <p className="truncate font-bold tabular-nums text-white">{usernameDisplay}</p>
               </div>
             </div>
-          )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
-              >
-                <AlertCircle size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
-                <span>{error}</span>
+            {/* Client account identifier chip */}
+            {usernameDisplay && (
+              <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#DCEBF8] bg-[#F6FAFE] px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#246FC1] ring-1 ring-[#DCEBF8]">
+                    <UserIcon size={15} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#647E96]">
+                      Usuario de acceso
+                    </p>
+                    <p className="truncate text-sm font-bold tabular-nums text-[#0C2540]">
+                      {usernameDisplay}
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3C5873] ring-1 ring-[#DCEBF8]">
+                  Cuenta de cliente
+                </span>
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <label htmlFor="current-password" className="text-xs font-medium text-[#BFD4EA]">
-                Contraseña temporal actual
-              </label>
-              <div className="relative">
-                <Lock size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9BB8D6]" />
-                <input
-                  id="current-password"
-                  type={showCurrent ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Ingresa la clave del correo"
-                  className="h-11 w-full rounded-xl border border-white/15 bg-white/5 pl-10 pr-10 text-sm text-white placeholder:text-white/40 outline-none transition focus:border-[#579BE9] focus:ring-2 focus:ring-[#579BE9]/30"
-                />
-                <button
-                  type="button"
-                  aria-label={showCurrent ? "Ocultar contraseña temporal" : "Mostrar contraseña temporal"}
-                  onClick={() => setShowCurrent((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#9BB8D6] transition hover:text-white"
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-relaxed text-red-700"
                 >
-                  {showCurrent ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
+                  <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-red-600" />
+                  <span>{error}</span>
+                </div>
+              )}
 
-            <div className="space-y-1.5">
-              <label htmlFor="new-password" className="text-xs font-medium text-[#BFD4EA]">
-                Nueva contraseña
-              </label>
-              <div className="relative">
-                <ShieldCheck size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9BB8D6]" />
-                <input
-                  id="new-password"
-                  type={showNew ? "text" : "password"}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo 8 caracteres"
-                  className="h-11 w-full rounded-xl border border-white/15 bg-white/5 pl-10 pr-10 text-sm text-white placeholder:text-white/40 outline-none transition focus:border-[#579BE9] focus:ring-2 focus:ring-[#579BE9]/30"
-                />
-                <button
-                  type="button"
-                  aria-label={showNew ? "Ocultar nueva contraseña" : "Mostrar nueva contraseña"}
-                  onClick={() => setShowNew((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#9BB8D6] transition hover:text-white"
+              {/* Current temporary password */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="current-password"
+                  className="block text-xs font-semibold text-[#1E3B57]"
                 >
-                  {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="confirm-password" className="text-xs font-medium text-[#BFD4EA]">
-                Confirmar nueva contraseña
-              </label>
-              <div className="relative">
-                <ShieldCheck size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9BB8D6]" />
-                <input
-                  id="confirm-password"
-                  type={showConfirm ? "text" : "password"}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Repite tu nueva contraseña"
-                  className="h-11 w-full rounded-xl border border-white/15 bg-white/5 pl-10 pr-10 text-sm text-white placeholder:text-white/40 outline-none transition focus:border-[#579BE9] focus:ring-2 focus:ring-[#579BE9]/30"
-                />
-                <button
-                  type="button"
-                  aria-label={showConfirm ? "Ocultar confirmación" : "Mostrar confirmación"}
-                  onClick={() => setShowConfirm((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#9BB8D6] transition hover:text-white"
-                >
-                  {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
-
-            <ul className="grid grid-cols-1 gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-3 sm:grid-cols-2">
-              {requirementItems.map((item) => (
-                <li
-                  key={item.label}
-                  className={cn(
-                    "flex items-center gap-1.5 text-[11px]",
-                    item.ok ? "text-emerald-300" : "text-[#9BB8D6]",
-                  )}
-                >
-                  <CheckCircle2
-                    size={13}
+                  Contraseña temporal actual
+                </label>
+                <div className="relative">
+                  <Lock
+                    size={16}
                     aria-hidden="true"
-                    className={cn("shrink-0", item.ok ? "text-emerald-400" : "text-white/25")}
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B86A0]"
                   />
-                  <span>{item.label}</span>
-                </li>
-              ))}
-            </ul>
+                  <input
+                    ref={currentInputRef}
+                    id="current-password"
+                    type={showCurrent ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => {
+                      setCurrentPassword(e.target.value);
+                      if (error) setError("");
+                    }}
+                    placeholder="Ingresa la contraseña temporal del correo"
+                    className="h-11 w-full rounded-xl border border-[#CBDDEE] bg-white pl-10 pr-11 text-sm text-[#0C2540] placeholder:text-[#8BA3BA] outline-none transition focus:border-[#246FC1] focus:ring-2 focus:ring-[#246FC1]/15"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showCurrent ? "Ocultar contraseña temporal" : "Mostrar contraseña temporal"}
+                    onClick={() => setShowCurrent((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#6B86A0] transition hover:bg-[#EEF6FD] hover:text-[#1D5FA8]"
+                  >
+                    {showCurrent ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
 
-            <Button
-              type="submit"
-              disabled={!canSubmit}
-              className="h-11 w-full rounded-xl bg-[#246FC1] font-semibold text-white shadow-lg shadow-[#246FC1]/25 hover:bg-[#1D5FA8] disabled:opacity-50"
-            >
-              {submitting ? "Guardando contraseña..." : "Guardar y volver a iniciar sesión"}
-            </Button>
+              {/* New password */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="new-password"
+                    className="block text-xs font-semibold text-[#1E3B57]"
+                  >
+                    Nueva contraseña
+                  </label>
+                  {strengthMeta.label && (
+                    <span className="text-[11px] font-semibold text-[#526B82]">
+                      Seguridad: <span className="text-[#0C2540]">{strengthMeta.label}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <ShieldCheck
+                    size={16}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B86A0]"
+                  />
+                  <input
+                    id="new-password"
+                    type={showNew ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (error) setError("");
+                    }}
+                    placeholder="Mínimo 8 caracteres, letras y números"
+                    className={cn(
+                      "h-11 w-full rounded-xl border bg-white pl-10 pr-11 text-sm text-[#0C2540] placeholder:text-[#8BA3BA] outline-none transition focus:ring-2",
+                      checks.sameAsCurrent
+                        ? "border-red-300 focus:border-red-400 focus:ring-red-100"
+                        : "border-[#CBDDEE] focus:border-[#246FC1] focus:ring-[#246FC1]/15",
+                    )}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showNew ? "Ocultar nueva contraseña" : "Mostrar nueva contraseña"}
+                    onClick={() => setShowNew((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#6B86A0] transition hover:bg-[#EEF6FD] hover:text-[#1D5FA8]"
+                  >
+                    {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {newPassword && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6F0F9]">
+                    <div
+                      className={cn("h-full rounded-full transition-all duration-300", strengthMeta.color)}
+                      style={{ width: strengthMeta.width }}
+                    />
+                  </div>
+                )}
+                {checks.sameAsCurrent && (
+                  <p className="text-[11px] font-medium text-red-600">
+                    Debe ser diferente a tu contraseña temporal actual.
+                  </p>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium text-[#9BB8D6] transition hover:text-white"
-            >
-              <LogOut size={14} aria-hidden="true" />
-              Cerrar sesión
-            </button>
-          </form>
-        </div>
-      </motion.div>
+              {/* Confirm new password */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="confirm-password"
+                  className="block text-xs font-semibold text-[#1E3B57]"
+                >
+                  Confirmar nueva contraseña
+                </label>
+                <div className="relative">
+                  <ShieldCheck
+                    size={16}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B86A0]"
+                  />
+                  <input
+                    id="confirm-password"
+                    type={showConfirm ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (error) setError("");
+                    }}
+                    placeholder="Repite tu nueva contraseña"
+                    className={cn(
+                      "h-11 w-full rounded-xl border bg-white pl-10 pr-11 text-sm text-[#0C2540] placeholder:text-[#8BA3BA] outline-none transition focus:ring-2",
+                      checks.mismatchConfirm
+                        ? "border-red-300 focus:border-red-400 focus:ring-red-100"
+                        : checks.matchesConfirm
+                          ? "border-emerald-300 focus:border-emerald-400 focus:ring-emerald-100"
+                          : "border-[#CBDDEE] focus:border-[#246FC1] focus:ring-[#246FC1]/15",
+                    )}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirm ? "Ocultar confirmación" : "Mostrar confirmación"}
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#6B86A0] transition hover:bg-[#EEF6FD] hover:text-[#1D5FA8]"
+                  >
+                    {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {checks.mismatchConfirm && (
+                  <p className="text-[11px] font-medium text-red-600">
+                    Las contraseñas todavía no coinciden.
+                  </p>
+                )}
+              </div>
+
+              {/* Requirements checklist */}
+              <ul className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E2EEF9] bg-[#F8FBFE] p-3.5 sm:grid-cols-2">
+                {requirementItems.map((item) => (
+                  <li
+                    key={item.label}
+                    className={cn(
+                      "flex items-center gap-2 text-xs transition-colors",
+                      item.ok ? "font-semibold text-emerald-700" : "text-[#647E96]",
+                    )}
+                  >
+                    {item.ok ? (
+                      <CheckCircle2 size={15} aria-hidden="true" className="shrink-0 text-emerald-500" />
+                    ) : (
+                      <Circle size={15} aria-hidden="true" className="shrink-0 text-[#B8CCE0]" />
+                    )}
+                    <span>{item.label}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <p className="rounded-xl bg-[#F1F7FD] px-3 py-2 text-[11px] leading-relaxed text-[#3B5975]">
+                Al guardar, cerraremos esta sesión y te llevaremos al inicio de sesión para entrar con tu nueva contraseña. Si cierras sesión sin cambiarla, tu clave temporal seguirá activa.
+              </p>
+
+              {/* Actions */}
+              <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleLogout}
+                  disabled={submitting}
+                  className="h-11 w-full rounded-xl border-[#CBDDEE] bg-white font-semibold text-[#3B5975] hover:bg-[#F3F8FD] hover:text-[#0C2540] sm:w-auto sm:px-5"
+                >
+                  <LogOut size={15} aria-hidden="true" className="mr-2" />
+                  Cerrar sesión
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={!canSubmit}
+                  className="h-11 w-full rounded-xl bg-[#246FC1] font-semibold text-white shadow-md shadow-[#246FC1]/20 hover:bg-[#1D5FA8] disabled:opacity-50 sm:flex-1"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={16} aria-hidden="true" className="mr-2 animate-spin" />
+                      Actualizando...
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck size={16} aria-hidden="true" className="mr-2" />
+                      Actualizar contraseña
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </motion.div>
+      </div>
     </div>
   );
 }

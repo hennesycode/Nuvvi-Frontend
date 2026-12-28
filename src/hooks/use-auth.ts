@@ -14,6 +14,13 @@ export function isSuperAdmin(user: User | null | undefined): boolean {
   return Boolean(user.is_superuser || user.admin_role === "superadmin");
 }
 
+export function requiresFirstLoginPasswordChange(user: User | null | undefined): boolean {
+  if (!user || !user.is_active) return false;
+  if (user.impersonation?.active) return false;
+  if (isInternalAdmin(user)) return false;
+  return user.must_change_password === true;
+}
+
 export function useCurrentUser() {
   return useQuery<User>({
     queryKey: ["auth", "me"],

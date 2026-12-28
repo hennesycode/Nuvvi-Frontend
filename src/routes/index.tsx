@@ -2,7 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { PortalLayout } from "@/components/layout/PortalLayout";
-import { isInternalAdmin, useCurrentUser } from "@/hooks/use-auth";
+import { isInternalAdmin, requiresFirstLoginPasswordChange, useCurrentUser } from "@/hooks/use-auth";
 import { HomePage } from "@/pages/HomePage";
 import { GetStartedPage } from "@/pages/GetStartedPage";
 import { CheckoutPage } from "@/pages/CheckoutPage";
@@ -70,7 +70,7 @@ function ForcePasswordChangeRoute({ children }: { children: React.ReactNode }) {
   if (!token) return <Navigate to="/login" replace />;
   if (isLoading) return null;
   if (isError || !user || !user.is_active) return <Navigate to="/login" replace />;
-  if (!user.must_change_password) {
+  if (!requiresFirstLoginPasswordChange(user)) {
     return <Navigate to={isInternalAdmin(user) ? "/admin/dashboard" : "/app/dashboard"} replace />;
   }
   return <>{children}</>;
@@ -82,7 +82,7 @@ function ScopedRoute({ children, scope }: { children: React.ReactNode; scope: "a
   if (!token) return <Navigate to="/login" replace />;
   if (isLoading) return null;
   if (isError || !user || !user.is_active) return <Navigate to="/login" replace />;
-  if (user.must_change_password) return <Navigate to="/cambiar-contrasena" replace />;
+  if (requiresFirstLoginPasswordChange(user)) return <Navigate to="/cambiar-contrasena" replace />;
   const internal = isInternalAdmin(user);
   if (scope === "admin" && !internal) return <Navigate to="/app/dashboard" replace />;
   if (scope === "portal" && internal) return <Navigate to="/admin/dashboard" replace />;

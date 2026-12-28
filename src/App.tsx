@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppRoutes } from "@/routes";
-import { QUOTA_EXHAUSTED_EVENT } from "@/api/client";
+import { PASSWORD_CHANGE_REQUIRED_EVENT, QUOTA_EXHAUSTED_EVENT } from "@/api/client";
 import { QuotaExhaustedModal, type QuotaExhaustedEventDetail } from "@/components/ui/QuotaExhaustedModal";
 import { restoreAdminBackup } from "@/lib/impersonation";
 import { toast } from "@/lib/notify";
@@ -27,11 +27,19 @@ function SessionGuard() {
         navigate("/login", { replace: true });
       }
     };
+    const handlePasswordChangeRequired = () => {
+      queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+      if (location.pathname !== "/cambiar-contrasena") {
+        navigate("/cambiar-contrasena", { replace: true });
+      }
+    };
     window.addEventListener("nuvvi:session-expired", handler);
     window.addEventListener("nuvvi:impersonation-expired", handleImpersonationExpired);
+    window.addEventListener(PASSWORD_CHANGE_REQUIRED_EVENT, handlePasswordChangeRequired);
     return () => {
       window.removeEventListener("nuvvi:session-expired", handler);
       window.removeEventListener("nuvvi:impersonation-expired", handleImpersonationExpired);
+      window.removeEventListener(PASSWORD_CHANGE_REQUIRED_EVENT, handlePasswordChangeRequired);
     };
   }, [navigate, location.pathname, queryClient]);
 

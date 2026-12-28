@@ -27,7 +27,7 @@ import { toast } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { env } from "@/config/env";
-import { useLogin, useRegister, isInternalAdmin } from "@/hooks/use-auth";
+import { useLogin, useRegister, isInternalAdmin, requiresFirstLoginPasswordChange } from "@/hooks/use-auth";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Correo, usuario o identificación requerido"),
@@ -65,8 +65,8 @@ export function LoginPage() {
     setError("");
     try {
       const result = await loginMutation.mutateAsync({ email: data.email, password: data.password });
-      if (result.user.must_change_password) {
-        toast.info("Por seguridad, crea tu nueva contraseña para continuar.");
+      if (requiresFirstLoginPasswordChange(result.user)) {
+        toast.info("Primer ingreso", "Por seguridad, actualiza tu contraseña temporal para continuar.");
         navigate("/cambiar-contrasena", { replace: true });
         return;
       }

@@ -3,6 +3,7 @@ import { API_URL } from "@/config/env";
 import type { QuotaExhaustedEventDetail } from "@/components/ui/QuotaExhaustedModal";
 
 export const QUOTA_EXHAUSTED_EVENT = "nuvvi:quota-exhausted";
+export const PASSWORD_CHANGE_REQUIRED_EVENT = "nuvvi:password-change-required";
 
 export function dispatchQuotaExhausted(detail: QuotaExhaustedEventDetail) {
   window.dispatchEvent(new CustomEvent<QuotaExhaustedEventDetail>(QUOTA_EXHAUSTED_EVENT, { detail }));
@@ -74,6 +75,10 @@ apiClient.interceptors.response.use(
     const res = error.response;
     const errData = res?.data;
     const errCode = errData?.code;
+    if (res?.status === 403 && errCode === "password_change_required") {
+      window.dispatchEvent(new Event(PASSWORD_CHANGE_REQUIRED_EVENT));
+    }
+
     if (
       res &&
       (res.status === 402 ||
