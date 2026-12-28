@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  ArrowLeft,
   ArrowLeftRight,
   BarChart3,
   Bell,
   Building2,
   ChevronDown,
+  Eye,
   FileCheck2,
   FileMinus2,
   FilePenLine,
   FilePlus2,
   FileText,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Package,
@@ -34,6 +37,8 @@ import {
 } from "lucide-react";
 import apiClient from "@/api/client";
 import { useCurrentUser, useLogout } from "@/hooks/use-auth";
+import { clearAdminBackup, exitClientImpersonation } from "@/lib/impersonation";
+import { toast } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
 export interface PortalCompany {
@@ -332,6 +337,8 @@ export function PortalLayout() {
   const pendingSearchFocus = useRef(false);
   const { logout } = useLogout();
   const { data: user } = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [exitingImpersonation, setExitingImpersonation] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -386,13 +393,68 @@ export function PortalLayout() {
     return () => document.removeEventListener("mousedown", closeOnOutside);
   }, [userMenuOpen]);
 
+  const isImpersonating = Boolean(user?.impersonation?.active);
+  const impersonatedCompanyName =
+    user?.impersonation?.company_name || activeCompany?.legal_name || user?.full_name || "Cliente";
+
+  const handleExitImpersonation = async () => {
+    if (exitingImpersonation) return;
+    setExitingImpersonation(true);
+    const toastId = toast.loading("Cerrando vista de cliente", "Regresando a tu panel de administrador…");
+    try {
+      const restored = await exitClientImpersonation(queryClient);
+      toast.dismiss(toastId);
+      if (restored) {
+        toast.success("Volviste a administrador", `Saliste de la vista de ${impersonatedCompanyName}.`);
+        navigate("/admin/clientes", { replace: true });
+      } else {
+        toast.info("Sesión finalizada", "Inicia sesión nuevamente como administrador.");
+        navigate("/login", { replace: true });
+      }
+    } finally {
+      setExitingImpersonation(false);
+    }
+  };
+
   const handleLogout = () => {
+    clearAdminBackup();
     logout();
     navigate("/login");
   };
 
   return (
-    <div className="admin-theme flex h-dvh overflow-hidden bg-background text-foreground">
+    <div className="admin-theme flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+      {isImpersonating && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="relative z-50 flex h-9 shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#0C1E33] via-[#153A63] to-[#1D5FA8] px-3 text-white shadow-[0_2px_10px_rgba(12,30,51,0.25)] sm:px-5"
+        >
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.85)]" aria-hidden="true" />
+            <Eye size={13} aria-hidden="true" className="hidden shrink-0 text-[#94C8FC] sm:block" />
+            <span className="truncate font-medium text-[#D9ECFA]">
+              Estás en el modo vista del cliente{" "}
+              <strong className="font-extrabold text-white">{impersonatedCompanyName}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={exitingImpersonation}
+            onClick={() => void handleExitImpersonation()}
+            className="inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-white/15 px-2.5 text-[11px] font-bold text-white transition-all hover:bg-white hover:text-[#0C1E33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 disabled:opacity-60"
+          >
+            {exitingImpersonation ? (
+              <Loader2 size={12} aria-hidden="true" className="animate-spin" />
+            ) : (
+              <ArrowLeft size={12} aria-hidden="true" />
+            )}
+            <span>{exitingImpersonation ? "Volviendo…" : "Volver a administrador"}</span>
+          </button>
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
@@ -611,6 +673,7 @@ export function PortalLayout() {
             <Outlet context={{ portal: contextQuery.data, isLoading: contextQuery.isLoading }} />
           )}
         </main>
+      </div>
       </div>
     </div>
   );

@@ -9,6 +9,11 @@ export function isInternalAdmin(user: User | null | undefined): boolean {
     user.admin_role === "finance" || user.admin_role === "support");
 }
 
+export function isSuperAdmin(user: User | null | undefined): boolean {
+  if (!user || !user.is_active || user.impersonation?.active) return false;
+  return Boolean(user.is_superuser || user.admin_role === "superadmin");
+}
+
 export function useCurrentUser() {
   return useQuery<User>({
     queryKey: ["auth", "me"],

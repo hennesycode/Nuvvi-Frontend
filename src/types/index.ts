@@ -1,3 +1,13 @@
+export interface ImpersonationInfo {
+  active: boolean;
+  company_id: string;
+  company_name: string;
+  company_nit?: string;
+  impersonated_by_id: number | null;
+  impersonated_by_email: string;
+  impersonated_by_name: string;
+}
+
 export interface User {
   id: number;
   email: string;
@@ -21,6 +31,7 @@ export interface User {
   is_staff: boolean;
   is_superuser: boolean;
   must_change_password?: boolean;
+  impersonation?: ImpersonationInfo | null;
   created_at: string;
   updated_at: string;
 }

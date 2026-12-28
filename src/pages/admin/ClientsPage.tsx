@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Building2, CheckCircle2, CircleHelp, Copy, CreditCard, Eye, FileCheck2, Loader2, MoreVertical, Pencil, Power, PowerOff, RefreshCw, Search, Settings, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { BarChart3, Building2, CheckCircle2, CircleHelp, Copy, CreditCard, ExternalLink, Eye, FileCheck2, Loader2, MoreVertical, Pencil, Power, PowerOff, RefreshCw, Search, Settings, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { toast } from "@/lib/notify";
 import apiClient from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { isSuperAdmin, useCurrentUser } from "@/hooks/use-auth";
+import { startClientImpersonation } from "@/lib/impersonation";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 import { CreateClientWizardModal, emptyClientForm, type ClientFormState, type Environment, type TenantOption as Tenant, type CatalogItem } from "./CreateClientWizardModal";
@@ -177,7 +180,11 @@ function ConfirmDialog({ config, onClose }: { config: ConfirmConfig; onClose: ()
 
 export function ClientsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
+  const canImpersonate = isSuperAdmin(currentUser);
   const [environment, setEnvironment] = useState<Environment>("sandbox");
+  const [impersonateTarget, setImpersonateTarget] = useState<Company | null>(null);
   const [search, setSearch] = useState("");
   const [providerStatus, setProviderStatus] = useState("");
   const [localStatus, setLocalStatus] = useState("");
@@ -336,7 +343,30 @@ export function ClientsPage() {
     },
     onError: (error: any) => toast.error("Error al sincronizar", getApiErrorMessage(error, "No se pudo sincronizar con el proveedor.")),
   });
-  const isBusy = createMutation.isPending || updateMutation.isPending || actionMutation.isPending || reconcileMutation.isPending;
+
+  const impersonateMutation = useMutation({
+    mutationFn: async (company: Company) => startClientImpersonation(company.id, queryClient),
+    onMutate: (company) =>
+      toast.loading("Abriendo vista del cliente", `Preparando acceso seguro a ${company.legal_name}…`),
+    onSuccess: (data, _company, toastId) => {
+      if (toastId) toast.dismiss(toastId);
+      setImpersonateTarget(null);
+      toast.success(
+        "Modo vista del cliente activado",
+        `Estás viendo la plataforma como ${data.company.legal_name}.`
+      );
+      navigate("/app/dashboard", { replace: true });
+    },
+    onError: (error: any, _company, toastId) => {
+      if (toastId) toast.dismiss(toastId);
+      toast.error(
+        "No se pudo acceder como cliente",
+        getApiErrorMessage(error, "Verifica que el cliente esté activo y tenga un usuario vinculado.")
+      );
+    },
+  });
+
+  const isBusy = createMutation.isPending || updateMutation.isPending || actionMutation.isPending || reconcileMutation.isPending || impersonateMutation.isPending;
 
   const confirmCompanyAction = (company: Company, action: "sync" | "enable-provider" | "disable-provider" | "archive") => {
     const config: Record<typeof action, ConfirmConfig> = {
@@ -477,7 +507,20 @@ export function ClientsPage() {
       {companiesQuery.isLoading && <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-4 text-sm text-[#39566F]"><Loader2 size={18} className="animate-spin text-[#246FC1]" />Cargando clientes del ambiente seleccionado.</div>}
       {companiesQuery.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5C8C8] bg-[#FFF6F6] p-4 text-sm text-[#A63E4B]"><div><p className="font-bold">No se pudieron consultar los clientes.</p><p className="mt-1">{getApiErrorMessage(companiesQuery.error, "Revisa tu acceso y vuelve a intentarlo.")}</p></div><Button variant="outline" onClick={() => void companiesQuery.refetch()} className="min-h-11 rounded-xl border-[#F2C2C7] bg-white text-[#A63E4B]">Reintentar consulta</Button></div>}
 
-      <CompaniesTable companies={companiesQuery.data || []} busy={busy} onView={setSelected} onEdit={setEditing} onAssignPlan={setAssignPlanCompany} onStats={setStatsCompany} onSync={(company) => confirmCompanyAction(company, "sync")} onEnable={(company) => confirmCompanyAction(company, "enable-provider")} onDisable={(company) => confirmCompanyAction(company, "disable-provider")} onArchive={(company) => confirmCompanyAction(company, "archive")} />
+      <CompaniesTable
+        companies={companiesQuery.data || []}
+        busy={busy}
+        canImpersonate={canImpersonate}
+        onImpersonate={(company) => setImpersonateTarget(company)}
+        onView={setSelected}
+        onEdit={setEditing}
+        onAssignPlan={setAssignPlanCompany}
+        onStats={setStatsCompany}
+        onSync={(company) => confirmCompanyAction(company, "sync")}
+        onEnable={(company) => confirmCompanyAction(company, "enable-provider")}
+        onDisable={(company) => confirmCompanyAction(company, "disable-provider")}
+        onArchive={(company) => confirmCompanyAction(company, "archive")}
+      />
       </>
       )}
 
@@ -518,6 +561,74 @@ export function ClientsPage() {
       {dianCompany && <DianConfigurationModal company={dianCompany.company} initialResource={dianCompany.resource} environment={environment} onChanged={async () => { const { data } = await apiClient.get<Company>(`/admin/companies/${dianCompany.company.id}/`, { params: { environment } }); setSelected(data); }} onClose={() => setDianCompany(null)} />}
       {assignPlanCompany && <AssignPlanModal company={assignPlanCompany} onClose={() => setAssignPlanCompany(null)} />}
       {confirmConfig && <ConfirmDialog config={confirmConfig} onClose={() => setConfirmConfig(null)} />}
+      {impersonateTarget && (
+        <Modal
+          title="Acceder como cliente"
+          onClose={() => {
+            if (!impersonateMutation.isPending) setImpersonateTarget(null);
+          }}
+        >
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-2xl border border-[#BFDDFB] bg-[#EDF8FF] p-4 text-sm text-[#102F4B]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#246FC1] shadow-sm">
+                <ShieldCheck size={20} aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="font-extrabold">
+                  ¿Estás seguro de que deseas acceder como si fueras este cliente?
+                </p>
+                <p className="text-xs leading-relaxed text-[#39566F]">
+                  Ingresarás al portal de <strong className="text-[#102F4B]">{impersonateTarget.legal_name}</strong> con la misma vista e información del cliente. En la parte superior aparecerá una barra fija para <strong className="text-[#102F4B]">Volver a administrador</strong> en cualquier momento.
+                </p>
+              </div>
+            </div>
+
+            <dl className="space-y-1.5 rounded-xl border border-[#EEF6FC] bg-[#F8FCFF] p-3.5 text-xs">
+              <div className="flex justify-between gap-3">
+                <dt className="font-semibold text-[#6C8398]">Cliente</dt>
+                <dd className="truncate font-bold text-[#102F4B]">{impersonateTarget.legal_name}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="font-semibold text-[#6C8398]">NIT</dt>
+                <dd className="font-semibold tabular-nums text-[#39566F]">{impersonateTarget.nit}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="font-semibold text-[#6C8398]">Correo</dt>
+                <dd className="truncate text-[#39566F]">{impersonateTarget.email}</dd>
+              </div>
+            </dl>
+
+            <p className="text-[11px] leading-relaxed text-[#6C8398]">
+              Esta acción queda registrada en la auditoría del sistema y la sesión temporal expira automáticamente en 60 minutos. Por seguridad, no podrás cambiar la contraseña del cliente desde este modo.
+            </p>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={impersonateMutation.isPending}
+                onClick={() => setImpersonateTarget(null)}
+                className="rounded-xl border-[#D9ECFA] bg-white text-[#39566F]"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                disabled={impersonateMutation.isPending}
+                onClick={() => impersonateMutation.mutate(impersonateTarget)}
+                className="gap-1.5 rounded-xl bg-[#246FC1] text-white hover:bg-[#1D5FA8]"
+              >
+                {impersonateMutation.isPending ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <ExternalLink size={15} aria-hidden="true" />
+                )}
+                {impersonateMutation.isPending ? "Ingresando…" : "Sí, acceder como cliente"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {restorePrompt && (
         <Modal title="Cliente ya registrado" onClose={() => setRestorePrompt(null)}>
           <div className="space-y-4">
@@ -768,7 +879,7 @@ function ClientMoreActionsMenu({
   );
 }
 
-function CompaniesTable({ companies, busy, onView, onEdit, onAssignPlan, onStats, onSync, onEnable, onDisable, onArchive }: { companies: Company[]; busy: boolean; onView: (company: Company) => void; onEdit: (company: Company) => void; onAssignPlan: (company: Company) => void; onStats: (company: Company) => void; onSync: (company: Company) => void; onEnable: (company: Company) => void; onDisable: (company: Company) => void; onArchive: (company: Company) => void }) {
+function CompaniesTable({ companies, busy, canImpersonate, onImpersonate, onView, onEdit, onAssignPlan, onStats, onSync, onEnable, onDisable, onArchive }: { companies: Company[]; busy: boolean; canImpersonate: boolean; onImpersonate: (company: Company) => void; onView: (company: Company) => void; onEdit: (company: Company) => void; onAssignPlan: (company: Company) => void; onStats: (company: Company) => void; onSync: (company: Company) => void; onEnable: (company: Company) => void; onDisable: (company: Company) => void; onArchive: (company: Company) => void }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white shadow-[0_2px_18px_rgba(79,159,240,0.06)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF6FC] px-4 py-3.5 sm:px-5">
@@ -808,9 +919,21 @@ function CompaniesTable({ companies, busy, onView, onEdit, onAssignPlan, onStats
               return (
                 <tr key={company.id} className="transition-colors hover:bg-[#F8FCFF]">
                   <th scope="row" className="min-w-[240px] max-w-[380px] px-5 py-4 text-left font-normal">
-                    <p className="font-bold leading-snug text-[#102F4B]" title={company.legal_name}>
-                      {company.legal_name}
-                    </p>
+                    {canImpersonate && company.local_status !== "ARCHIVED" && !company.archived_at ? (
+                      <button
+                        type="button"
+                        onClick={() => onImpersonate(company)}
+                        title={`Acceder como ${company.legal_name}`}
+                        className="group inline-flex max-w-full items-center gap-1.5 rounded-lg text-left font-bold leading-snug text-[#102F4B] transition-colors hover:text-[#246FC1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1] focus-visible:ring-offset-1"
+                      >
+                        <span className="truncate underline-offset-2 group-hover:underline">{company.legal_name}</span>
+                        <ExternalLink size={13} aria-hidden="true" className="shrink-0 text-[#246FC1] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                      </button>
+                    ) : (
+                      <p className="font-bold leading-snug text-[#102F4B]" title={company.legal_name}>
+                        {company.legal_name}
+                      </p>
+                    )}
                     <p className="mt-0.5 truncate text-xs text-[#6C8398]" title={company.email}>
                       {company.email}
                     </p>
@@ -873,7 +996,19 @@ function CompaniesTable({ companies, busy, onView, onEdit, onAssignPlan, onStats
           <article key={company.id} className="space-y-3.5 p-4 sm:p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold leading-snug text-[#102F4B]">{company.legal_name}</h3>
+                {canImpersonate && company.local_status !== "ARCHIVED" && !company.archived_at ? (
+                  <button
+                    type="button"
+                    onClick={() => onImpersonate(company)}
+                    title={`Acceder como ${company.legal_name}`}
+                    className="group inline-flex max-w-full items-center gap-1.5 text-left text-sm font-extrabold leading-snug text-[#102F4B] transition-colors hover:text-[#246FC1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246FC1]"
+                  >
+                    <span className="truncate underline-offset-2 group-hover:underline">{company.legal_name}</span>
+                    <ExternalLink size={13} aria-hidden="true" className="shrink-0 text-[#246FC1]" />
+                  </button>
+                ) : (
+                  <h3 className="text-sm font-extrabold leading-snug text-[#102F4B]">{company.legal_name}</h3>
+                )}
                 <p className="mt-0.5 truncate text-xs text-[#6C8398]">{company.email}</p>
               </div>
               <span className="inline-flex w-fit shrink-0 items-center rounded-lg border border-[#D9ECFA] bg-[#F8FCFF] px-2.5 py-1 text-xs font-bold tabular-nums text-[#39566F]">

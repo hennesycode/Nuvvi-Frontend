@@ -66,6 +66,8 @@ apiClient.interceptors.response.use(
           localStorage.removeItem("refresh_token");
           window.dispatchEvent(new Event("nuvvi:session-expired"));
         }
+      } else if (sessionStorage.getItem("nuvvi_admin_impersonation_backup")) {
+        window.dispatchEvent(new Event("nuvvi:impersonation-expired"));
       }
     }
 
