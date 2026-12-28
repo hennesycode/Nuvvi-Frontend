@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   Wallet,
   X,
 } from "lucide-react";
