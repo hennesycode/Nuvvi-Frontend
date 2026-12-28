@@ -136,7 +136,16 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
     }
   };
 
-  const reasons = isCredit ? catalogsQuery.data?.credit_reasons || [] : catalogsQuery.data?.debit_reasons || [];
+  const reasons = (() => {
+    const raw = isCredit ? catalogsQuery.data?.credit_reasons || [] : catalogsQuery.data?.debit_reasons || [];
+    const seen = new Set<string>();
+    return raw.filter((r) => {
+      const key = `${String(r.code || "").trim()}::${String(r.name || "").trim().toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  })();
   const Icon = isCredit ? FileMinus2 : FilePlus2;
   const s = summaryQuery.data;
 

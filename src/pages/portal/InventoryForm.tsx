@@ -570,6 +570,11 @@ export function InventoryForm({ companyId, section, record, onClose, onSaved }: 
         queryClient.invalidateQueries({ queryKey: ["inventory-configuration", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["inventory-form-related", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["inventory-initialization", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-catalogs", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-locations-pos", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["note-locations", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-stock", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-location-balances", companyId] }),
       ]);
       const display = section === "settings" ? "Preferencias de inventario" : name.trim() || alias.trim() || meta.label;
       inventoryToast.success(editing ? "Cambios guardados" : "Registro creado", `${meta.label} · ${display}`);

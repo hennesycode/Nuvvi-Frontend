@@ -596,8 +596,14 @@ export function InvoiceCreatePage() {
   }, [lines, location, availability.data]);
 
   const paymentsTotal = payments.reduce((total, payment) => total + toNumber(payment.value_paid), 0);
+  const cashPaidTotal = payments
+    .filter((payment) => payment.payment_method_id !== 2)
+    .reduce((total, payment) => total + toNumber(payment.value_paid), 0);
+  const creditTotal = payments
+    .filter((payment) => payment.payment_method_id === 2)
+    .reduce((total, payment) => total + toNumber(payment.value_paid), 0);
   const draftTotal = money.result?.total ?? 0;
-  const balanceDue = Math.max(Math.round(draftTotal * 100 - paymentsTotal * 100) / 100, 0);
+  const balanceDue = Math.max(Math.round(draftTotal * 100 - cashPaidTotal * 100) / 100, 0);
   const defaultPaymentMeans = useMemo(
     () => paymentMeans.find((item) => /efectivo/i.test(item.name)) || paymentMeans[0] || { id: 10, name: "Efectivo" },
     [paymentMeans]
@@ -1720,7 +1726,12 @@ export function InvoiceCreatePage() {
             ) : (
               <p className="rounded-xl border border-dashed border-[#D9ECFA] p-4 text-center text-xs text-[#6C8398]">Agrega productos para sugerir automáticamente el medio de pago.</p>
             )}
-            <p className="mt-3 flex items-center gap-2 text-xs text-[#526E85]"><Wallet size={14} /> Pagado {formatMoneyCOP(paymentsTotal)} · Saldo {formatMoneyCOP(balanceDue)}</p>
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#526E85]">
+              <Wallet size={14} />
+              {creditTotal > 0
+                ? `Pagado hoy ${formatMoneyCOP(cashPaidTotal)} · A crédito ${formatMoneyCOP(creditTotal)} · Saldo pendiente ${formatMoneyCOP(balanceDue)}`
+                : `Pagado ${formatMoneyCOP(cashPaidTotal)} · Saldo ${formatMoneyCOP(balanceDue)}`}
+            </p>
             {paymentsTotal > draftTotal + 0.001 && (
               <p role="alert" className="mt-2 text-xs font-bold text-[#9B2C3F]">Los pagos superan el total. Ajusta los medios de pago antes de guardar.</p>
             )}

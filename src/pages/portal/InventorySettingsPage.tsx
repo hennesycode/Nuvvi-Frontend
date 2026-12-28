@@ -192,6 +192,11 @@ export function InventorySettingsPage() {
         queryClient.invalidateQueries({ queryKey: ["inventory-initialization", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["inventory-configuration", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["inventory-form-related", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-catalogs", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-locations-pos", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["note-locations", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-stock", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-location-balances", companyId] }),
       ]);
       const warnings = data.created?.warnings || [];
       if (warnings.length) {
@@ -221,6 +226,11 @@ export function InventorySettingsPage() {
         queryClient.invalidateQueries({ queryKey: ["inventory-configuration", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["inventory-initialization", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["inventory-form-related", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-catalogs", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-locations-pos", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["note-locations", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-stock", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-location-balances", companyId] }),
       ]);
       const name = rowName(variables.row);
       if (variables.verb === "set-default") {

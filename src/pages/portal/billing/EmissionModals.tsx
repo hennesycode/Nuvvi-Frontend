@@ -242,19 +242,45 @@ export function EmissionConfirmModal({
   );
 }
 
+export type EmissionDocumentType = "invoice" | "credit_note" | "debit_note";
+
+const DOC_LABELS: Record<EmissionDocumentType, { singular: string; full: string; codeLabel: string; createNew: string }> = {
+  invoice: {
+    singular: "Factura",
+    full: "Factura electrónica",
+    codeLabel: "CUFE",
+    createNew: "Crear nueva factura",
+  },
+  credit_note: {
+    singular: "Nota crédito",
+    full: "Nota crédito electrónica",
+    codeLabel: "CUDE",
+    createNew: "Crear nueva nota crédito",
+  },
+  debit_note: {
+    singular: "Nota débito",
+    full: "Nota débito electrónica",
+    codeLabel: "CUDE",
+    createNew: "Crear nueva nota débito",
+  },
+};
+
 export function EmissionProgressModal({
   open,
   state,
   onClose,
   onReconcile,
   reconciling,
+  documentType = "invoice",
 }: {
   open: boolean;
   state: EmissionState;
   onClose: () => void;
   onReconcile: () => void;
   reconciling: boolean;
+  documentType?: EmissionDocumentType;
 }) {
+  const labels = DOC_LABELS[documentType];
   const final = ["validated", "rejected", "uncertain", "failed"].includes(state.attemptStatus) || ["validated", "rejected", "uncertain"].includes(state.invoiceStatus);
   const steps = [
     { key: "prepared", label: "Información fiscal verificada", done: ["prepared", "sending", "queued", "validated", "rejected", "uncertain"].includes(state.invoiceStatus) },
@@ -267,7 +293,7 @@ export function EmissionProgressModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Procesando factura electrónica"
+      title={`Procesando ${labels.full.toLowerCase()}`}
       size="md"
       footer={
         <>
@@ -313,6 +339,7 @@ export function EmissionResultModal({
   onNew,
   onReconcile,
   reconciling,
+  documentType = "invoice",
 }: {
   open: boolean;
   state: EmissionState;
@@ -324,7 +351,9 @@ export function EmissionResultModal({
   onNew: () => void;
   onReconcile: () => void;
   reconciling: boolean;
+  documentType?: EmissionDocumentType;
 }) {
+  const labels = DOC_LABELS[documentType];
   const [printing, setPrinting] = useState(false);
   const validated = state.invoiceStatus === "validated";
   const rejected = state.invoiceStatus === "rejected";
@@ -375,7 +404,15 @@ export function EmissionResultModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={validated ? "Factura validada" : rejected ? "Factura rechazada" : failed ? "Error al enviar factura" : "Factura pendiente"}
+      title={
+        validated
+          ? `${labels.singular} validada`
+          : rejected
+            ? `${labels.singular} rechazada`
+            : failed
+              ? `Error al enviar ${labels.singular.toLowerCase()}`
+              : `${labels.singular} pendiente`
+      }
       size="lg"
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-3">
@@ -383,7 +420,7 @@ export function EmissionResultModal({
           {validated && pdfUrl && <a className={footerBtnSecondary} href={pdfUrl} target="_blank" rel="noreferrer">Descargar PDF</a>}
           {validated && pdfUrl && <button type="button" className={footerBtnSecondary} disabled={printing} onClick={handlePrint}>{printing ? "Preparando…" : "Imprimir"}</button>}
           {uncertain && <button type="button" className={footerBtnSecondary} onClick={onReconcile} disabled={reconciling}>{reconciling ? "Consultando…" : "Consultar estado"}</button>}
-          {(rejected || failed) && <button type="button" className={footerBtnSecondary} onClick={onNew}>Crear nueva factura</button>}
+          {(rejected || failed) && <button type="button" className={footerBtnSecondary} onClick={onNew}>{labels.createNew}</button>}
           <button type="button" className={footerBtnPrimary} onClick={onView}>Ver resumen</button>
         </div>
       }
@@ -407,7 +444,7 @@ export function EmissionResultModal({
           </div>
           <p className="mt-3 text-lg font-extrabold text-[#102F4B]">
             {validated
-              ? "Factura electrónica validada por la DIAN"
+              ? `${labels.full} validada por la DIAN`
               : rejected
                 ? (state.simulated ? "El documento simulado fue rechazado" : "La DIAN rechazó el documento")
                 : failed
@@ -431,7 +468,7 @@ export function EmissionResultModal({
           {validated && (pdfUrl || documentsPending) && (
             <StatusRow label="Documento PDF" value={pdfUrl ? "Disponible" : "Preparando"} tone={pdfUrl ? "ok" : "warn"} />
           )}
-          {state.cufe && <StatusRow label="CUFE" value={state.cufe} />}
+          {state.cufe && <StatusRow label={labels.codeLabel} value={state.cufe} />}
         </div>
 
         {errorDetail && (

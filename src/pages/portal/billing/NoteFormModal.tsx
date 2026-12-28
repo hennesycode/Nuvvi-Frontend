@@ -111,6 +111,7 @@ export function NoteFormModal({
     simulated: false,
   });
   const settledRef = useRef("");
+  const submittedTotalRef = useRef(0);
 
   const invoiceListQuery = useQuery({
     queryKey: ["note-invoice-selector", companyId, debouncedInvoiceSearch],
@@ -197,6 +198,9 @@ export function NoteFormModal({
       validatedAt: data.validated_at,
     };
     setEmissionState(next);
+    if (data.total != null && Number(data.total) > 0) {
+      submittedTotalRef.current = Number(data.total);
+    }
     const terminal = ["validated", "rejected", "uncertain", "failed"].includes(next.attemptStatus) || ["validated", "rejected", "uncertain"].includes(next.invoiceStatus);
     if (!terminal) return;
     setProgressOpen(false);
@@ -261,6 +265,14 @@ export function NoteFormModal({
         })),
       );
     } else {
+      // Hereda impuestos de la factura original únicamente si tenía impuestos; de lo contrario 0% (No responsable de IVA).
+      const hasOriginalTax = sum.lines.some((l) => (l.taxes || []).some((t) => Number(t.rate) > 0));
+      const inheritedTax = hasOriginalTax
+        ? sum.lines.flatMap((l) => l.taxes || []).find((t) => Number(t.rate) > 0)
+        : undefined;
+      const defaultDebitTaxes: NoteLineTax[] = inheritedTax
+        ? [{ ...inheritedTax }]
+        : [];
       setLines([
         {
           key: `nd-${Date.now()}`,
@@ -278,7 +290,7 @@ export function NoteFormModal({
           quantity: "1",
           unit_price: "0",
           price_includes_tax: false,
-          taxes: [{ tax_id: "1", code: "01", name: "IVA 19%", kind: "percent", rate: "19" }],
+          taxes: defaultDebitTaxes,
           selected: true,
         },
       ]);
@@ -300,9 +312,18 @@ export function NoteFormModal({
     }
   }, [locationsQuery.data, locationId, summary?.location_id]);
 
-  const reasons = isCredit
-    ? catalogsQuery.data?.credit_reasons || CREDIT_REASONS_DEFAULT
-    : catalogsQuery.data?.debit_reasons || DEBIT_REASONS_DEFAULT;
+  const reasons = useMemo(() => {
+    const raw = isCredit
+      ? catalogsQuery.data?.credit_reasons || CREDIT_REASONS_DEFAULT
+      : catalogsQuery.data?.debit_reasons || DEBIT_REASONS_DEFAULT;
+    const seen = new Set<string>();
+    return raw.filter((r) => {
+      const key = `${String(r.code || "").trim()}::${String(r.name || "").trim().toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [isCredit, catalogsQuery.data?.credit_reasons, catalogsQuery.data?.debit_reasons]);
 
   const filteredReasons = useMemo(() => {
     if (!isCredit) return reasons;
@@ -454,6 +475,7 @@ export function NoteFormModal({
         return;
       }
 
+      submittedTotalRef.current = Number(saved.total ?? moneyCalc?.total ?? 0);
       setEmittingNoteId(saved.id);
       setProgressOpen(true);
       await apiClient.post(`/invoicing/notes/${saved.id}/issue/`, {}, { params: { company_id: companyId } });
@@ -664,7 +686,7 @@ export function NoteFormModal({
                             quantity: "1",
                             unit_price: "0",
                             price_includes_tax: false,
-                            taxes: [{ tax_id: "1", code: "01", name: "IVA 19%", kind: "percent", rate: "19" }],
+                            taxes: [],
                             selected: true,
                           },
                         ])
@@ -735,7 +757,29 @@ export function NoteFormModal({
                             />
                           </td>
                           <td className="p-2.5 text-right font-semibold text-[#39566F]">
-                            {line.taxes.map((t) => `${Number(t.rate)}%`).join(", ") || "0%"}
+                            {isCredit ? (
+                              line.taxes.map((t) => `${Number(t.rate)}%`).join(", ") || "0%"
+                            ) : (
+                              <select
+                                aria-label={`IVA para ${line.product_name}`}
+                                value={line.taxes.length ? String(Number(line.taxes[0].rate || 0)) : "0"}
+                                onChange={(e) => {
+                                  const rateVal = Number(e.target.value);
+                                  const nextTaxes: NoteLineTax[] =
+                                    rateVal > 0
+                                      ? [{ tax_id: "1", code: "01", name: `IVA ${rateVal}%`, kind: "percent", rate: String(rateVal) }]
+                                      : [];
+                                  setLines((prev) =>
+                                    prev.map((x) => (x.key === line.key ? { ...x, taxes: nextTaxes } : x)),
+                                  );
+                                }}
+                                className="h-8 rounded-lg border border-[#D9ECFA] bg-white px-2 text-xs font-semibold text-[#102F4B] focus:border-[#246FC1] focus:outline-none"
+                              >
+                                <option value="0">0% (Excluido)</option>
+                                <option value="5">5% IVA</option>
+                                <option value="19">19% IVA</option>
+                              </select>
+                            )}
                           </td>
                           {!isCredit && (
                             <td className="p-2.5 text-right">
@@ -798,12 +842,13 @@ export function NoteFormModal({
         onClose={() => setProgressOpen(false)}
         onReconcile={reconcile}
         reconciling={reconciling}
+        documentType={isCredit ? "credit_note" : "debit_note"}
       />
 
       <EmissionResultModal
         open={resultOpen}
         state={emissionState}
-        total={moneyCalc?.total || 0}
+        total={moneyCalc?.total || submittedTotalRef.current || 0}
         pdfUrl={notePdfUrl}
         documentsPending={Boolean(emissionState.invoiceStatus === "validated" && !emissionState.simulated && !notePdfUrl)}
         onClose={() => { setResultOpen(false); onClose(); }}
@@ -815,6 +860,7 @@ export function NoteFormModal({
         onNew={() => { setResultOpen(false); setSelectedInvoiceId(""); }}
         onReconcile={reconcile}
         reconciling={reconciling}
+        documentType={isCredit ? "credit_note" : "debit_note"}
       />
     </>
   );
