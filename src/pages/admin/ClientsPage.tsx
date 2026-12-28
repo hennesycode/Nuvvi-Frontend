@@ -329,7 +329,7 @@ export function ClientsPage() {
     onSuccess: (data: any) => {
       toast.success(
         "Sincronización completada",
-        `${data.imported} nuevos · ${data.updated} actualizados${data.skipped ? ` · ${data.skipped} omitidos` : ""} · ${data.remote_count} encontrados`
+        `${data.imported} nuevos · ${data.updated} actualizados${data.archived ? ` · ${data.archived} archivados/deshabilitados` : ""}${data.skipped ? ` · ${data.skipped} omitidos` : ""} · ${data.remote_count} encontrados`
       );
       queryClient.invalidateQueries({ queryKey: ["companies"] });
       queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
@@ -456,10 +456,10 @@ export function ClientsPage() {
           />
         </div>
         <select value={localStatus} onChange={(event) => setLocalStatus(event.target.value)} aria-label="Filtrar por estado local" className={inputClass}>
-          <option value="">Estado: Todos</option>
+          <option value="">Estado: Activos</option>
           <option value="ACTIVE">Activo</option>
           <option value="SUSPENDED">Suspendido</option>
-          <option value="ARCHIVED">Archivado</option>
+          <option value="ARCHIVED">Archivado / Deshabilitado</option>
         </select>
         <select value={providerStatus} onChange={(event) => setProviderStatus(event.target.value)} aria-label="Filtrar por estado del proveedor" className={inputClass}>
           <option value="">Proveedor: Todos</option>
@@ -747,16 +747,20 @@ function ClientMoreActionsMenu({
                 Habilitar proveedor
               </button>
             )}
-            <div className="my-1 border-t border-[#EEF6FC]" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => run(onArchive)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#C94455] transition-colors hover:bg-[#FFF1F3]"
-            >
-              <Trash2 size={15} aria-hidden="true" />
-              Desactivar y archivar
-            </button>
+            {company.local_status !== "ARCHIVED" && !company.archived_at && (
+              <>
+                <div className="my-1 border-t border-[#EEF6FC]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => run(onArchive)}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#C94455] transition-colors hover:bg-[#FFF1F3]"
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Desactivar y archivar
+                </button>
+              </>
+            )}
           </div>,
           document.body
         )}
