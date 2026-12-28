@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Archive,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
@@ -17,7 +18,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
   Wallet,
   X,
 } from "lucide-react";
@@ -47,6 +47,7 @@ type BillingCycle = "monthly" | "quarterly" | "semiannual" | "yearly";
 
 interface BillingSummary {
   total_subscriptions: number;
+  archived_count?: number;
   active_count: number;
   pending_count: number;
   past_due_count: number;
@@ -250,9 +251,9 @@ export function AdminSubscriptionsPage() {
       setDeleteTarget(null);
       if (modalSubId === deletedId) setModalSubId(null);
       await invalidateAll(null);
-      toast.success("Suscripción eliminada", "La suscripción fue removida correctamente.");
+      toast.success("Suscripción archivada", "Se desactivó y archivó correctamente. Sus facturas, pagos e historial siguen intactos.");
     },
-    onError: (e) => toast.error("Error al eliminar", apiError(e)),
+    onError: (e) => toast.error("Error al archivar", apiError(e)),
   });
 
   const plansQuery = useQuery({
@@ -401,6 +402,7 @@ export function AdminSubscriptionsPage() {
             setSearch(v);
             setPage(1);
           }}
+          summary={summary}
           statusFilter={statusFilter}
           setStatusFilter={(v) => {
             setStatusFilter(v);
@@ -480,9 +482,9 @@ export function AdminSubscriptionsPage() {
         onClose={() => {
           if (!deleteSubscriptionMutation.isPending) setDeleteTarget(null);
         }}
-        title="Eliminar suscripción"
-        description="Esta acción no se puede deshacer."
-        icon={<Trash2 size={18} className="text-[#C94455]" />}
+        title="Desactivar y archivar suscripción"
+        description="Nada se borra físicamente: facturas, pagos e historial se conservan."
+        icon={<Archive size={18} className="text-[#B45309]" />}
         size="sm"
         busy={deleteSubscriptionMutation.isPending}
         footer={
@@ -499,22 +501,23 @@ export function AdminSubscriptionsPage() {
               type="button"
               disabled={deleteSubscriptionMutation.isPending || !deleteTarget}
               onClick={() => deleteTarget && deleteSubscriptionMutation.mutate(deleteTarget.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#C94455] px-4 py-2 text-xs font-bold text-white hover:bg-[#A83242] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#B45309] px-4 py-2 text-xs font-bold text-white hover:bg-[#92400E] disabled:opacity-50"
             >
-              {deleteSubscriptionMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-              {deleteSubscriptionMutation.isPending ? "Eliminando…" : "Sí, eliminar"}
+              {deleteSubscriptionMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Archive size={14} />}
+              {deleteSubscriptionMutation.isPending ? "Archivando…" : "Desactivar y archivar"}
             </button>
           </div>
         }
       >
         {deleteTarget && (
           <div className="space-y-3 text-sm text-[#39566F]">
-            <div className="flex items-start gap-3 rounded-2xl border border-[#F5C6CD] bg-[#FFF5F6] p-3.5 text-[#9B2C3F]">
+            <div className="flex items-start gap-3 rounded-2xl border border-[#F5DFA6] bg-[#FFFBEB] p-3.5 text-[#92400E]">
               <AlertTriangle size={18} className="mt-0.5 shrink-0" />
               <div>
-                <p className="font-bold">¿Seguro que deseas borrar esta suscripción?</p>
-                <p className="mt-1 text-xs">
-                  Se eliminarán la suscripción #{deleteTarget.id} y sus pagos/historial asociados. Esta acción no se puede deshacer.
+                <p className="font-bold">¿Desactivar y archivar esta suscripción?</p>
+                <p className="mt-1 text-xs leading-relaxed">
+                  La suscripción #{deleteTarget.id} pasará a estado <strong>Archivada</strong> y se desactivarán su renovación automática, recordatorios y cupos activos.
+                  Todas sus facturas electrónicas, pagos, consumos fiscales e historial se conservan intactos.
                 </p>
               </div>
             </div>
@@ -528,10 +531,13 @@ export function AdminSubscriptionsPage() {
                 <span className="font-bold text-[#102F4B]">{deleteTarget.plan_snapshot?.name || "Plan"}</span>
               </p>
               <p>
-                <span className="font-semibold text-[#6C8398]">Estado: </span>
+                <span className="font-semibold text-[#6C8398]">Estado actual: </span>
                 <span>{statusLabels[deleteTarget.status] || deleteTarget.status}</span>
               </p>
             </div>
+            <p className="text-[11px] text-[#6C8398]">
+              Podrás consultarla después eligiendo <strong>Archivada</strong> en el filtro de estado.
+            </p>
           </div>
         )}
       </Modal>
@@ -544,6 +550,7 @@ export function AdminSubscriptionsPage() {
 /* -------------------------------------------------------------------------- */
 
 function SubscriptionsTab({
+  summary,
   search,
   setSearch,
   statusFilter,
@@ -559,6 +566,7 @@ function SubscriptionsTab({
   onView,
   onDelete,
 }: {
+  summary?: BillingSummary;
   search: string;
   setSearch: (v: string) => void;
   statusFilter: string;
@@ -594,10 +602,12 @@ function SubscriptionsTab({
           aria-label="Filtrar por estado"
           className={inputClass}
         >
-          <option value="">Estado: Todos</option>
+          <option value="">Estado: Activas y vigentes</option>
           {statuses.map((s) => (
             <option key={s} value={s}>
-              {statusLabels[s]}
+              {s === "archived" && (summary?.archived_count ?? 0) > 0
+                ? `${statusLabels[s]} (${summary?.archived_count})`
+                : statusLabels[s]}
             </option>
           ))}
         </select>
@@ -621,7 +631,7 @@ function SubscriptionsTab({
               Suscripciones registradas (<span className="tabular-nums">{listQuery.data?.count ?? 0}</span>)
             </h2>
             <p className="text-xs text-[#6C8398]">
-              Haz clic en el ícono de ver para abrir el detalle completo en un modal por pestañas.
+              Haz clic en ver para abrir el detalle por pestañas. Las suscripciones archivadas se consultan en el filtro de estado.
             </p>
           </div>
           <RefreshCw size={15} className={cn("text-[#6C8398]", listQuery.isFetching && "animate-spin")} />
@@ -720,15 +730,15 @@ function SubscriptionsTab({
                             >
                               <Eye size={16} aria-hidden="true" />
                             </button>
-                            {canManage && (
+                            {canManage && item.status !== "archived" && (
                               <button
                                 type="button"
-                                title={`Eliminar suscripción #${item.id}`}
-                                aria-label={`Eliminar suscripción #${item.id}`}
+                                title={`Desactivar y archivar suscripción #${item.id}`}
+                                aria-label={`Desactivar y archivar suscripción #${item.id}`}
                                 onClick={() => onDelete(item)}
-                                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-[#F5C6CB] bg-[#FFF1F3] text-[#C94455] shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 hover:-translate-y-px hover:border-[#C94455] hover:bg-[#C94455] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C94455] focus-visible:ring-offset-1"
+                                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-[#F5DFA6] bg-[#FFFBEB] text-[#B45309] shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 hover:-translate-y-px hover:border-[#B45309] hover:bg-[#B45309] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309] focus-visible:ring-offset-1"
                               >
-                                <Trash2 size={15} aria-hidden="true" />
+                                <Archive size={15} aria-hidden="true" />
                               </button>
                             )}
                           </div>
@@ -794,15 +804,15 @@ function SubscriptionsTab({
                         >
                           <Eye size={17} aria-hidden="true" />
                         </button>
-                        {canManage && (
+                        {canManage && item.status !== "archived" && (
                           <button
                             type="button"
-                            title={`Eliminar suscripción #${item.id}`}
-                            aria-label={`Eliminar suscripción #${item.id}`}
+                            title={`Desactivar y archivar suscripción #${item.id}`}
+                            aria-label={`Desactivar y archivar suscripción #${item.id}`}
                             onClick={() => onDelete(item)}
-                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#F5C6CB] bg-[#FFF1F3] text-[#C94455] transition-colors hover:bg-[#C94455] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C94455]"
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#F5DFA6] bg-[#FFFBEB] text-[#B45309] transition-colors hover:bg-[#B45309] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]"
                           >
-                            <Trash2 size={16} aria-hidden="true" />
+                            <Archive size={16} aria-hidden="true" />
                           </button>
                         )}
                       </div>

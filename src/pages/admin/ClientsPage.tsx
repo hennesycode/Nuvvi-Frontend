@@ -309,7 +309,7 @@ export function ClientsPage() {
     mutationFn: async ({ id, action }: { id: string; action: "sync" | "enable-provider" | "disable-provider" | "archive" }) => (await apiClient.post<Company>(`/admin/companies/${id}/${action}/`, { environment })).data,
     onSuccess: (company, variables) => {
       if (variables.action === "archive") {
-        toast.success("Cliente eliminado", "Se deshabilitó en MATIAS y se archivó en NUVVI.");
+        toast.success("Cliente archivado", "Se deshabilitó en MATIAS y se archivó en NUVVI sin borrar el historial.");
       } else {
         toast.success("Acción completada", `${company.legal_name} actualizado en el proveedor.`);
       }
@@ -317,7 +317,11 @@ export function ClientsPage() {
       queryClient.invalidateQueries({ queryKey: ["company-provider-status"] });
       setSelected(variables.action === "archive" ? null : company);
     },
-    onError: (error: any) => toast.error("Error en proveedor", getApiErrorMessage(error, "No se pudo ejecutar la acción.")),
+    onError: (error: any, variables) =>
+      toast.error(
+        variables.action === "archive" ? "No se pudo archivar el cliente" : "Error en proveedor",
+        getApiErrorMessage(error, "No se pudo ejecutar la acción.")
+      ),
   });
 
   const reconcileMutation = useMutation({
@@ -339,7 +343,7 @@ export function ClientsPage() {
       sync: { title: "Sincronizar cliente", message: `Se consultará el proveedor y se actualizarán los identificadores y el estado de ${company.legal_name}.`, confirmLabel: "Sincronizar", tone: "info", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
       "enable-provider": { title: "Habilitar en el proveedor", message: `El cliente ${company.legal_name} volverá a quedar habilitado en el proveedor.`, confirmLabel: "Habilitar", tone: "info", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
       "disable-provider": { title: "Deshabilitar en el proveedor", message: `Se deshabilitará ${company.legal_name} en el proveedor. El registro de NUVVI se conservará.`, confirmLabel: "Deshabilitar", tone: "danger", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
-      archive: { title: "Eliminar cliente", message: `Se deshabilitará ${company.legal_name} en el proveedor y se archivará en NUVVI. El proveedor documenta esta operación como deshabilitación, no como borrado físico. Se conservará el historial de auditoría y se bloqueará el acceso del usuario asociado.`, confirmLabel: "Eliminar cliente", tone: "danger", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
+      archive: { title: "Desactivar y archivar cliente", message: `Se deshabilitará ${company.legal_name} en el proveedor y se archivará en NUVVI sin borrar físicamente facturas, pagos ni auditoría. Si el cliente tiene una suscripción activa, pendiente, en mora o suspendida, primero debes desactivarla y archivarla en Suscripciones y Cobros. Se bloqueará el acceso del usuario asociado.`, confirmLabel: "Desactivar y archivar", tone: "danger", onConfirm: () => actionMutation.mutate({ id: company.id, action }) },
     };
     setConfirmConfig(config[action]);
   };
@@ -751,7 +755,7 @@ function ClientMoreActionsMenu({
               className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#C94455] transition-colors hover:bg-[#FFF1F3]"
             >
               <Trash2 size={15} aria-hidden="true" />
-              Eliminar cliente
+              Desactivar y archivar
             </button>
           </div>,
           document.body

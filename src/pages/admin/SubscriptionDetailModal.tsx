@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
+  Archive,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -103,6 +104,7 @@ export const historyActionLabels: Record<string, string> = {
   payment_manually_reject: "Pago rechazado",
   payment_deleted: "Pago eliminado",
   payment_failed: "Pago fallido",
+  archived: "Suscripción archivada",
   payment_refunded: "Pago reembolsado",
   payment_coverage_activated: "Período activado por pago",
   plan_changed: "Plan y tarifa actualizados",
@@ -490,15 +492,16 @@ export function SubscriptionDetailModal({
               )}
             </div>
             <div className="flex items-center gap-2">
-              {canManage && sub && onRequestDelete && (
+              {canManage && sub && onRequestDelete && sub.status !== "archived" && (
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => onRequestDelete(sub)}
-                  className="min-h-10 gap-1.5 rounded-xl border-[#F5C6CB] bg-[#FFF5F6] text-[#C94455] hover:bg-[#FDE8E8]"
+                  title="Desactivar y archivar suscripción (sin borrado físico)"
+                  className="min-h-10 gap-1.5 rounded-xl border-[#F5DFA6] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
                 >
-                  <Trash2 size={15} />
-                  <span className="hidden sm:inline">Eliminar</span>
+                  <Archive size={15} />
+                  <span className="hidden sm:inline">Archivar</span>
                 </Button>
               )}
               <Button
@@ -525,6 +528,14 @@ export function SubscriptionDetailModal({
           </div>
         ) : (
           <div className="space-y-4">
+            {sub.status === "archived" && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-[#DCE4EE] bg-[#F4F7FA] px-4 py-3 text-xs text-[#475569]">
+                <Archive size={16} className="mt-0.5 shrink-0 text-[#64748B]" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  <strong>Suscripción desactivada y archivada.</strong> Sus facturas electrónicas, pagos, consumos fiscales e historial se conservan intactos solo para consulta histórica.
+                </p>
+              </div>
+            )}
             {/* Tab Navigation inside modal */}
             <nav
               role="tablist"
