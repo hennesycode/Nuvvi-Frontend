@@ -15,6 +15,7 @@ import {
   PlayCircle,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   Users,
   Wallet,
@@ -638,6 +639,42 @@ export function SubscriptionDetailModal({
                     </div>
                   ))}
                 </div>
+
+                {sub.certificate_summary && (
+                  <div className="rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#178C68] ring-1 ring-[#A7E6D1]">
+                          <ShieldCheck size={18} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-extrabold text-[#102F4B]">
+                              Certificado digital anual
+                            </h3>
+                            <Pill
+                              label={sub.certificate_summary.included_with_annual ? "Incluido" : "Pagado"}
+                              cls="bg-[#178C68] text-white"
+                            />
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-[#145943]">
+                            {sub.certificate_summary.included_with_annual
+                              ? `Incluido sin costo adicional por contratar plan anual. Vigente hasta el ${formatDate(sub.certificate_summary.valid_until)}.`
+                              : `Pago único registrado por ${formatCop(sub.certificate_summary.amount_cop, sub.currency)}. Vigente por 1 año hasta el ${formatDate(sub.certificate_summary.valid_until)}; tu suscripción mensual se renueva aparte cada mes.`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-[11px] font-semibold text-[#145943]">Valor certificado</p>
+                        <p className="font-manrope text-base font-extrabold tabular-nums text-[#102F4B]">
+                          {sub.certificate_summary.included_with_annual
+                            ? "Incluido"
+                            : formatCop(sub.certificate_summary.amount_cop, sub.currency)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {(sub.planned_period_start || sub.pending_plan_change) && (
                   <SectionHint tone="green">

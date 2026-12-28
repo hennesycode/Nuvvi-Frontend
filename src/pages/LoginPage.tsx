@@ -65,6 +65,11 @@ export function LoginPage() {
     setError("");
     try {
       const result = await loginMutation.mutateAsync({ email: data.email, password: data.password });
+      if (result.user.must_change_password) {
+        toast.info("Por seguridad, crea tu nueva contraseña para continuar.");
+        navigate("/cambiar-contrasena", { replace: true });
+        return;
+      }
       toast.success("Bienvenido a Nuvvi");
       const target = isInternalAdmin(result.user)
         ? "/admin/dashboard"

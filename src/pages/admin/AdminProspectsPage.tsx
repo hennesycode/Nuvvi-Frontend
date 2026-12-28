@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -497,6 +498,37 @@ function LeadManageModal({
               )}
             </section>
 
+            {/* Converted quick navigation banner */}
+            {lead.status === "converted" && (
+              <section className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#A7E6D1] bg-[#EBFBF5] p-3.5">
+                <div className="flex items-start gap-2 text-xs text-[#145943]">
+                  <ShieldCheck size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[#178C68]" />
+                  <div>
+                    <p className="font-extrabold text-[#102F4B]">Este prospecto ya se convirtió en cliente</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed">
+                      Ya salió del listado de pendientes. Puedes consultar su empresa y suscripción activa en sus módulos.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to="/admin/clientes"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E6D1] bg-white px-3 py-1.5 text-xs font-bold text-[#178C68] transition hover:bg-[#178C68] hover:text-white"
+                  >
+                    <Building2 size={13} aria-hidden="true" />
+                    Ver clientes
+                  </Link>
+                  <Link
+                    to="/admin/suscripciones"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#246FC1] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#1D5FA8]"
+                  >
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    Ver suscripciones
+                  </Link>
+                </div>
+              </section>
+            )}
+
             {/* Company & volume card */}
             <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4 space-y-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#6C8398]">
@@ -712,7 +744,11 @@ export function AdminProspectsPage() {
   const queryParams = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), page_size: "20" });
     if (search.trim()) params.set("search", search.trim());
-    if (statusFilter) params.set("status", statusFilter);
+    if (statusFilter === "all") {
+      params.set("include_converted", "true");
+    } else if (statusFilter) {
+      params.set("status", statusFilter);
+    }
     if (stageFilter) params.set("funnel_stage", stageFilter);
     if (sourceFilter) params.set("source", sourceFilter);
     return params.toString();
@@ -768,7 +804,7 @@ export function AdminProspectsPage() {
     {
       label: "Total",
       value: summary?.total ?? 0,
-      status: "",
+      status: "all",
       icon: Users,
       tone: "text-[#102F4B] bg-[#EDF8FF]",
     },
@@ -915,7 +951,8 @@ export function AdminProspectsPage() {
               }}
               className="h-10 w-full rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] px-3 text-sm text-[#102F4B] outline-none transition-colors focus-visible:border-[#4F9FF0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[#4F9FF0]/20 [@media(pointer:coarse)]:min-h-11"
             >
-              <option value="">Todos</option>
+              <option value="">Pendientes (sin convertir)</option>
+              <option value="all">Todos (incl. convertidos)</option>
               {STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -1004,7 +1041,9 @@ export function AdminProspectsPage() {
               No hay prospectos para estos filtros
             </p>
             <p className="mt-1 text-sm text-[#6C8398]">
-              Apenas alguien complete el Paso 1 en /comenzar aparecerá aquí automáticamente.
+              {!statusFilter && (summary?.by_status.converted ?? 0) > 0
+                ? "No hay prospectos pendientes. Los clientes que ya pagaron están en Convertidos."
+                : "Apenas alguien complete el Paso 1 en /comenzar aparecerá aquí automáticamente."}
             </p>
           </div>
         ) : (
@@ -1095,6 +1134,16 @@ export function AdminProspectsPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right">
                           <div className="inline-flex items-center justify-end gap-1.5">
+                            {lead.status === "converted" && (
+                              <Link
+                                to="/admin/clientes"
+                                title="Ver en Clientes"
+                                aria-label={`Ver ${lead.full_name || "cliente"} en Clientes`}
+                                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] shadow-[0_1px_2px_rgba(16,47,75,0.06)] transition-all duration-150 hover:border-[#178C68] hover:bg-[#178C68] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#178C68] focus-visible:ring-offset-1 [@media(hover:hover)]:hover:-translate-y-px [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                              >
+                                <Building2 size={16} aria-hidden="true" />
+                              </Link>
+                            )}
                             {waUrl && (
                               <a
                                 href={waUrl}
@@ -1181,6 +1230,16 @@ export function AdminProspectsPage() {
                         {formatDateTime(lead.last_activity_at)}
                       </span>
                       <div className="flex items-center gap-1.5">
+                        {lead.status === "converted" && (
+                          <Link
+                            to="/admin/clientes"
+                            title="Ver en Clientes"
+                            aria-label={`Ver ${lead.full_name || "cliente"} en Clientes`}
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#A7E6D1] bg-[#EBFBF5] text-[#178C68] transition-colors hover:bg-[#178C68] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#178C68]"
+                          >
+                            <Building2 size={17} aria-hidden="true" />
+                          </Link>
+                        )}
                         {waUrl && (
                           <a
                             href={waUrl}

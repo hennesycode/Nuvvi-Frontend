@@ -20,6 +20,7 @@ export interface User {
   is_active: boolean;
   is_staff: boolean;
   is_superuser: boolean;
+  must_change_password?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -183,6 +184,14 @@ export interface Subscription {
   whatsapp_reminders_enabled?: boolean;
   whatsapp_reminder_days?: number;
   matias_quota?: MatiasQuotaInfo;
+  certificate_summary?: {
+    status: string;
+    amount_cop: number;
+    billing_cycle?: string;
+    period_start: string;
+    valid_until: string;
+    included_with_annual: boolean;
+  } | null;
   pending_plan_change?: {
     plan: number | null;
     bundle: number | null;

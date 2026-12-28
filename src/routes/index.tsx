@@ -49,6 +49,7 @@ import { InvoiceCreatePage } from "@/pages/portal/billing/InvoiceCreatePage";
 import { NuvviPayConfigPage } from "@/pages/portal/NuvviPayConfigPage";
 import { NuvviPayMovementsPage } from "@/pages/portal/NuvviPayMovementsPage";
 import { CreatePasswordPage } from "@/pages/CreatePasswordPage";
+import { ForcePasswordChangePage } from "@/pages/ForcePasswordChangePage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LegalPlaceholderPage } from "@/pages/LegalPlaceholderPage";
 import { ApiDocsPage } from "@/pages/ApiDocsPage";
@@ -63,12 +64,25 @@ const legalRoutes = [
   "seguridad",
 ];
 
+function ForcePasswordChangeRoute({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem("access_token");
+  const { data: user, isLoading, isError } = useCurrentUser();
+  if (!token) return <Navigate to="/login" replace />;
+  if (isLoading) return null;
+  if (isError || !user || !user.is_active) return <Navigate to="/login" replace />;
+  if (!user.must_change_password) {
+    return <Navigate to={isInternalAdmin(user) ? "/admin/dashboard" : "/app/dashboard"} replace />;
+  }
+  return <>{children}</>;
+}
+
 function ScopedRoute({ children, scope }: { children: React.ReactNode; scope: "admin" | "portal" }) {
   const token = localStorage.getItem("access_token");
   const { data: user, isLoading, isError } = useCurrentUser();
   if (!token) return <Navigate to="/login" replace />;
   if (isLoading) return null;
   if (isError || !user || !user.is_active) return <Navigate to="/login" replace />;
+  if (user.must_change_password) return <Navigate to="/cambiar-contrasena" replace />;
   const internal = isInternalAdmin(user);
   if (scope === "admin" && !internal) return <Navigate to="/app/dashboard" replace />;
   if (scope === "portal" && internal) return <Navigate to="/admin/dashboard" replace />;
@@ -84,6 +98,14 @@ export function AppRoutes() {
       <Route path="/pago" element={<CheckoutPage />} />
       <Route path="/pago/resultado" element={<CheckoutResultPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/cambiar-contrasena"
+        element={
+          <ForcePasswordChangeRoute>
+            <ForcePasswordChangePage />
+          </ForcePasswordChangeRoute>
+        }
+      />
       <Route path="/facturacion/api/documentacion" element={<ApiDocsPage />} />
       <Route path="/crear-contrasena/:token" element={<CreatePasswordPage />} />
       {legalRoutes.map((path) => (
