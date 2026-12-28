@@ -108,7 +108,7 @@ export default function RadianPage({ companyIdOverride }: { companyIdOverride?: 
       inventoryToast.success("Sincronización RADIAN completada.");
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      inventoryToast.error(msg || "No se pudo sincronizar con MATIAS.");
+      inventoryToast.error(msg || "No se pudo sincronizar el estado fiscal.");
     } finally {
       setSyncing(false);
     }

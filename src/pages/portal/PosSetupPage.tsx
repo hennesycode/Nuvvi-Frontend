@@ -213,7 +213,7 @@ export default function PosSetupPage() {
           <div>
             <h1 className="text-xl font-extrabold text-[#102F4B]">Punto de venta (POS) · Cajas y turnos</h1>
             <p className="text-xs text-[#526E85]">
-              Establecimientos, terminales, apertura/cierre de caja y configuración fiscal MATIAS (Documento Equivalente POS · Tipo 20).
+              Establecimientos, terminales, apertura/cierre de caja y configuración fiscal electrónica (Documento Equivalente POS · Tipo 20).
             </p>
           </div>
         </div>

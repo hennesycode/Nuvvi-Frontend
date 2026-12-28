@@ -79,7 +79,7 @@ export function RadianDocumentDetailModal({
       await detailQuery.refetch();
       inventoryToast.success("Archivos actualizados.");
     } catch {
-      inventoryToast.error("No se pudieron recuperar los archivos desde MATIAS.");
+      inventoryToast.error("No se pudieron recuperar los archivos del proveedor fiscal.");
     } finally {
       setBusyAction("");
     }

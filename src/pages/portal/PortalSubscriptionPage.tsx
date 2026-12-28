@@ -43,9 +43,9 @@ export function PortalSubscriptionPage() {
     try {
       await apiClient.get("/auth/portal-context/", { params: { sync_quota: 1 } });
       await queryClient.invalidateQueries({ queryKey: ["portal-context"] });
-      inventoryToast.success("Consumo sincronizado con MATIAS.");
+      inventoryToast.success("Consumo fiscal sincronizado.");
     } catch {
-      inventoryToast.error("No se pudo sincronizar el consumo con MATIAS.");
+      inventoryToast.error("No se pudo sincronizar el consumo fiscal.");
     } finally {
       setSyncing(false);
     }
@@ -136,7 +136,7 @@ export function PortalSubscriptionPage() {
             </h3>
             {sub.quota.last_synced_at && (
               <p className="mt-0.5 text-[11px] text-[#6C8398]">
-                Última sincronización MATIAS: {formatDate(sub.quota.last_synced_at)}
+                Última sincronización fiscal: {formatDate(sub.quota.last_synced_at)}
               </p>
             )}
           </div>
@@ -147,7 +147,7 @@ export function PortalSubscriptionPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3 py-1.5 text-xs font-bold text-[#102F4B] hover:bg-[#F4F9FE] disabled:opacity-50"
           >
             <RefreshCw size={13} className={syncing ? "animate-spin" : ""} />
-            {syncing ? "Sincronizando..." : "Sincronizar con MATIAS"}
+            {syncing ? "Sincronizando..." : "Sincronizar consumo"}
           </button>
         </div>
 
@@ -193,7 +193,7 @@ export function PortalSubscriptionPage() {
                 ))}
                 {sub.quota.breakdown.external_or_unlinked > 0 && (
                   <div className="flex items-center justify-between rounded-lg bg-[#FFF8E6] px-3 py-2">
-                    <span className="text-[#8A5A12]">Emitidos en MATIAS fuera de este listado</span>
+                    <span className="text-[#8A5A12]">Emitidos externamente fuera de este listado</span>
                     <span className="font-bold text-[#8A5A12]">{sub.quota.breakdown.external_or_unlinked}</span>
                   </div>
                 )}

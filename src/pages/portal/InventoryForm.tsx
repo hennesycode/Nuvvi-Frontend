@@ -533,7 +533,7 @@ export function InventoryForm({ companyId, section, record, onClose, onSaved }: 
           label: unitName,
           sublabel: unitCode ? `Código ${unitCode}` : undefined,
           keywords: `${unitName} ${unitCode}`,
-          group: "Catálogo MATIAS",
+          group: "Catálogo oficial DIAN",
           disabled: !value || used.has(value),
         };
       })
@@ -1188,7 +1188,7 @@ export function InventoryForm({ companyId, section, record, onClose, onSaved }: 
         )}
 
         {section === "units" && (
-          <FormSection icon={<meta.icon size={16} />} title={editing ? "Unidad habilitada" : "Unidad del catálogo"} description="El código y el nombre provienen del catálogo oficial MATIAS.">
+          <FormSection icon={<meta.icon size={16} />} title={editing ? "Unidad habilitada" : "Unidad del catálogo"} description="El código y el nombre provienen del catálogo oficial DIAN.">
             {editing ? (
               <div className="space-y-4">
                 <div className="rounded-xl border border-[#EAF3FB] bg-[#FBFDFF] p-3.5">
@@ -1232,7 +1232,7 @@ export function InventoryForm({ companyId, section, record, onClose, onSaved }: 
                 {availableCatalogUnits === 0 && !catalogs.isLoading && (
                   <div className="flex items-start gap-2 rounded-xl border border-[#F0D9A8] bg-[#FFF8E8] p-3 text-xs text-[#8A5A12]">
                     <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                    Todas las unidades del catálogo MATIAS ya están habilitadas para esta empresa.
+                    Todas las unidades del catálogo oficial DIAN ya están habilitadas para esta empresa.
                   </div>
                 )}
                 {catalogs.isError && (
@@ -1339,7 +1339,7 @@ export function InventoryForm({ companyId, section, record, onClose, onSaved }: 
                     clearable={Boolean(defaultUnit)}
                   />
                 </Field>
-                <Field label="Estándar de identificación" htmlFor="default_identification_standard" hint="Se usa para identificar los ítems de MATIAS.">
+                <Field label="Estándar de identificación" htmlFor="default_identification_standard" hint="Se usa para identificar los ítems en facturación electrónica.">
                   <SearchableSelect
                     id="default_identification_standard"
                     options={identificationOptions}

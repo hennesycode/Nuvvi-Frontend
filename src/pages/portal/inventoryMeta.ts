@@ -83,7 +83,7 @@ export const SECTION_META: Record<InventorySection, SectionMeta> = {
     singular: "unidad de medida",
     plural: "unidades de medida",
     createLabel: "Habilitar unidad",
-    description: "Unidades del catálogo MATIAS habilitadas para la empresa.",
+    description: "Unidades del catálogo oficial DIAN habilitadas para la empresa.",
     emptyTitle: "Aún no hay unidades habilitadas",
     emptyDescription: "Habilita una unidad del catálogo oficial para medir tus productos.",
     icon: Ruler,

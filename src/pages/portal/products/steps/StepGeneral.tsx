@@ -87,7 +87,7 @@ export function StepGeneral({
           label,
           sublabel: item.code ? `Código ${item.code}` : undefined,
           keywords: `${label} ${item.code || ""}`,
-          group: "Catálogo MATIAS",
+          group: "Catálogo oficial DIAN",
         };
       }),
     [related]

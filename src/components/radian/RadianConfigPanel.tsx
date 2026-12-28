@@ -135,7 +135,7 @@ export function RadianConfigPanel({ companyId }: RadianConfigPanelProps) {
           onClick={() => refreshAll(true)}
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-white px-3.5 py-2 text-xs font-bold text-[#102F4B] hover:bg-[#F3F8FD] disabled:opacity-60"
         >
-          <RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> Sincronizar con MATIAS
+          <RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> Sincronizar estado fiscal
         </button>
       </div>
 

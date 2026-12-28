@@ -163,7 +163,7 @@ export function AppearanceModal({
       setAssetId(response.data.id);
       setLocalLogo(URL.createObjectURL(file));
       await apiClient.put("/invoicing/visual-config/", { logo_asset_id: response.data.id }, { params: { company_id: companyId } });
-      inventoryToast.success("Logo cargado", "Puedes sincronizarlo con MATIAS.");
+      inventoryToast.success("Logo cargado", "Puedes sincronizarlo con tus facturas electrónicas.");
       await queryClient.invalidateQueries({ queryKey: ["invoice-visual-config", companyId] });
     } catch (error: any) {
       inventoryToast.error("No se pudo cargar el logo", inventoryApiError(error?.response?.data) || "Revisa el formato y tamaño.");
@@ -196,10 +196,10 @@ export function AppearanceModal({
     setAssigning(true);
     try {
       await apiClient.post("/invoicing/company/templates/assign/", { template_uuid: uuid }, { params: { company_id: companyId } });
-      inventoryToast.success("Plantilla asignada", "MATIAS aplicará la plantilla a nuevas facturas.");
+      inventoryToast.success("Plantilla asignada", "La plantilla se aplicará a tus nuevas facturas.");
       await queryClient.invalidateQueries({ queryKey: ["invoice-visual-config", companyId] });
     } catch (error: any) {
-      inventoryToast.error("No se pudo asignar", inventoryApiError(error?.response?.data) || "Verifica la conexión con MATIAS.");
+      inventoryToast.error("No se pudo asignar", inventoryApiError(error?.response?.data) || "Verifica la conexión del servicio fiscal.");
     } finally {
       setAssigning(false);
     }
@@ -228,11 +228,11 @@ export function AppearanceModal({
         { asset_id: assetId || undefined },
         { params: { company_id: companyId } },
       );
-      if (response.data.sync?.synced) inventoryToast.success("Logo sincronizado", "MATIAS confirmó la actualización.");
-      else inventoryToast.warning("Sincronización pendiente", response.data.sync?.error || "MATIAS no confirmó la operación.");
+      if (response.data.sync?.synced) inventoryToast.success("Logo sincronizado", "El servicio fiscal confirmó la actualización.");
+      else inventoryToast.warning("Sincronización pendiente", response.data.sync?.error || "El servicio fiscal no confirmó la operación.");
       await queryClient.invalidateQueries({ queryKey: ["invoice-visual-config", companyId] });
     } catch (error: any) {
-      inventoryToast.error("No se pudo sincronizar", inventoryApiError(error?.response?.data) || "Revisa la conexión MATIAS.");
+      inventoryToast.error("No se pudo sincronizar", inventoryApiError(error?.response?.data) || "Revisa la conexión del servicio fiscal.");
       await queryClient.invalidateQueries({ queryKey: ["invoice-visual-config", companyId] });
     } finally {
       setSyncing(false);
@@ -247,7 +247,7 @@ export function AppearanceModal({
       open={open}
       onClose={onClose}
       title="Apariencia de factura"
-      description="Identidad visual, plantilla y sincronización con MATIAS."
+      description="Identidad visual, plantilla y sincronización fiscal."
       icon={<Palette size={20} />}
       size="xl"
       busy={saving}
@@ -292,7 +292,7 @@ export function AppearanceModal({
                     <button type="button" className={secondary} onClick={() => fileRef.current?.click()} disabled={uploading}>
                       {uploading ? <Loader2 size={12} className="mr-1 inline animate-spin" /> : <UploadCloud size={12} className="mr-1 inline" />} Subir logo
                     </button>
-                    <p className="text-[10px] text-[#6C8398]">PNG/JPEG/WebP/GIF. Se convierte a PNG y se sincroniza con MATIAS.</p>
+                    <p className="text-[10px] text-[#6C8398]">PNG/JPEG/WebP/GIF. Se convierte a PNG y se sincroniza con tus documentos.</p>
                   </div>
                 </div>
               </section>
@@ -322,7 +322,7 @@ export function AppearanceModal({
         {tab === "templates" && (
           <div className="space-y-3 text-sm text-[#39566F]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase text-[#6C8398]">Plantillas disponibles en MATIAS</p>
+              <p className="text-xs font-bold uppercase text-[#6C8398]">Plantillas disponibles</p>
               <button type="button" className={secondary} onClick={() => templates.refetch()} disabled={templates.isFetching}>
                 <RefreshCw size={12} className={`mr-1 inline ${templates.isFetching ? "animate-spin" : ""}`} /> Reconsultar
               </button>
@@ -351,26 +351,26 @@ export function AppearanceModal({
             ) : (
               <div className="space-y-2 rounded-2xl border border-[#EEF6FC] p-4 text-xs">
                 <p className="font-bold text-[#102F4B]">Sin plantillas consultadas</p>
-                <p className="text-[#526E85]">Configura la conexión MATIAS Sandbox para listar las plantillas. También puedes guardar un nombre de plantilla en Identidad visual.</p>
+                <p className="text-[#526E85]">Configura la conexión fiscal de pruebas para listar las plantillas. También puedes guardar un nombre de plantilla en Identidad visual.</p>
               </div>
             )}
             {templateError && <p className="flex items-start gap-1 rounded-xl bg-[#FFF8E8] p-3 text-[11px] text-[#8A5A12]"><AlertTriangle size={13} className="mt-0.5" /> {templateError}</p>}
-            <p className="text-[10px] text-[#6C8398]">La edición avanzada de Blade/CSS está restringida al administrador de la plataforma y depende del plan MATIAS.</p>
+            <p className="text-[10px] text-[#6C8398]">La edición avanzada de plantillas está restringida al administrador de la plataforma y depende de tu plan.</p>
           </div>
         )}
 
         {tab === "preview" && (
           <div className="grid gap-5 lg:grid-cols-[1fr_0.9fr]">
             <div className="space-y-2">
-              <p className="text-xs font-bold uppercase text-[#6C8398]">Vista previa MATIAS</p>
+              <p className="text-xs font-bold uppercase text-[#6C8398]">Vista previa de plantilla</p>
               {previewTemplate?.html ? (
-                <iframe title="Vista previa de plantilla MATIAS" sandbox="" srcDoc={previewTemplate.html} className="h-[55vh] w-full rounded-2xl border border-[#D9ECFA] bg-white" />
+                <iframe title="Vista previa de plantilla fiscal" sandbox="" srcDoc={previewTemplate.html} className="h-[55vh] w-full rounded-2xl border border-[#D9ECFA] bg-white" />
               ) : (
                 <div className="grid h-[40vh] place-items-center rounded-2xl border border-dashed border-[#D9ECFA] bg-[#FBFDFF] p-6 text-center text-xs text-[#526E85]">
                   <div>
                     <CheckCircle2 className="mx-auto mb-2 text-[#8AA0B3]" size={26} />
                     <p className="font-bold text-[#102F4B]">Selecciona una plantilla</p>
-                    <p className="mt-1">Ve a Plantillas y usa “Previsualizar” para ver el HTML oficial de MATIAS.</p>
+                    <p className="mt-1">Ve a Plantillas y usa “Previsualizar” para ver el diseño oficial de la factura.</p>
                   </div>
                 </div>
               )}

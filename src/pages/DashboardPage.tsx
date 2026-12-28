@@ -54,7 +54,7 @@ export function DashboardPage() {
             { label: "Base de datos", status: "Operativo", color: "bg-nuvvi" },
             { label: "Redis", status: "Operativo", color: "bg-nuvvi" },
             { label: "DIAN Sandbox", status: "En espera", color: "bg-yellow-500" },
-            { label: "MATIAS API", status: "En espera", color: "bg-yellow-500" },
+            { label: "Servicio Fiscal DIAN", status: "En espera", color: "bg-yellow-500" },
           ].map((item) => (
             <div key={item.label} className="flex items-center justify-between">
               <span className="text-sm text-muted">{item.label}</span>

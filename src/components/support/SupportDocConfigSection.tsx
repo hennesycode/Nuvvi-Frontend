@@ -21,7 +21,7 @@ export function SupportDocConfigSection({ companyId }: { companyId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["ds-config", companyId] });
       inventoryToast.success("Configuración Documento Soporte sincronizada.");
     } catch {
-      inventoryToast.error("No fue posible sincronizar Documento Soporte con MATIAS.");
+      inventoryToast.error("No fue posible sincronizar Documento Soporte con el servicio fiscal.");
     } finally {
       setSyncing(false);
     }
@@ -51,7 +51,7 @@ export function SupportDocConfigSection({ companyId }: { companyId: string }) {
 
       <div className="grid gap-3 sm:grid-cols-3 text-xs">
         <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
-          <p className="font-bold text-[#102F4B]">Software MATIAS (type_id=3)</p>
+          <p className="font-bold text-[#102F4B]">Software de Facturación Electrónica (type_id=3)</p>
           <p className="mt-1 text-[#526E85]">
             {readiness?.software_configured ? `Configurado (${cfg?.software_id || cfg?.software_identification})` : "Pendiente"}
           </p>

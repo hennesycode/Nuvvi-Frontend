@@ -19,7 +19,7 @@ export default function SupportDocumentsPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
   const navigate = useNavigate();
   const companyId = portal?.active_company?.id || "";
-  const isSandbox = portal?.active_company?.environment === "sandbox";
+  const allowSimulated = false;
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<"documents" | "weekly">("documents");
@@ -103,7 +103,7 @@ export default function SupportDocumentsPage() {
         ],
       });
       if (emitNow) {
-        await supportDocsApi.emitDocument(companyId, draft.id, isSandbox);
+        await supportDocsApi.emitDocument(companyId, draft.id, allowSimulated);
         inventoryToast.success("Documento Soporte emitido.");
       } else {
         inventoryToast.success("Borrador guardado.");
@@ -522,7 +522,7 @@ export default function SupportDocumentsPage() {
                       await supportDocsApi.reconcileDocument(companyId, detailDoc.id);
                       await refresh();
                       await detailQuery.refetch();
-                      inventoryToast.success("Estado conciliado con MATIAS.");
+                      inventoryToast.success("Estado fiscal conciliado.");
                     }}
                     className="inline-flex items-center gap-1 rounded-xl border border-[#F5D487] bg-[#FFF8E6] px-3 py-2 text-xs font-bold text-[#946200]"
                   >
@@ -578,7 +578,7 @@ export default function SupportDocumentsPage() {
                   <button
                     type="button"
                     onClick={async () => {
-                      await supportDocsApi.emitDocument(companyId, detailDoc.id, isSandbox);
+                      await supportDocsApi.emitDocument(companyId, detailDoc.id, allowSimulated);
                       await refresh();
                       inventoryToast.success("Documento Soporte emitido.");
                     }}

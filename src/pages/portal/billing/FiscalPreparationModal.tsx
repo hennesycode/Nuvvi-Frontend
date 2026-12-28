@@ -168,7 +168,7 @@ export function FiscalPreparationModal({
       open={open}
       onClose={onClose}
       title="Preparar factura electrónica"
-      description="Validación fiscal y construcción del documento MATIAS. No se emite ni se consume numeración."
+      description="Validación fiscal y construcción del documento electrónico. No se emite ni se consume numeración."
       size="xl"
       busy={prepare.isPending}
       footer={
@@ -292,7 +292,7 @@ export function FiscalPreparationModal({
             </dl>
             {result.payload && (
               <details className="mt-3 text-[#39566F]">
-                <summary className="cursor-pointer font-bold text-[#246FC1]">Ver JSON MATIAS preparado</summary>
+                <summary className="cursor-pointer font-bold text-[#246FC1]">Ver JSON fiscal preparado</summary>
                 <pre className="mt-2 max-h-64 overflow-auto rounded-xl bg-[#0F2A44] p-3 text-[10px] leading-relaxed text-[#D8F5EB]">
                   {JSON.stringify(result.payload, null, 2)}
                 </pre>

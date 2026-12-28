@@ -415,7 +415,7 @@ export function InventorySettingsPage() {
                 <h2 className="text-sm font-extrabold text-[#102F4B]">Configuración inicial incompleta</h2>
                 <p className="mt-1 max-w-2xl text-xs leading-snug text-[#526E85]">
                   La inicialización crea las preferencias, un almacén y una ubicación principal, e intenta habilitar
-                  unidades del catálogo MATIAS. No elimina registros existentes.
+                  unidades del catálogo oficial DIAN. No elimina registros existentes.
                 </p>
               </div>
             </div>

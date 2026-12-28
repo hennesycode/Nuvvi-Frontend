@@ -111,9 +111,9 @@ const btnSecondary =
 
 const ENV_BADGE: Record<string, { label: string; cls: string }> = {
   simulated: { label: "Simulador local", cls: "border-[#D9ECFA] bg-[#F4F9FD] text-[#526E85]" },
-  sandbox: { label: "MATIAS Sandbox · Pruebas", cls: "border-[#F5D487] bg-[#FFF8E6] text-[#946200]" },
-  dian_habilitacion: { label: "MATIAS Producción · DIAN Habilitación (2)", cls: "border-[#C5DAF7] bg-[#E8F0FE] text-[#246FC1]" },
-  dian_produccion: { label: "MATIAS Producción · DIAN Producción (1)", cls: "border-[#B7EBDC] bg-[#EBFBF5] text-[#178C68]" },
+  sandbox: { label: "Ambiente de Pruebas (Sandbox)", cls: "border-[#F5D487] bg-[#FFF8E6] text-[#946200]" },
+  dian_habilitacion: { label: "Producción · DIAN Habilitación (2)", cls: "border-[#C5DAF7] bg-[#E8F0FE] text-[#246FC1]" },
+  dian_produccion: { label: "Producción · DIAN Producción (1)", cls: "border-[#B7EBDC] bg-[#EBFBF5] text-[#178C68]" },
 };
 
 const STAGE_LABEL: Record<string, string> = {
@@ -215,9 +215,9 @@ export function CompanyConfigPage() {
     try {
       await apiClient.post("/portal/dian-onboarding/sync/", {}, { params: { company_id: companyId } });
       await refreshAll();
-      inventoryToast.success("Sincronizado", "Estado DIAN y MATIAS actualizado.");
+      inventoryToast.success("Sincronizado", "Estado fiscal y DIAN actualizado.");
     } catch (err: any) {
-      inventoryToast.error("Error de sincronización", inventoryApiError(err?.response?.data) || "No se pudo consultar MATIAS.");
+      inventoryToast.error("Error de sincronización", inventoryApiError(err?.response?.data) || "No se pudo consultar el servicio fiscal.");
     } finally {
       setBusyAction("");
     }
@@ -228,7 +228,7 @@ export function CompanyConfigPage() {
     try {
       await apiClient.get("/portal/dian-onboarding/test-status/", { params: { company_id: companyId } });
       await refreshAll();
-      inventoryToast.success("Estado actualizado", "Se consultó el avance del set de pruebas en MATIAS.");
+      inventoryToast.success("Estado actualizado", "Se consultó el avance del set de pruebas DIAN.");
     } catch (err: any) {
       inventoryToast.error("Error al consultar", inventoryApiError(err?.response?.data) || "No se pudo consultar el set.");
     } finally {
@@ -276,7 +276,7 @@ export function CompanyConfigPage() {
       );
       await refreshAll();
       setSoftwareModalOpen(false);
-      inventoryToast.success("Software DIAN guardado", "Configuración registrada en MATIAS.");
+      inventoryToast.success("Software DIAN guardado", "Configuración fiscal registrada correctamente.");
     } catch (err: any) {
       inventoryToast.error("Error al guardar software", inventoryApiError(err?.response?.data) || "Revisa los datos ingresados.");
     } finally {
@@ -317,7 +317,7 @@ export function CompanyConfigPage() {
       await apiClient.post("/portal/dian-onboarding/run-test/", { confirm: true }, { params: { company_id: companyId } });
       await refreshAll();
       setConfirmTestOpen(false);
-      inventoryToast.success("Set de pruebas iniciado", "MATIAS comenzó la transmisión del set oficial DIAN.");
+      inventoryToast.success("Set de pruebas iniciado", "Comenzó la transmisión del set oficial DIAN.");
     } catch (err: any) {
       inventoryToast.error("No se pudo iniciar el set", inventoryApiError(err?.response?.data) || "Verifica los requisitos previos.");
     } finally {
@@ -357,7 +357,7 @@ export function CompanyConfigPage() {
           {canManage && (
             <button type="button" onClick={handleSync} disabled={busyAction === "sync"} className={btnSecondary}>
               <RefreshCw size={14} className={busyAction === "sync" ? "animate-spin" : ""} />
-              Sincronizar MATIAS
+              Sincronizar estado DIAN
             </button>
           )}
         </div>
@@ -490,7 +490,7 @@ export function CompanyConfigPage() {
 
                 {data.profile.last_test_summary && Object.keys(data.profile.last_test_summary).length > 0 && (
                   <section className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#246FC1]">Seguimiento del set de pruebas MATIAS</p>
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#246FC1]">Seguimiento del set de pruebas DIAN</p>
                     <div className="mt-3 grid gap-3 text-xs sm:grid-cols-4">
                       <div className="rounded-xl border border-[#D9ECFA] bg-white p-3">
                         <p className="text-[#6C8398]">Estado proveedor</p>
@@ -726,7 +726,7 @@ export function CompanyConfigPage() {
           <div className="flex justify-end gap-2">
             <button type="button" className={btnSecondary} onClick={() => setSoftwareModalOpen(false)}>Cancelar</button>
             <button type="button" className={btnPrimary} disabled={busyAction === "software"} onClick={handleSaveSoftware}>
-              {busyAction === "software" ? "Guardando…" : "Guardar en MATIAS"}
+              {busyAction === "software" ? "Guardando…" : "Guardar configuración DIAN"}
             </button>
           </div>
         }
@@ -803,7 +803,7 @@ export function CompanyConfigPage() {
         }
       >
         <p className="text-sm text-[#39566F]">
-          Se enviará la solicitud oficial a MATIAS (<code>POST /document/run-test</code>) para el software{" "}
+          Se enviará la solicitud oficial del set de pruebas a la DIAN para el software{" "}
           <strong>#{data?.profile.software_id}</strong> con TestSetId <strong>{data?.profile.testset_id}</strong>.
         </p>
       </Modal>

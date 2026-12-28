@@ -19,7 +19,7 @@ const NOTE_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
 export default function AdjustmentNotesPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
   const companyId = portal?.active_company?.id || "";
-  const isSandbox = portal?.active_company?.environment === "sandbox";
+  const allowSimulated = false;
   const queryClient = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -57,7 +57,7 @@ export default function AdjustmentNotesPage() {
         discrepancy_response_id: "11",
         discrepancy_description: description.trim(),
       });
-      await supportDocsApi.emitAdjustmentNote(companyId, note.id, isSandbox);
+      await supportDocsApi.emitAdjustmentNote(companyId, note.id, allowSimulated);
       inventoryToast.success("Nota de Ajuste emitida.");
       setCreateOpen(false);
       setDescription("");

@@ -340,7 +340,7 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
               ¿Seguro que deseas eliminar {deleteTarget?.display_number || "este borrador"}?
             </p>
             <p className="text-xs text-[#526E85]">
-              Esta nota aún no tiene registro fiscal en MATIAS ni en la DIAN, por lo que puede eliminarse de forma segura.
+              Esta nota aún no tiene registro fiscal en el proveedor ni en la DIAN, por lo que puede eliminarse de forma segura.
             </p>
           </div>
         </div>
