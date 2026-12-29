@@ -18,6 +18,7 @@ import {
 import apiClient from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
 import { API_URL } from "@/config/env";
+import { resolvePaymentMeanName } from "@/utils/paymentMeans";
 import { inventoryApiError } from "../inventoryValidation";
 import { inventoryToast } from "../inventoryToast";
 import { formatMoneyCOP } from "./money";
@@ -58,6 +59,7 @@ type DetailLine = {
 
 type DetailPayment = {
   id: string;
+  means_payment_id?: number;
   means_payment_name: string;
   value_paid: string;
   due_date: string | null;
@@ -520,7 +522,11 @@ export function InvoiceDetailModal({
                     invoice.payments.map((payment) => (
                       <div key={payment.id} className="flex items-center justify-between rounded-xl bg-[#F8FCFF] px-3.5 py-2.5 text-sm">
                         <div>
-                          <p className="font-bold text-[#102F4B]">{payment.means_payment_name || "Pago"}</p>
+                          <p className="font-bold text-[#102F4B]">
+                            {resolvePaymentMeanName(payment.means_payment_id, payment.means_payment_name) ||
+                              payment.means_payment_name ||
+                              "Pago"}
+                          </p>
                           {payment.due_date && <p className="text-xs text-[#6C8398]">Vence: {payment.due_date}</p>}
                         </div>
                         <span className="text-base font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(payment.value_paid)}</span>

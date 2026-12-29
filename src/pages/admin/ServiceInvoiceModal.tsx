@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, ReceiptText, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/SearchableSelect";
-import { createPlatformServiceInvoice, updatePlatformServiceInvoice } from "@/services/platformInvoicingApi";
+import {
+  createPlatformServiceInvoice,
+  fetchPlatformInvoiceCatalog,
+  updatePlatformServiceInvoice,
+} from "@/services/platformInvoicingApi";
+import { buildPaymentMeanOptions } from "@/utils/paymentMeans";
 import type { InvoiceRow } from "@/pages/portal/billing/billingTypes";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { inventoryApiError } from "@/pages/portal/inventoryValidation";
@@ -28,14 +34,6 @@ const TAX_OPTIONS: SearchableSelectOption[] = [
   { value: "0.00", label: "0% (Sin IVA / Excluido)" },
   { value: "5.00", label: "5% IVA" },
   { value: "19.00", label: "19% IVA" },
-];
-
-const PAYMENT_MEANS: SearchableSelectOption[] = [
-  { value: "47", label: "Transferencia bancaria / PSE / Nequi" },
-  { value: "48", label: "Tarjeta de crédito" },
-  { value: "49", label: "Tarjeta débito" },
-  { value: "10", label: "Efectivo" },
-  { value: "42", label: "Consignación bancaria" },
 ];
 
 const fieldCls =
@@ -102,6 +100,18 @@ export function ServiceInvoiceModal({
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<EditableLine[]>([newLine(defaultTax)]);
   const [submitting, setSubmitting] = useState(false);
+
+  const catalogQuery = useQuery({
+    queryKey: ["platform-invoice-catalog", environment],
+    enabled: open,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => fetchPlatformInvoiceCatalog(environment),
+  });
+  const paymentMeansOptions = useMemo(
+    () => buildPaymentMeanOptions(catalogQuery.data?.catalogs?.payment_means),
+    [catalogQuery.data?.catalogs?.payment_means]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -475,10 +485,11 @@ export function ServiceInvoiceModal({
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#39566F]">Medio de pago DIAN</label>
             <SearchableSelect
-              options={PAYMENT_MEANS}
+              options={paymentMeansOptions}
               value={meansPaymentId}
               onChange={setMeansPaymentId}
-              searchable={false}
+              placeholder="Seleccionar medio de pago"
+              searchPlaceholder="Buscar medio de pago…"
               triggerClassName="h-11 leading-none"
             />
           </div>

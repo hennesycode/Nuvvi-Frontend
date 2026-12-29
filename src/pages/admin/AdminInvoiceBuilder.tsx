@@ -30,9 +30,9 @@ import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/S
 import {
   createPlatformServiceInvoice,
   fetchPlatformInvoiceCatalog,
-  type MatiasCatalogOptionRow,
   type PlatformClientOption,
 } from "@/services/platformInvoicingApi";
+import { buildPaymentMeanOptions, resolvePaymentMeanName } from "@/utils/paymentMeans";
 import {
   computeMoney,
   formatMoneyCOP,
@@ -70,32 +70,6 @@ const TAX_OPTIONS: SearchableSelectOption[] = [
   { value: "19.00", label: "19% · IVA general" },
 ];
 
-const PAYMENT_MEANS_NAMES: Record<string, string> = {
-  "1": "Instrumento no definido",
-  "10": "Efectivo",
-  "20": "Cheque",
-  "30": "Transferencia crédito",
-  "31": "Transferencia débito",
-  "42": "Consignación bancaria",
-  "45": "Transferencia crédito bancaria",
-  "46": "Transferencia débito interbancario",
-  "47": "Transferencia débito bancaria (PSE / Nequi)",
-  "48": "Tarjeta de crédito",
-  "49": "Tarjeta débito",
-  "71": "Bonos",
-  "72": "Vales",
-  "ZZZ": "Acuerdo mutuo",
-};
-
-const PAYMENT_MEANS_FALLBACK: SearchableSelectOption[] = [
-  { value: "47", label: "Transferencia débito bancaria (PSE / Nequi)", sublabel: "Código 47" },
-  { value: "48", label: "Tarjeta de crédito", sublabel: "Código 48" },
-  { value: "49", label: "Tarjeta débito", sublabel: "Código 49" },
-  { value: "10", label: "Efectivo", sublabel: "Código 10" },
-  { value: "42", label: "Consignación bancaria", sublabel: "Código 42" },
-  { value: "20", label: "Cheque", sublabel: "Código 20" },
-];
-
 const MAX_LINES = 200;
 const MAX_NOTES = 1000;
 const MAX_LINE_DESC = 500;
@@ -117,29 +91,6 @@ function getTodayIsoLocal() {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
-}
-
-function formatPaymentMeanOption(row: MatiasCatalogOptionRow): SearchableSelectOption | null {
-  const value = String(row.id ?? row.code ?? "").trim();
-  if (!value) return null;
-  const codeKey = String(row.code ?? row.id ?? value).trim();
-  const rawLabel = String(
-    row.name_means_payment ||
-      row.means_payment ||
-      row.name_payment ||
-      row.name ||
-      row.description ||
-      row.label ||
-      ""
-  ).trim();
-  const isNumericOnly = /^\d+$/.test(rawLabel);
-  const label = (!isNumericOnly && rawLabel) || PAYMENT_MEANS_NAMES[codeKey] || PAYMENT_MEANS_NAMES[value] || `Medio de pago ${codeKey}`;
-  return {
-    value,
-    label,
-    sublabel: codeKey ? `Código ${codeKey}` : undefined,
-    keywords: `${label} ${codeKey} ${value}`,
-  };
 }
 
 function validateLine(line: BuilderLine): LineErrors {
@@ -327,20 +278,11 @@ export function AdminInvoiceBuilder({
     return opts;
   }, [data?.bundles, data?.plans, planCycle]);
 
-  // Human-readable DIAN payment means (prevents "47 · Código 47")
-  const paymentMeansOptions = useMemo<SearchableSelectOption[]>(() => {
-    const rows = data?.catalogs?.payment_means;
-    if (!Array.isArray(rows) || rows.length === 0) return PAYMENT_MEANS_FALLBACK;
-    const seen = new Set<string>();
-    const mapped: SearchableSelectOption[] = [];
-    for (const row of rows) {
-      const opt = formatPaymentMeanOption(row);
-      if (!opt || seen.has(opt.value)) continue;
-      seen.add(opt.value);
-      mapped.push(opt);
-    }
-    return mapped.length > 0 ? mapped : PAYMENT_MEANS_FALLBACK;
-  }, [data?.catalogs?.payment_means]);
+  // Human-readable DIAN payment means (zero numeric labels or "Código XX" placeholders)
+  const paymentMeansOptions = useMemo<SearchableSelectOption[]>(
+    () => buildPaymentMeanOptions(data?.catalogs?.payment_means),
+    [data?.catalogs?.payment_means]
+  );
 
   // Line item validation
   const lineErrorsById = useMemo<Record<string, LineErrors>>(() => {
@@ -708,7 +650,9 @@ export function AdminInvoiceBuilder({
   const showNotesErr = Boolean((submitted || touchedFields.notes) && validation.notesError);
   const showRefErr = Boolean((submitted || touchedFields.paymentReference) && validation.refError);
   const selectedPaymentMeanLabel =
-    paymentMeansOptions.find((o) => o.value === meansPaymentId)?.label || "Transferencia débito bancaria";
+    paymentMeansOptions.find((o) => o.value === meansPaymentId)?.label ||
+    resolvePaymentMeanName(meansPaymentId) ||
+    "Transferencia débito bancaria";
 
   const stepItems = [
     {
