@@ -68,7 +68,10 @@ export interface SupportDocument {
   net_commercial_total: string;
   adjustable_balance: string;
   prefix: string;
+  internal_reference?: string;
+  document_number?: string;
   fiscal_number: string;
+  is_simulated?: boolean;
   cuds: string;
   status: string;
   commercial_status: string;
@@ -96,17 +99,34 @@ export interface SupportDocumentOperation {
   support_document_id: string | null;
 }
 
+export interface HistoricalReferenceDiscrepancy {
+  code: string;
+  severity: "warning" | "error";
+  xml_reference_id: string;
+  xml_reference_uuid: string;
+  source_fiscal_number: string;
+  source_cuds: string;
+  snapshot_fiscal_number: string;
+  message: string;
+}
+
 export interface SupportAdjustmentNote {
   id: string;
   source_document_id: string;
   source_fiscal_number: string;
+  source_internal_reference?: string;
   source_cuds: string;
+  source_snapshot?: Record<string, unknown>;
   supplier_name: string;
   correction_type: "full_cancellation" | "partial_adjustment" | "supplier_correction";
   discrepancy_response_id: string;
   discrepancy_description: string;
   prefix: string;
+  internal_reference?: string;
+  document_number?: string;
   fiscal_number: string;
+  is_simulated?: boolean;
+  historical_discrepancy?: HistoricalReferenceDiscrepancy | null;
   cuds: string;
   total_fiscal: string;
   status: string;
@@ -168,10 +188,19 @@ export const supportDocsApi = {
   saveConfigAction: async (companyId: string, payload: Record<string, unknown>) =>
     (await apiClient.post<SupportDocumentConfigResponse>("/support-documents/config/", payload, { params: { company_id: companyId } })).data,
 
-  listDocuments: async (companyId: string, params?: { status?: string; query?: string }) =>
+  listDocuments: async (
+    companyId: string,
+    params?: { status?: string; query?: string; scope?: "all" | "real" | "simulated" }
+  ) =>
     (
       await apiClient.get<{
-        kpis: { total_count: number; total_value: string; pending_count: number; adjusted_count: number };
+        kpis: {
+          total_count: number;
+          total_value: string;
+          pending_count: number;
+          adjusted_count: number;
+          simulated_count?: number;
+        };
         results: SupportDocument[];
       }>("/support-documents/documents/", { params: { company_id: companyId, ...params } })
     ).data,
@@ -244,8 +273,22 @@ export const supportDocsApi = {
   groupOperations: async (companyId: string, payload: { supplier_id: string; fiscal_week: string }) =>
     (await apiClient.post<SupportDocument>("/support-documents/operations/group/", payload, { params: { company_id: companyId } })).data,
 
-  listAdjustmentNotes: async (companyId: string) =>
-    (await apiClient.get<{ results: SupportAdjustmentNote[] }>("/support-documents/adjustment-notes/", { params: { company_id: companyId } })).data.results,
+  listAdjustmentNotes: async (companyId: string, params?: { scope?: "all" | "real" | "simulated" }) =>
+    (
+      await apiClient.get<{ results: SupportAdjustmentNote[] }>("/support-documents/adjustment-notes/", {
+        params: { company_id: companyId, ...params },
+      })
+    ).data.results,
+
+  listAdjustmentNotesWithKpis: async (companyId: string, params?: { scope?: "all" | "real" | "simulated" }) =>
+    (
+      await apiClient.get<{
+        kpis?: { total_count: number; validated_count: number; total_value: string; simulated_count: number };
+        results: SupportAdjustmentNote[];
+      }>("/support-documents/adjustment-notes/", {
+        params: { company_id: companyId, ...params },
+      })
+    ).data,
 
   createAdjustmentNote: async (companyId: string, payload: Record<string, unknown>) =>
     (await apiClient.post<SupportAdjustmentNote>("/support-documents/adjustment-notes/", payload, { params: { company_id: companyId } })).data,

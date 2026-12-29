@@ -201,25 +201,47 @@ export function PortalSubscriptionPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#526E85]">
-                <MapPin size={12} className="text-[#246FC1]" /> Origen por empresa y ubicación
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#526E85]">
+                  <MapPin size={12} className="text-[#246FC1]" /> Origen por empresa y ubicación
+                </p>
+                {typeof sub.quota.breakdown.location_total_count === "number" && (
+                  <span className="text-[11px] font-bold text-[#102F4B]">
+                    {sub.quota.breakdown.location_total_count} / {sub.quota.breakdown.nuvvi_validated_total}
+                  </span>
+                )}
+              </div>
               {sub.quota.breakdown.by_location.length === 0 ? (
                 <p className="text-xs text-[#6C8398]">Aún no hay documentos validados con ubicación asociada.</p>
               ) : (
                 <div className="space-y-1.5 text-xs">
-                  {sub.quota.breakdown.by_location.map((loc) => (
-                    <div key={`${loc.company}-${loc.location}`} className="flex items-center justify-between rounded-lg bg-[#F8FCFF] px-3 py-2">
-                      <div>
-                        <p className="font-semibold text-[#102F4B]">{loc.location}</p>
-                        <p className="text-[10px] text-[#6C8398]">{loc.company}</p>
+                  {sub.quota.breakdown.by_location.map((loc) => {
+                    const chips = loc.details
+                      ? [
+                          loc.details.fev ? `${loc.details.fev} FEV` : "",
+                          loc.details.electronic_notes ? `${loc.details.electronic_notes} Notas` : "",
+                          loc.details.pos_sales ? `${loc.details.pos_sales} POS` : "",
+                          loc.details.pos_returns ? `${loc.details.pos_returns} Dev. POS` : "",
+                          loc.details.support_documents ? `${loc.details.support_documents} DS` : "",
+                          loc.details.adjustment_notes ? `${loc.details.adjustment_notes} NAS` : "",
+                        ].filter(Boolean)
+                      : [];
+                    return (
+                      <div key={`${loc.company}-${loc.location}`} className="flex items-center justify-between rounded-lg bg-[#F8FCFF] px-3 py-2">
+                        <div>
+                          <p className="font-semibold text-[#102F4B]">{loc.location}</p>
+                          <p className="text-[10px] text-[#6C8398]">
+                            {loc.company}
+                            {chips.length ? ` · ${chips.join(" · ")}` : ""}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-[#102F4B]">{loc.count} docs</p>
+                          <p className="text-[10px] text-[#6C8398]">{formatCop(loc.total)}</p>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-bold text-[#102F4B]">{loc.count} docs</p>
-                        <p className="text-[10px] text-[#6C8398]">{formatCop(loc.total)}</p>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -37,6 +37,7 @@ export default function SupportDocumentsPage() {
 
   const [tab, setTab] = useState<"documents" | "weekly">("documents");
   const [statusFilter, setStatusFilter] = useState("");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "real" | "simulated">("all");
   const [query, setQuery] = useState("");
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -58,9 +59,14 @@ export default function SupportDocumentsPage() {
   });
 
   const docsQuery = useQuery({
-    queryKey: ["support-documents", companyId, statusFilter, query],
+    queryKey: ["support-documents", companyId, statusFilter, scopeFilter, query],
     enabled: Boolean(companyId && tab === "documents"),
-    queryFn: () => supportDocsApi.listDocuments(companyId, { status: statusFilter || undefined, query: query || undefined }),
+    queryFn: () =>
+      supportDocsApi.listDocuments(companyId, {
+        status: statusFilter || undefined,
+        scope: scopeFilter,
+        query: query || undefined,
+      }),
   });
 
   const suppliersQuery = useQuery({
@@ -270,8 +276,13 @@ export default function SupportDocumentsPage() {
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-          <p className="text-[11px] font-bold uppercase text-[#526E85]">Documentos generados</p>
+          <p className="text-[11px] font-bold uppercase text-[#526E85]">Documentos reales</p>
           <p className="mt-1 text-2xl font-extrabold text-[#102F4B]">{kpis?.total_count ?? 0}</p>
+          {(kpis?.simulated_count ?? 0) > 0 && (
+            <p className="mt-1 text-[11px] font-semibold text-[#64748B]">
+              {kpis?.simulated_count} simulado(s) excluido(s) de cuota
+            </p>
+          )}
         </div>
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
           <p className="text-[11px] font-bold uppercase text-[#526E85]">Valor total</p>
@@ -319,6 +330,15 @@ export default function SupportDocumentsPage() {
               />
             </div>
             <select
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value as "all" | "real" | "simulated")}
+              className="rounded-xl border border-[#CFE4F5] bg-white px-3 py-1.5 text-xs text-[#102F4B]"
+            >
+              <option value="all">Reales y simulados</option>
+              <option value="real">Solo reales</option>
+              <option value="simulated">Solo simulados</option>
+            </select>
+            <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-xl border border-[#CFE4F5] bg-white px-3 py-1.5 text-xs text-[#102F4B]"
@@ -357,7 +377,18 @@ export default function SupportDocumentsPage() {
                       const b = getSupportDocStatus(d.status);
                       return (
                         <tr key={d.id} className="hover:bg-[#F8FCFF]">
-                          <td className="px-4 py-3 font-bold text-[#102F4B]">{d.fiscal_number || "Borrador"}</td>
+                          <td className="px-4 py-3">
+                            <p className="font-bold text-[#102F4B]">
+                              {d.is_simulated ? (d.internal_reference || "Prueba") : (d.fiscal_number || "Borrador")}
+                            </p>
+                            {d.is_simulated ? (
+                              <span className="mt-0.5 inline-flex rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">
+                                Simulado · sin validez fiscal
+                              </span>
+                            ) : d.internal_reference ? (
+                              <p className="text-[10px] text-[#6C8398]">Ref: {d.internal_reference}</p>
+                            ) : null}
+                          </td>
                           <td className="px-4 py-3">
                             <p className="font-semibold text-[#102F4B]">{d.supplier_name}</p>
                             <p className="text-[11px] text-[#526E85]">ID {d.supplier_dni}</p>
@@ -408,7 +439,14 @@ export default function SupportDocumentsPage() {
                     <div key={d.id} className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-xs font-extrabold text-[#102F4B]">{d.fiscal_number || "Borrador"}</p>
+                          <p className="text-xs font-extrabold text-[#102F4B]">
+                            {d.is_simulated ? (d.internal_reference || "Prueba") : (d.fiscal_number || "Borrador")}
+                          </p>
+                          {d.is_simulated && (
+                            <span className="mt-0.5 inline-flex rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">
+                              Simulado · sin validez fiscal
+                            </span>
+                          )}
                           <p className="text-[11px] text-[#526E85]">{d.supplier_name}</p>
                         </div>
                         <span className="whitespace-nowrap text-sm font-extrabold text-[#102F4B]">
@@ -638,7 +676,13 @@ export default function SupportDocumentsPage() {
       <Modal
         open={Boolean(detailId)}
         onClose={() => setDetailId(null)}
-        title={detailDoc ? `Documento Soporte ${detailDoc.fiscal_number || "Borrador"}` : "Detalle Documento Soporte"}
+        title={
+          detailDoc
+            ? detailDoc.is_simulated
+              ? `Documento Soporte Simulado ${detailDoc.internal_reference || ""}`
+              : `Documento Soporte ${detailDoc.fiscal_number || "Borrador"}`
+            : "Detalle Documento Soporte"
+        }
         size="lg"
         footer={
           detailDoc ? (
@@ -778,6 +822,15 @@ export default function SupportDocumentsPage() {
           <p className="py-8 text-center text-xs text-[#526E85]">Cargando detalle...</p>
         ) : (
           <div className="space-y-3 text-xs">
+            {detailDoc.is_simulated && (
+              <div className="rounded-xl border border-[#CBD5E1] bg-[#F1F5F9] p-3 text-[#334155]">
+                <p className="font-bold">Simulado · sin validez fiscal</p>
+                <p className="mt-0.5 text-[11px]">
+                  Este registro de prueba no consume cuota ni ocupa numeración fiscal real.
+                  {detailDoc.internal_reference ? ` Referencia interna: ${detailDoc.internal_reference}.` : ""}
+                </p>
+              </div>
+            )}
             {(detailDoc.last_error || detailQuery.data?.diagnosis?.status === "rejected" || detailQuery.data?.diagnosis?.status === "reconcile_pending") && (
               <div className="rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] p-3 text-[#9B2C3F]">
                 <p className="font-bold">{detailQuery.data?.diagnosis?.title || "Detalle fiscal"}</p>
@@ -833,6 +886,30 @@ export default function SupportDocumentsPage() {
                   >
                     <Download size={12} /> {f.file_name}
                   </button>
+                ))}
+              </div>
+            )}
+
+            {(detailQuery.data?.adjustment_notes || []).length > 0 && (
+              <div className="space-y-2 border-t border-[#E4F0FA] pt-3">
+                <p className="text-[11px] font-bold uppercase text-[#526E85]">Notas de ajuste asociadas</p>
+                {(detailQuery.data?.adjustment_notes || []).map((na) => (
+                  <div key={na.id} className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-2.5">
+                    <p className="font-bold text-[#102F4B]">
+                      {na.is_simulated ? (na.internal_reference || "Prueba") : (na.fiscal_number || na.prefix)} ·{" "}
+                      {na.discrepancy_description}
+                    </p>
+                    {na.is_simulated && (
+                      <span className="mt-0.5 inline-flex rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">
+                        Simulado · sin validez fiscal
+                      </span>
+                    )}
+                    {na.historical_discrepancy && (
+                      <p className="mt-1 rounded-lg border border-[#F5D487] bg-[#FFF8E6] px-2.5 py-1.5 text-[11px] font-semibold text-[#946200]">
+                        {na.historical_discrepancy.message}
+                      </p>
+                    )}
+                  </div>
                 ))}
               </div>
             )}

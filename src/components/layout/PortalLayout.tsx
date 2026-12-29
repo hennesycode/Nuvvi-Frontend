@@ -83,8 +83,22 @@ export interface PortalContextData {
       last_synced_at?: string | null;
       breakdown?: {
         by_module: Array<{ module: string; count: number }>;
-        by_location: Array<{ company: string; location: string; count: number; total: number }>;
+        by_location: Array<{
+          company: string;
+          location: string;
+          count: number;
+          total: number;
+          details?: {
+            fev: number;
+            electronic_notes: number;
+            pos_sales: number;
+            pos_returns: number;
+            support_documents: number;
+            adjustment_notes: number;
+          };
+        }>;
         nuvvi_validated_total: number;
+        location_total_count?: number;
         in_flight_committed: number;
         external_or_unlinked: number;
       };

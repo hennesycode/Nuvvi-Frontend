@@ -140,6 +140,7 @@ export interface PlanCategory {
 
 export interface MatiasQuotaBreakdown {
   nuvvi_validated_total: number;
+  location_total_count?: number;
   in_flight_committed: number;
   external_or_unlinked: number;
   by_module: Array<{
@@ -153,6 +154,14 @@ export interface MatiasQuotaBreakdown {
     location: string;
     count: number;
     total: number;
+    details?: {
+      fev: number;
+      electronic_notes: number;
+      pos_sales: number;
+      pos_returns: number;
+      support_documents: number;
+      adjustment_notes: number;
+    };
   }>;
 }
 

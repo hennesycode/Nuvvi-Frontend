@@ -35,6 +35,7 @@ export default function AdjustmentNotesPage() {
   const [resolutionAlert, setResolutionAlert] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "real" | "simulated">("all");
 
   const configQuery = useQuery({
     queryKey: ["ds-config", companyId],
@@ -44,15 +45,15 @@ export default function AdjustmentNotesPage() {
   });
 
   const notesQuery = useQuery({
-    queryKey: ["ds-adjustment-notes", companyId],
+    queryKey: ["ds-adjustment-notes", companyId, scopeFilter],
     enabled: Boolean(companyId),
-    queryFn: () => supportDocsApi.listAdjustmentNotes(companyId),
+    queryFn: () => supportDocsApi.listAdjustmentNotesWithKpis(companyId, { scope: scopeFilter }),
   });
 
   const validatedDocsQuery = useQuery({
     queryKey: ["ds-validated-for-na", companyId],
     enabled: Boolean(companyId && createOpen),
-    queryFn: () => supportDocsApi.listDocuments(companyId, { status: "validated" }),
+    queryFn: () => supportDocsApi.listDocuments(companyId, { status: "validated", scope: "real" }),
   });
 
   const showFiscalFeedback = (feedback: ReturnType<typeof resolveFiscalFeedback>) => {
@@ -177,18 +178,22 @@ export default function AdjustmentNotesPage() {
 
   const naMissingResolution = configQuery.data && !configQuery.data.readiness.na_numbering_active;
 
-  const notes = (notesQuery.data || []).filter((n) => {
+  const notesKpis = notesQuery.data?.kpis;
+  const notes = (notesQuery.data?.results || []).filter((n) => {
     const q = searchTerm.trim().toLowerCase();
     const matchesQ =
       !q ||
       (n.fiscal_number || "").toLowerCase().includes(q) ||
+      (n.internal_reference || "").toLowerCase().includes(q) ||
       (n.source_fiscal_number || "").toLowerCase().includes(q) ||
       (n.supplier_name || "").toLowerCase().includes(q) ||
       (n.discrepancy_description || "").toLowerCase().includes(q);
     const matchesStatus = !statusFilter || n.status === statusFilter;
     return matchesQ && matchesStatus;
   });
-  const validDocs = (validatedDocsQuery.data?.results || []).filter((d) => d.commercial_status !== "cancelled");
+  const validDocs = (validatedDocsQuery.data?.results || []).filter(
+    (d) => d.commercial_status !== "cancelled" && !d.is_simulated && Boolean(d.fiscal_number)
+  );
 
   return (
     <div className="space-y-4">
@@ -235,16 +240,25 @@ export default function AdjustmentNotesPage() {
         </div>
       )}
 
-      <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3 sm:grid-cols-3">
+      <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3 sm:grid-cols-4">
         <div className="relative sm:col-span-2">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
           <input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por folio, DS de origen, proveedor o motivo..."
+            placeholder="Buscar por folio, ref. interna, DS de origen, proveedor o motivo..."
             className="w-full rounded-xl border border-[#CFE4F5] py-2 pl-8 pr-3 text-xs text-[#102F4B]"
           />
         </div>
+        <select
+          value={scopeFilter}
+          onChange={(e) => setScopeFilter(e.target.value as "all" | "real" | "simulated")}
+          className="rounded-xl border border-[#CFE4F5] bg-white px-3 py-2 text-xs text-[#102F4B]"
+        >
+          <option value="all">Reales y simuladas</option>
+          <option value="real">Solo reales</option>
+          <option value="simulated">Solo simuladas</option>
+        </select>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
@@ -259,6 +273,19 @@ export default function AdjustmentNotesPage() {
         </select>
       </section>
 
+      {notesKpis && (
+        <div className="flex flex-wrap gap-3 text-xs">
+          <span className="rounded-xl border border-[#D9ECFA] bg-white px-3 py-1.5 font-bold text-[#102F4B]">
+            Notas reales: {notesKpis.total_count}
+          </span>
+          {notesKpis.simulated_count > 0 && (
+            <span className="rounded-xl border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1.5 font-bold text-[#475569]">
+              Simuladas excluidas de cuota: {notesKpis.simulated_count}
+            </span>
+          )}
+        </div>
+      )}
+
       <section className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
         {notesQuery.isLoading ? (
           <p className="py-10 text-center text-xs text-[#526E85]">Cargando notas de ajuste...</p>
@@ -272,14 +299,26 @@ export default function AdjustmentNotesPage() {
                 <div key={n.id} className="space-y-2 rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-bold text-[#102F4B]">
-                        {n.fiscal_number || n.prefix} · Ref: {n.source_fiscal_number}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-[#102F4B]">
+                          {n.is_simulated ? (n.internal_reference || "Prueba") : (n.fiscal_number || n.prefix)} · Ref:{" "}
+                          {n.source_fiscal_number || "Pendiente"}
+                        </p>
+                        {n.is_simulated && (
+                          <span className="inline-flex rounded-full border border-[#CBD5E1] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">
+                            Simulado · sin validez fiscal
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-[#526E85]">
                         {n.supplier_name} · {n.discrepancy_description}
+                        {!n.is_simulated && n.internal_reference ? ` · Ref. interna: ${n.internal_reference}` : ""}
                       </p>
                       {n.cuds && (
                         <p className="mt-0.5 break-all font-mono text-[10px] text-[#6C8398]">CUDS: {n.cuds}</p>
+                      )}
+                      {n.source_cuds && (
+                        <p className="mt-0.5 break-all font-mono text-[10px] text-[#6C8398]">CUDS origen: {n.source_cuds}</p>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -345,6 +384,12 @@ export default function AdjustmentNotesPage() {
                       )}
                     </div>
                   </div>
+                  {n.historical_discrepancy && (
+                    <div className="rounded-lg border border-[#F5D487] bg-[#FFF8E6] px-3 py-2 text-[11px] text-[#946200]">
+                      <p className="font-bold">Inconsistencia histórica de referencia</p>
+                      <p className="mt-0.5">{n.historical_discrepancy.message}</p>
+                    </div>
+                  )}
                   {n.last_error && (
                     <div className="rounded-lg border border-[#F5C6CD] bg-[#FFF5F6] px-3 py-2 text-[11px] text-[#9B2C3F]">
                       {n.last_error}
