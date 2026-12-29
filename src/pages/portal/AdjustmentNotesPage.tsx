@@ -14,6 +14,7 @@ import {
   getSupportDocStatus,
   isResolutionMissingError,
 } from "@/utils/supportDocsState";
+import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
 
 export default function AdjustmentNotesPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
@@ -54,9 +55,8 @@ export default function AdjustmentNotesPage() {
     queryFn: () => supportDocsApi.listDocuments(companyId, { status: "validated" }),
   });
 
-  const extractApiErr = (err: unknown) => {
-    const data = (err as { response?: { data?: { detail?: string; code?: string } } })?.response?.data;
-    return { message: data?.detail || "", code: data?.code || "" };
+  const showFiscalFeedback = (feedback: ReturnType<typeof resolveFiscalFeedback>) => {
+    inventoryToast[feedback.toastType](feedback.title, feedback.description);
   };
 
   const refreshNotes = async () => {
@@ -93,18 +93,32 @@ export default function AdjustmentNotesPage() {
             discrepancy_response_id: "11",
             discrepancy_description: description.trim(),
           });
-      await supportDocsApi.emitAdjustmentNote(companyId, note.id, allowSimulated);
-      inventoryToast.success(editingNoteId ? "Nota de Ajuste corregida y emitida." : "Nota de Ajuste emitida.");
-      setCreateOpen(false);
-      setEditingNoteId(null);
-      setDescription("");
+      const emitted = await supportDocsApi.emitAdjustmentNote(companyId, note.id, allowSimulated);
+      const feedback = resolveFiscalFeedback(emitted, {
+        label: "Nota de Ajuste",
+        operation: editingNoteId ? "retry" : "emit",
+        edited: Boolean(editingNoteId),
+      });
+      showFiscalFeedback(feedback);
       await refreshNotes();
-    } catch (err: unknown) {
-      const { message, code } = extractApiErr(err);
-      if (isResolutionMissingError(code, message)) {
-        setResolutionAlert(message || "Configura o sincroniza una resolución activa para Notas de Ajuste (tipo 15).");
+      if (feedback.shouldCloseModal) {
+        setCreateOpen(false);
+        setEditingNoteId(null);
+        setDescription("");
+      } else {
+        setEditingNoteId(note.id);
       }
-      inventoryToast.error(message || "No se pudo emitir la Nota de Ajuste.");
+    } catch (err: unknown) {
+      const info = classifyFiscalRequestError(err, "No se pudo emitir la Nota de Ajuste.");
+      if (isResolutionMissingError(info.code, info.message)) {
+        setResolutionAlert(info.message || "Configura o sincroniza una resolución activa para Notas de Ajuste (tipo 15).");
+      }
+      if (info.isNetworkError) {
+        inventoryToast.warning(info.title, info.message);
+      } else {
+        inventoryToast.error(info.message);
+      }
+      await refreshNotes();
     } finally {
       setSaving(false);
     }
@@ -114,15 +128,25 @@ export default function AdjustmentNotesPage() {
     setRetryingId(noteId);
     setResolutionAlert("");
     try {
-      await supportDocsApi.emitAdjustmentNote(companyId, noteId, allowSimulated);
+      const emitted = await supportDocsApi.emitAdjustmentNote(companyId, noteId, allowSimulated);
       await refreshNotes();
-      inventoryToast.success("Nota de Ajuste transmitida.");
+      showFiscalFeedback(
+        resolveFiscalFeedback(emitted, {
+          label: "Nota de Ajuste",
+          operation: "retry",
+        })
+      );
     } catch (err: unknown) {
-      const { message, code } = extractApiErr(err);
-      if (isResolutionMissingError(code, message)) {
-        setResolutionAlert(message || "Falta una resolución activa para Notas de Ajuste (tipo 15).");
+      const info = classifyFiscalRequestError(err, "No se pudo reintentar la Nota de Ajuste.");
+      if (isResolutionMissingError(info.code, info.message)) {
+        setResolutionAlert(info.message || "Falta una resolución activa para Notas de Ajuste (tipo 15).");
       }
-      inventoryToast.error(message || "No se pudo reintentar la Nota de Ajuste.");
+      if (info.isNetworkError) {
+        inventoryToast.warning(info.title, info.message);
+      } else {
+        inventoryToast.error(info.message);
+      }
+      await refreshNotes();
     } finally {
       setRetryingId(null);
     }
@@ -131,12 +155,21 @@ export default function AdjustmentNotesPage() {
   const handleReconcileNote = async (noteId: string) => {
     setRetryingId(noteId);
     try {
-      await supportDocsApi.reconcileAdjustmentNote(companyId, noteId);
+      const reconciled = await supportDocsApi.reconcileAdjustmentNote(companyId, noteId);
       await refreshNotes();
-      inventoryToast.success("Estado de la Nota de Ajuste conciliado.");
+      showFiscalFeedback(
+        resolveFiscalFeedback(reconciled, {
+          label: "Nota de Ajuste",
+          operation: "reconcile",
+        })
+      );
     } catch (err: unknown) {
-      const { message } = extractApiErr(err);
-      inventoryToast.error(message || "No se pudo conciliar la Nota de Ajuste.");
+      const info = classifyFiscalRequestError(err, "No se pudo conciliar la Nota de Ajuste.");
+      if (info.isNetworkError) {
+        inventoryToast.warning(info.title, info.message);
+      } else {
+        inventoryToast.error(info.message);
+      }
     } finally {
       setRetryingId(null);
     }

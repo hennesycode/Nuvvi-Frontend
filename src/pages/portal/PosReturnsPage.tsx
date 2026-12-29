@@ -7,6 +7,7 @@ import { PosCreateReturnModal } from "@/components/pos/PosCreateReturnModal";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
 import { posApi, type PosReturn, type PosSale } from "@/services/posApi";
 
 const FISCAL_BADGE: Record<string, { label: string; cls: string }> = {
@@ -95,9 +96,17 @@ export default function PosReturnsPage() {
       const res = await posApi.recoverReturnFiscal(companyId, ret.id);
       setDetailReturn(res.pos_return);
       await queryClient.invalidateQueries({ queryKey: ["pos-returns", companyId] });
-      inventoryToast.success(`Estado fiscal actualizado: ${res.pos_return.fiscal_status}`);
-    } catch {
-      inventoryToast.error("No se pudo conciliar la nota.");
+      const feedback = resolveFiscalFeedback(res.pos_return, {
+        label: "Nota POS",
+        operation: "reconcile",
+      });
+      inventoryToast[feedback.toastType](feedback.title, feedback.description);
+    } catch (err: unknown) {
+      const info = classifyFiscalRequestError(err, "No se pudo conciliar la nota.");
+      inventoryToast[info.isNetworkError ? "warning" : "error"](
+        info.isNetworkError ? info.title : info.message,
+        info.isNetworkError ? info.message : undefined
+      );
     } finally {
       setRecovering(false);
     }

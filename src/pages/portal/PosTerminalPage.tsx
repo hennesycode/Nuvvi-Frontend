@@ -34,6 +34,7 @@ import { PosSaleResultModal } from "@/components/pos/PosSaleResultModal";
 import { Modal } from "@/components/ui/Modal";
 import { computeMoney, formatMoneyCOP, type MoneyResult, type MoneyTax } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
 import {
   posApi,
   type PosCatalogItem,
@@ -1323,9 +1324,17 @@ export default function PosTerminalPage() {
           try {
             const res = await posApi.recoverSaleFiscal(companyId, s.id);
             setResultSale(res.sale);
-            inventoryToast.success(`Estado fiscal: ${res.sale.fiscal_status}`);
-          } catch {
-            inventoryToast.error("No se pudo conciliar o reintentar el documento.");
+            const feedback = resolveFiscalFeedback(res.sale, {
+              label: "Documento POS",
+              operation: "reconcile",
+            });
+            inventoryToast[feedback.toastType](feedback.title, feedback.description);
+          } catch (err: unknown) {
+            const info = classifyFiscalRequestError(err, "No se pudo conciliar o reintentar el documento.");
+            inventoryToast[info.isNetworkError ? "warning" : "error"](
+              info.isNetworkError ? info.title : info.message,
+              info.isNetworkError ? info.message : undefined
+            );
           } finally {
             setRecoveringSale(false);
           }
@@ -1344,9 +1353,17 @@ export default function PosTerminalPage() {
             const res = await posApi.recoverSaleFiscal(companyId, s.id);
             setDetailSale(res.sale);
             setResultSale(res.sale);
-            inventoryToast.success(`Estado fiscal: ${res.sale.fiscal_status}`);
-          } catch {
-            inventoryToast.error("No se pudo conciliar o reintentar el documento.");
+            const feedback = resolveFiscalFeedback(res.sale, {
+              label: "Documento POS",
+              operation: "reconcile",
+            });
+            inventoryToast[feedback.toastType](feedback.title, feedback.description);
+          } catch (err: unknown) {
+            const info = classifyFiscalRequestError(err, "No se pudo conciliar o reintentar el documento.");
+            inventoryToast[info.isNetworkError ? "warning" : "error"](
+              info.isNetworkError ? info.title : info.message,
+              info.isNetworkError ? info.message : undefined
+            );
           } finally {
             setRecoveringSale(false);
           }

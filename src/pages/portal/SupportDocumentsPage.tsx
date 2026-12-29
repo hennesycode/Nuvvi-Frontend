@@ -13,6 +13,7 @@ import {
   getSupportDocStatus,
   isResolutionMissingError,
 } from "@/utils/supportDocsState";
+import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
 
 const EMPTY_FORM = () => ({
   supplier_id: "",
@@ -121,9 +122,8 @@ export default function SupportDocumentsPage() {
     setCreateOpen(true);
   };
 
-  const extractApiErr = (err: unknown) => {
-    const data = (err as { response?: { data?: { detail?: string; code?: string } } })?.response?.data;
-    return { message: data?.detail || "", code: data?.code || "" };
+  const showFiscalFeedback = (feedback: ReturnType<typeof resolveFiscalFeedback>) => {
+    inventoryToast[feedback.toastType](feedback.title, feedback.description);
   };
 
   const handleSave = async (emitNow: boolean) => {
@@ -156,20 +156,37 @@ export default function SupportDocumentsPage() {
         ? await supportDocsApi.updateDraft(companyId, editingDocId, payload)
         : await supportDocsApi.createDraft(companyId, payload);
       if (emitNow) {
-        await supportDocsApi.emitDocument(companyId, saved.id, allowSimulated);
-        inventoryToast.success(editingDocId ? "Documento Soporte corregido y emitido." : "Documento Soporte emitido.");
+        const emitted = await supportDocsApi.emitDocument(companyId, saved.id, allowSimulated);
+        const feedback = resolveFiscalFeedback(emitted, {
+          label: "Documento Soporte",
+          operation: editingDocId ? "retry" : "emit",
+          edited: Boolean(editingDocId),
+        });
+        showFiscalFeedback(feedback);
+        await refresh();
+        if (feedback.shouldCloseModal) {
+          setCreateOpen(false);
+          setEditingDocId(null);
+        } else {
+          setEditingDocId(saved.id);
+        }
       } else {
         inventoryToast.success(editingDocId ? "Cambios guardados en el mismo documento." : "Borrador guardado.");
+        setCreateOpen(false);
+        setEditingDocId(null);
+        await refresh();
       }
-      setCreateOpen(false);
-      setEditingDocId(null);
-      await refresh();
     } catch (err: unknown) {
-      const { message, code } = extractApiErr(err);
-      if (isResolutionMissingError(code, message)) {
-        setResolutionAlert(message || "Configura o sincroniza una resolución activa de Documento Soporte antes de emitir.");
+      const info = classifyFiscalRequestError(err, "No fue posible procesar el Documento Soporte.");
+      if (isResolutionMissingError(info.code, info.message)) {
+        setResolutionAlert(info.message || "Configura o sincroniza una resolución activa de Documento Soporte antes de emitir.");
       }
-      inventoryToast.error(message || "No fue posible procesar el Documento Soporte.");
+      if (info.isNetworkError) {
+        inventoryToast.warning(info.title, info.message);
+      } else {
+        inventoryToast.error(info.message);
+      }
+      await refresh();
     } finally {
       setSaving(false);
     }
@@ -179,16 +196,25 @@ export default function SupportDocumentsPage() {
     setRetryingId(docId);
     setResolutionAlert("");
     try {
-      await supportDocsApi.emitDocument(companyId, docId, allowSimulated);
+      const emitted = await supportDocsApi.emitDocument(companyId, docId, allowSimulated);
       await refresh();
       if (detailId === docId) await detailQuery.refetch();
-      inventoryToast.success("Documento Soporte transmitido.");
+      const feedback = resolveFiscalFeedback(emitted, {
+        label: "Documento Soporte",
+        operation: "retry",
+      });
+      showFiscalFeedback(feedback);
     } catch (err: unknown) {
-      const { message, code } = extractApiErr(err);
-      if (isResolutionMissingError(code, message)) {
-        setResolutionAlert(message || "Falta una resolución activa de Documento Soporte.");
+      const info = classifyFiscalRequestError(err, "No se pudo reintentar la emisión.");
+      if (isResolutionMissingError(info.code, info.message)) {
+        setResolutionAlert(info.message || "Falta una resolución activa de Documento Soporte.");
       }
-      inventoryToast.error(message || "No se pudo reintentar la emisión.");
+      if (info.isNetworkError) {
+        inventoryToast.warning(info.title, info.message);
+      } else {
+        inventoryToast.error(info.message);
+      }
+      await refresh();
     } finally {
       setRetryingId(null);
     }
@@ -649,10 +675,23 @@ export default function SupportDocumentsPage() {
                   <button
                     type="button"
                     onClick={async () => {
-                      await supportDocsApi.reconcileDocument(companyId, detailDoc.id);
-                      await refresh();
-                      await detailQuery.refetch();
-                      inventoryToast.success("Estado fiscal conciliado.");
+                      try {
+                        const reconciled = await supportDocsApi.reconcileDocument(companyId, detailDoc.id);
+                        await refresh();
+                        await detailQuery.refetch();
+                        showFiscalFeedback(
+                          resolveFiscalFeedback(reconciled, {
+                            label: "Documento Soporte",
+                            operation: "reconcile",
+                          })
+                        );
+                      } catch (err: unknown) {
+                        const info = classifyFiscalRequestError(err, "No se pudo conciliar el Documento Soporte.");
+                        inventoryToast[info.isNetworkError ? "warning" : "error"](
+                          info.isNetworkError ? info.title : info.message,
+                          info.isNetworkError ? info.message : undefined
+                        );
+                      }
                     }}
                     className="inline-flex items-center gap-1 rounded-xl border border-[#F5D487] bg-[#FFF8E6] px-3 py-2 text-xs font-bold text-[#946200]"
                   >
