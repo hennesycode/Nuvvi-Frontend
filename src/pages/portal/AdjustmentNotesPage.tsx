@@ -1,36 +1,46 @@
 import { useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileArchive, FilePenLine, Mail, Plus, Search, Send } from "lucide-react";
+import { AlertTriangle, FileArchive, FilePenLine, Mail, Pencil, Plus, RefreshCw, Search, Send, Settings } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
-import { supportDocsApi } from "@/services/supportDocsApi";
-
-const NOTE_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
-  validated: { label: "Validada", tone: "bg-[#EBFBF5] text-[#178C68]" },
-  rejected: { label: "Rechazada", tone: "bg-[#FFF5F6] text-[#9B2C3F]" },
-  processing: { label: "Procesando", tone: "bg-[#EAF4FE] text-[#1D74C5]" },
-  verifying: { label: "Verificando", tone: "bg-[#FFF8E6] text-[#946200]" },
-  draft: { label: "Borrador", tone: "bg-[#F1F5F9] text-[#475569]" },
-};
+import { supportDocsApi, type SupportAdjustmentNote } from "@/services/supportDocsApi";
+import {
+  canEditSupportRecord,
+  canReconcileSupportRecord,
+  canRetryEmitSupportRecord,
+  getSupportDocStatus,
+  isResolutionMissingError,
+} from "@/utils/supportDocsState";
 
 export default function AdjustmentNotesPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
+  const navigate = useNavigate();
   const companyId = portal?.active_company?.id || "";
   const allowSimulated = false;
   const queryClient = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [sourceDocId, setSourceDocId] = useState("");
   const [correctionType, setCorrectionType] = useState<"full_cancellation" | "partial_adjustment" | "supplier_correction">(
     "full_cancellation"
   );
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [resolutionAlert, setResolutionAlert] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+
+  const configQuery = useQuery({
+    queryKey: ["ds-config", companyId],
+    enabled: Boolean(companyId),
+    staleTime: 60_000,
+    queryFn: () => supportDocsApi.getConfig(companyId, false),
+  });
 
   const notesQuery = useQuery({
     queryKey: ["ds-adjustment-notes", companyId],
@@ -44,32 +54,95 @@ export default function AdjustmentNotesPage() {
     queryFn: () => supportDocsApi.listDocuments(companyId, { status: "validated" }),
   });
 
-  const handleCreateAndEmit = async () => {
-    if (!sourceDocId || !description.trim()) {
+  const extractApiErr = (err: unknown) => {
+    const data = (err as { response?: { data?: { detail?: string; code?: string } } })?.response?.data;
+    return { message: data?.detail || "", code: data?.code || "" };
+  };
+
+  const refreshNotes = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["ds-adjustment-notes", companyId] });
+    await queryClient.invalidateQueries({ queryKey: ["support-documents", companyId] });
+  };
+
+  const openEditNote = (note: SupportAdjustmentNote) => {
+    setEditingNoteId(note.id);
+    setSourceDocId(note.source_document_id);
+    setCorrectionType(note.correction_type);
+    setDescription(note.discrepancy_description || "");
+    setResolutionAlert("");
+    setCreateOpen(true);
+  };
+
+  const handleSaveAndEmit = async () => {
+    if ((!editingNoteId && !sourceDocId) || !description.trim()) {
       inventoryToast.error("Selecciona el Documento Soporte original y escribe el motivo.");
       return;
     }
     setSaving(true);
+    setResolutionAlert("");
     try {
-      const note = await supportDocsApi.createAdjustmentNote(companyId, {
-        source_document_id: sourceDocId,
-        correction_type: correctionType,
-        discrepancy_response_id: "11",
-        discrepancy_description: description.trim(),
-      });
+      const note = editingNoteId
+        ? await supportDocsApi.updateAdjustmentNote(companyId, editingNoteId, {
+            correction_type: correctionType,
+            discrepancy_response_id: "11",
+            discrepancy_description: description.trim(),
+          })
+        : await supportDocsApi.createAdjustmentNote(companyId, {
+            source_document_id: sourceDocId,
+            correction_type: correctionType,
+            discrepancy_response_id: "11",
+            discrepancy_description: description.trim(),
+          });
       await supportDocsApi.emitAdjustmentNote(companyId, note.id, allowSimulated);
-      inventoryToast.success("Nota de Ajuste emitida.");
+      inventoryToast.success(editingNoteId ? "Nota de Ajuste corregida y emitida." : "Nota de Ajuste emitida.");
       setCreateOpen(false);
+      setEditingNoteId(null);
       setDescription("");
-      await queryClient.invalidateQueries({ queryKey: ["ds-adjustment-notes", companyId] });
-      await queryClient.invalidateQueries({ queryKey: ["support-documents", companyId] });
+      await refreshNotes();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      inventoryToast.error(msg || "No se pudo emitir la Nota de Ajuste.");
+      const { message, code } = extractApiErr(err);
+      if (isResolutionMissingError(code, message)) {
+        setResolutionAlert(message || "Configura o sincroniza una resolución activa para Notas de Ajuste (tipo 15).");
+      }
+      inventoryToast.error(message || "No se pudo emitir la Nota de Ajuste.");
     } finally {
       setSaving(false);
     }
   };
+
+  const handleRetryNote = async (noteId: string) => {
+    setRetryingId(noteId);
+    setResolutionAlert("");
+    try {
+      await supportDocsApi.emitAdjustmentNote(companyId, noteId, allowSimulated);
+      await refreshNotes();
+      inventoryToast.success("Nota de Ajuste transmitida.");
+    } catch (err: unknown) {
+      const { message, code } = extractApiErr(err);
+      if (isResolutionMissingError(code, message)) {
+        setResolutionAlert(message || "Falta una resolución activa para Notas de Ajuste (tipo 15).");
+      }
+      inventoryToast.error(message || "No se pudo reintentar la Nota de Ajuste.");
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const handleReconcileNote = async (noteId: string) => {
+    setRetryingId(noteId);
+    try {
+      await supportDocsApi.reconcileAdjustmentNote(companyId, noteId);
+      await refreshNotes();
+      inventoryToast.success("Estado de la Nota de Ajuste conciliado.");
+    } catch (err: unknown) {
+      const { message } = extractApiErr(err);
+      inventoryToast.error(message || "No se pudo conciliar la Nota de Ajuste.");
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const naMissingResolution = configQuery.data && !configQuery.data.readiness.na_numbering_active;
 
   const notes = (notesQuery.data || []).filter((n) => {
     const q = searchTerm.trim().toLowerCase();
@@ -98,12 +171,36 @@ export default function AdjustmentNotesPage() {
         </div>
         <button
           type="button"
-          onClick={() => setCreateOpen(true)}
+          onClick={() => {
+            setEditingNoteId(null);
+            setDescription("");
+            setResolutionAlert("");
+            setCreateOpen(true);
+          }}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white hover:bg-[#155FA3]"
         >
           <Plus size={14} /> Nueva nota de ajuste
         </button>
       </header>
+
+      {(naMissingResolution || resolutionAlert) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5D487] bg-[#FFF8E6] px-4 py-3 text-xs text-[#946200]">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <p className="font-semibold">
+              {resolutionAlert ||
+                "No hay una resolución activa para Notas de Ajuste (tipo 15) sincronizada para este ambiente."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/app/configuracion?tab=dian")}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#946200] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#7A5000]"
+          >
+            <Settings size={12} /> Ir a configuración
+          </button>
+        </div>
+      )}
 
       <section className="grid gap-3 rounded-2xl border border-[#D9ECFA] bg-white p-3 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
@@ -136,69 +233,113 @@ export default function AdjustmentNotesPage() {
           <p className="py-10 text-center text-xs text-[#526E85]">No hay Notas de Ajuste registradas.</p>
         ) : (
           <div className="space-y-2">
-            {notes.map((n) => (
-              <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3 text-xs">
-                <div>
-                  <p className="font-bold text-[#102F4B]">
-                    {n.fiscal_number || n.prefix} · Ref: {n.source_fiscal_number}
-                  </p>
-                  <p className="text-[11px] text-[#526E85]">
-                    {n.supplier_name} · {n.discrepancy_description}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="whitespace-nowrap font-bold text-[#102F4B]">
-                    {formatMoneyCOP(n.total_fiscal)}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                      NOTE_STATUS_LABELS[n.status]?.tone || "bg-[#F1F5F9] text-[#475569]"
-                    }`}
-                  >
-                    {NOTE_STATUS_LABELS[n.status]?.label || n.status}
-                  </span>
-                  {n.status === "validated" && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => supportDocsApi.downloadAdjustmentNoteZip(companyId, n.id, n.fiscal_number)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
-                        title="Descargar ZIP"
-                      >
-                        <FileArchive size={12} /> ZIP
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const target = window.prompt("Correo de destino para la Nota de Ajuste:");
-                          if (!target?.trim()) return;
-                          await supportDocsApi.sendAdjustmentNoteEmail(companyId, n.id, target.trim());
-                          inventoryToast.success("Nota de Ajuste enviada por correo.");
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
-                        title="Enviar por correo"
-                      >
-                        <Mail size={12} /> Correo
-                      </button>
-                    </>
+            {notes.map((n) => {
+              const st = getSupportDocStatus(n.status);
+              return (
+                <div key={n.id} className="space-y-2 rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#102F4B]">
+                        {n.fiscal_number || n.prefix} · Ref: {n.source_fiscal_number}
+                      </p>
+                      <p className="text-[11px] text-[#526E85]">
+                        {n.supplier_name} · {n.discrepancy_description}
+                      </p>
+                      {n.cuds && (
+                        <p className="mt-0.5 break-all font-mono text-[10px] text-[#6C8398]">CUDS: {n.cuds}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="whitespace-nowrap font-bold text-[#102F4B]">
+                        {formatMoneyCOP(n.total_fiscal)}
+                      </span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${st.pillClass}`}>
+                        {st.label}
+                      </span>
+                      {canReconcileSupportRecord(n.status) && (
+                        <button
+                          type="button"
+                          disabled={retryingId === n.id}
+                          onClick={() => handleReconcileNote(n.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#F5D487] bg-[#FFF8E6] px-2.5 py-1 text-[11px] font-bold text-[#946200] disabled:opacity-50"
+                        >
+                          <RefreshCw size={12} /> Conciliar
+                        </button>
+                      )}
+                      {canEditSupportRecord(n.status) && (
+                        <button
+                          type="button"
+                          onClick={() => openEditNote(n)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                        >
+                          <Pencil size={12} /> Editar
+                        </button>
+                      )}
+                      {canRetryEmitSupportRecord(n.status) && (
+                        <button
+                          type="button"
+                          disabled={retryingId === n.id}
+                          onClick={() => handleRetryNote(n.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#1D74C5] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                        >
+                          <Send size={12} /> {n.status === "rejected" ? "Reintentar" : "Emitir"}
+                        </button>
+                      )}
+                      {n.status === "validated" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => supportDocsApi.downloadAdjustmentNoteZip(companyId, n.id, n.fiscal_number)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                            title="Descargar ZIP"
+                          >
+                            <FileArchive size={12} /> ZIP
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const target = window.prompt("Correo de destino para la Nota de Ajuste:");
+                              if (!target?.trim()) return;
+                              await supportDocsApi.sendAdjustmentNoteEmail(companyId, n.id, target.trim());
+                              inventoryToast.success("Nota de Ajuste enviada por correo.");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                            title="Enviar por correo"
+                          >
+                            <Mail size={12} /> Correo
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {n.last_error && (
+                    <div className="rounded-lg border border-[#F5C6CD] bg-[#FFF5F6] px-3 py-2 text-[11px] text-[#9B2C3F]">
+                      {n.last_error}
+                    </div>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Nueva Nota de Ajuste a Documento Soporte"
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingNoteId(null);
+        }}
+        title={editingNoteId ? "Editar y reintentar Nota de Ajuste" : "Nueva Nota de Ajuste a Documento Soporte"}
         size="md"
         footer={
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setCreateOpen(false)}
+              onClick={() => {
+                setCreateOpen(false);
+                setEditingNoteId(null);
+              }}
               className="rounded-xl border border-[#CFE4F5] bg-white px-4 py-2 text-xs font-bold text-[#102F4B]"
             >
               Cancelar
@@ -206,15 +347,16 @@ export default function AdjustmentNotesPage() {
             <button
               type="button"
               disabled={saving}
-              onClick={handleCreateAndEmit}
+              onClick={handleSaveAndEmit}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white"
             >
-              <Send size={13} /> Emitir nota de ajuste
+              <Send size={13} /> {editingNoteId ? "Guardar y reintentar" : "Emitir nota de ajuste"}
             </button>
           </div>
         }
       >
         <div className="space-y-3">
+          {!editingNoteId && (
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Documento Soporte original *</label>
             <select
@@ -230,6 +372,7 @@ export default function AdjustmentNotesPage() {
               ))}
             </select>
           </div>
+          )}
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Tipo de ajuste</label>
             <select

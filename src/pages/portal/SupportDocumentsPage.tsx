@@ -1,19 +1,31 @@
 import { useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, Eye, FileArchive, FilePenLine, FileText, Mail, Plus, RefreshCw, Search, Send, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, Copy, Download, Eye, FileArchive, FilePenLine, FileText, Mail, Pencil, Plus, RefreshCw, Search, Send, Settings, ShieldAlert, Trash2 } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { Modal } from "@/components/ui/Modal";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
-import { supportDocsApi } from "@/services/supportDocsApi";
+import { supportDocsApi, type SupportDocument } from "@/services/supportDocsApi";
+import {
+  canEditSupportRecord,
+  canReconcileSupportRecord,
+  canRetryEmitSupportRecord,
+  getSupportDocStatus,
+  isResolutionMissingError,
+} from "@/utils/supportDocsState";
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  draft: { label: "Borrador", cls: "bg-[#F3F6FA] text-[#526E85] border-[#D9E2EC]" },
-  processing: { label: "Procesando", cls: "bg-[#FFF8E6] text-[#946200] border-[#F5D487]" },
-  verifying: { label: "Verificando", cls: "bg-[#FFF8E6] text-[#946200] border-[#F5D487]" },
-  validated: { label: "Validado", cls: "bg-[#EBFBF5] text-[#178C68] border-[#B7EBDC]" },
-  rejected: { label: "Rechazado", cls: "bg-[#FFF5F6] text-[#9B2C3F] border-[#F5C6CD]" },
-};
+const EMPTY_FORM = () => ({
+  supplier_id: "",
+  generation_mode: "individual" as "individual" | "weekly_accumulated",
+  operation_date: new Date().toISOString().slice(0, 10),
+  payment_method: "cash",
+  description: "",
+  quantity: "1",
+  unit_price: "0",
+  tax_percent: "0",
+  rete_renta_percent: "0",
+  notes: "",
+});
 
 export default function SupportDocumentsPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
@@ -27,22 +39,21 @@ export default function SupportDocumentsPage() {
   const [query, setQuery] = useState("");
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
   const [quickSupplier, setQuickSupplier] = useState({ dni: "", company_name: "", email: "", phone: "" });
   const [detailId, setDetailId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [resolutionAlert, setResolutionAlert] = useState<string>("");
 
-  const [form, setForm] = useState({
-    supplier_id: "",
-    generation_mode: "individual" as "individual" | "weekly_accumulated",
-    operation_date: new Date().toISOString().slice(0, 10),
-    payment_method: "cash",
-    description: "",
-    quantity: "1",
-    unit_price: "0",
-    tax_percent: "0",
-    rete_renta_percent: "0",
-    notes: "",
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const configQuery = useQuery({
+    queryKey: ["ds-config", companyId],
+    enabled: Boolean(companyId),
+    staleTime: 60_000,
+    queryFn: () => supportDocsApi.getConfig(companyId, false),
   });
 
   const docsQuery = useQuery({
@@ -77,16 +88,55 @@ export default function SupportDocumentsPage() {
     ]);
   };
 
-  const handleCreate = async (emitNow: boolean) => {
+  const openCreateModal = () => {
+    setEditingDocId(null);
+    setForm(EMPTY_FORM());
+    setResolutionAlert("");
+    setCreateOpen(true);
+  };
+
+  const openEditModal = (doc: SupportDocument) => {
+    const firstLine = doc.lines?.[0];
+    setEditingDocId(doc.id);
+    setForm({
+      supplier_id: doc.supplier_id,
+      generation_mode: doc.generation_mode || "individual",
+      operation_date: doc.operation_date || new Date().toISOString().slice(0, 10),
+      payment_method: doc.payment_method || "cash",
+      description: firstLine?.description || "",
+      quantity: firstLine ? String(Number(firstLine.quantity)) : "1",
+      unit_price: firstLine ? String(Number(firstLine.unit_price)) : "0",
+      tax_percent:
+        firstLine && Number(firstLine.line_extension_amount) > 0 && Number(firstLine.tax_amount) > 0
+          ? String(Math.round((Number(firstLine.tax_amount) * 100) / Number(firstLine.line_extension_amount)))
+          : "0",
+      rete_renta_percent:
+        firstLine && Number(firstLine.line_extension_amount) > 0 && Number(firstLine.retention_amount) > 0
+          ? String(Math.round((Number(firstLine.retention_amount) * 100) / Number(firstLine.line_extension_amount)))
+          : "0",
+      notes: doc.notes || "",
+    });
+    setResolutionAlert("");
+    setDetailId(null);
+    setCreateOpen(true);
+  };
+
+  const extractApiErr = (err: unknown) => {
+    const data = (err as { response?: { data?: { detail?: string; code?: string } } })?.response?.data;
+    return { message: data?.detail || "", code: data?.code || "" };
+  };
+
+  const handleSave = async (emitNow: boolean) => {
     if (!form.supplier_id || !form.description.trim()) {
       inventoryToast.error("Selecciona un proveedor no obligado y describe el concepto.");
       return;
     }
     setSaving(true);
+    setResolutionAlert("");
     try {
       const retentions =
         Number(form.rete_renta_percent) > 0 ? [{ tax_id: "6", percent: form.rete_renta_percent }] : [];
-      const draft = await supportDocsApi.createDraft(companyId, {
+      const payload = {
         supplier_id: form.supplier_id,
         generation_mode: form.generation_mode,
         operation_date: form.operation_date,
@@ -101,22 +151,51 @@ export default function SupportDocumentsPage() {
             retentions,
           },
         ],
-      });
+      };
+      const saved = editingDocId
+        ? await supportDocsApi.updateDraft(companyId, editingDocId, payload)
+        : await supportDocsApi.createDraft(companyId, payload);
       if (emitNow) {
-        await supportDocsApi.emitDocument(companyId, draft.id, allowSimulated);
-        inventoryToast.success("Documento Soporte emitido.");
+        await supportDocsApi.emitDocument(companyId, saved.id, allowSimulated);
+        inventoryToast.success(editingDocId ? "Documento Soporte corregido y emitido." : "Documento Soporte emitido.");
       } else {
-        inventoryToast.success("Borrador guardado.");
+        inventoryToast.success(editingDocId ? "Cambios guardados en el mismo documento." : "Borrador guardado.");
       }
       setCreateOpen(false);
+      setEditingDocId(null);
       await refresh();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      inventoryToast.error(msg || "No fue posible procesar el Documento Soporte.");
+      const { message, code } = extractApiErr(err);
+      if (isResolutionMissingError(code, message)) {
+        setResolutionAlert(message || "Configura o sincroniza una resolución activa de Documento Soporte antes de emitir.");
+      }
+      inventoryToast.error(message || "No fue posible procesar el Documento Soporte.");
     } finally {
       setSaving(false);
     }
   };
+
+  const handleRetryEmit = async (docId: string) => {
+    setRetryingId(docId);
+    setResolutionAlert("");
+    try {
+      await supportDocsApi.emitDocument(companyId, docId, allowSimulated);
+      await refresh();
+      if (detailId === docId) await detailQuery.refetch();
+      inventoryToast.success("Documento Soporte transmitido.");
+    } catch (err: unknown) {
+      const { message, code } = extractApiErr(err);
+      if (isResolutionMissingError(code, message)) {
+        setResolutionAlert(message || "Falta una resolución activa de Documento Soporte.");
+      }
+      inventoryToast.error(message || "No se pudo reintentar la emisión.");
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const dsMissingResolution =
+    configQuery.data && !configQuery.data.readiness.ds_numbering_active;
 
   const kpis = docsQuery.data?.kpis;
   const rows = docsQuery.data?.results || [];
@@ -137,12 +216,31 @@ export default function SupportDocumentsPage() {
         </div>
         <button
           type="button"
-          onClick={() => setCreateOpen(true)}
+          onClick={openCreateModal}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white hover:bg-[#155FA3]"
         >
           <Plus size={14} /> Nuevo documento
         </button>
       </header>
+
+      {(dsMissingResolution || resolutionAlert) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5D487] bg-[#FFF8E6] px-4 py-3 text-xs text-[#946200]">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <p className="font-semibold">
+              {resolutionAlert ||
+                "No hay una resolución activa de Documento Soporte (tipo 11) sincronizada para este ambiente."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/app/configuracion?tab=dian")}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#946200] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#7A5000]"
+          >
+            <Settings size={12} /> Ir a configuración
+          </button>
+        </div>
+      )}
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
@@ -230,7 +328,7 @@ export default function SupportDocumentsPage() {
                   </thead>
                   <tbody className="divide-y divide-[#EFF6FC]">
                     {rows.map((d) => {
-                      const b = STATUS_BADGE[d.status] || STATUS_BADGE.draft;
+                      const b = getSupportDocStatus(d.status);
                       return (
                         <tr key={d.id} className="hover:bg-[#F8FCFF]">
                           <td className="px-4 py-3 font-bold text-[#102F4B]">{d.fiscal_number || "Borrador"}</td>
@@ -243,18 +341,32 @@ export default function SupportDocumentsPage() {
                             $ {Number(d.total_fiscal).toLocaleString("es-CO")}
                           </td>
                           <td className="px-4 py-3">
-                            <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${b.cls}`}>
+                            <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${b.badgeClass}`}>
                               {b.label}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setDetailId(d.id)}
-                              className="rounded-lg border border-[#CFE4F5] bg-white p-1.5 text-[#102F4B]"
-                            >
-                              <Eye size={14} />
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              {canRetryEmitSupportRecord(d.status) && d.status === "rejected" && (
+                                <button
+                                  type="button"
+                                  disabled={retryingId === d.id}
+                                  onClick={() => handleRetryEmit(d.id)}
+                                  title="Reintentar emisión del mismo documento"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#1D74C5] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#155FA3] disabled:opacity-50"
+                                >
+                                  <RefreshCw size={12} /> Reintentar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setDetailId(d.id)}
+                                title="Ver detalle"
+                                className="rounded-lg border border-[#CFE4F5] bg-white p-1.5 text-[#102F4B]"
+                              >
+                                <Eye size={14} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -265,7 +377,7 @@ export default function SupportDocumentsPage() {
 
               <div className="grid gap-3 p-3 xl:hidden">
                 {rows.map((d) => {
-                  const b = STATUS_BADGE[d.status] || STATUS_BADGE.draft;
+                  const b = getSupportDocStatus(d.status);
                   return (
                     <div key={d.id} className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3.5 space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -277,17 +389,29 @@ export default function SupportDocumentsPage() {
                           $ {Number(d.total_fiscal).toLocaleString("es-CO")}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${b.cls}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${b.badgeClass}`}>
                           {b.label}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setDetailId(d.id)}
-                          className="rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
-                        >
-                          Ver
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {canRetryEmitSupportRecord(d.status) && d.status === "rejected" && (
+                            <button
+                              type="button"
+                              disabled={retryingId === d.id}
+                              onClick={() => handleRetryEmit(d.id)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#1D74C5] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                            >
+                              <RefreshCw size={11} /> Reintentar
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setDetailId(d.id)}
+                            className="rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                          >
+                            Ver
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -346,14 +470,20 @@ export default function SupportDocumentsPage() {
 
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Nuevo Documento Soporte"
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingDocId(null);
+        }}
+        title={editingDocId ? "Editar y corregir Documento Soporte" : "Nuevo Documento Soporte"}
         size="lg"
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <button
               type="button"
-              onClick={() => setCreateOpen(false)}
+              onClick={() => {
+                setCreateOpen(false);
+                setEditingDocId(null);
+              }}
               className="rounded-xl border border-[#CFE4F5] bg-white px-4 py-2 text-xs font-bold text-[#102F4B]"
             >
               Cancelar
@@ -361,18 +491,18 @@ export default function SupportDocumentsPage() {
             <button
               type="button"
               disabled={saving}
-              onClick={() => handleCreate(false)}
+              onClick={() => handleSave(false)}
               className="rounded-xl border border-[#CFE4F5] bg-[#F8FCFF] px-4 py-2 text-xs font-bold text-[#102F4B]"
             >
-              Guardar borrador
+              {editingDocId ? "Guardar cambios" : "Guardar borrador"}
             </button>
             <button
               type="button"
               disabled={saving}
-              onClick={() => handleCreate(true)}
+              onClick={() => handleSave(true)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white"
             >
-              <Send size={13} /> Emitir
+              <Send size={13} /> {editingDocId ? "Guardar y reintentar" : "Emitir"}
             </button>
           </div>
         }
@@ -515,7 +645,7 @@ export default function SupportDocumentsPage() {
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
-                {(detailDoc.status === "verifying" || detailDoc.status === "processing") && (
+                {canReconcileSupportRecord(detailDoc.status) && (
                   <button
                     type="button"
                     onClick={async () => {
@@ -527,6 +657,25 @@ export default function SupportDocumentsPage() {
                     className="inline-flex items-center gap-1 rounded-xl border border-[#F5D487] bg-[#FFF8E6] px-3 py-2 text-xs font-bold text-[#946200]"
                   >
                     <RefreshCw size={13} /> Conciliar
+                  </button>
+                )}
+                {canEditSupportRecord(detailDoc.status) && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(detailDoc)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#CFE4F5] bg-[#F8FCFF] px-3 py-2 text-xs font-bold text-[#102F4B]"
+                  >
+                    <Pencil size={13} /> Editar
+                  </button>
+                )}
+                {canRetryEmitSupportRecord(detailDoc.status) && (
+                  <button
+                    type="button"
+                    disabled={retryingId === detailDoc.id}
+                    onClick={() => handleRetryEmit(detailDoc.id)}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    <Send size={13} /> {detailDoc.status === "rejected" ? "Reintentar emisión" : "Emitir"}
                   </button>
                 )}
                 {(detailDoc.status === "rejected" || detailDoc.status === "verifying") && (
@@ -574,19 +723,6 @@ export default function SupportDocumentsPage() {
                     </button>
                   </>
                 )}
-                {detailDoc.status === "draft" && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await supportDocsApi.emitDocument(companyId, detailDoc.id, allowSimulated);
-                      await refresh();
-                      inventoryToast.success("Documento Soporte emitido.");
-                    }}
-                    className="rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white"
-                  >
-                    Emitir
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setDetailId(null)}
@@ -603,6 +739,27 @@ export default function SupportDocumentsPage() {
           <p className="py-8 text-center text-xs text-[#526E85]">Cargando detalle...</p>
         ) : (
           <div className="space-y-3 text-xs">
+            {(detailDoc.last_error || detailQuery.data?.diagnosis?.status === "rejected" || detailQuery.data?.diagnosis?.status === "reconcile_pending") && (
+              <div className="rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] p-3 text-[#9B2C3F]">
+                <p className="font-bold">{detailQuery.data?.diagnosis?.title || "Detalle fiscal"}</p>
+                <p className="mt-1 break-words text-[11px]">
+                  {detailDoc.last_error || detailQuery.data?.diagnosis?.description}
+                </p>
+                {isResolutionMissingError(null, detailDoc.last_error) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailId(null);
+                      navigate("/app/configuracion?tab=dian");
+                    }}
+                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#9B2C3F] px-3 py-1.5 text-[11px] font-bold text-white"
+                  >
+                    <Settings size={12} /> Ir a configuración
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
                 <p className="text-[11px] font-bold uppercase text-[#526E85]">Proveedor</p>

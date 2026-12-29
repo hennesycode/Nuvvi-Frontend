@@ -179,6 +179,9 @@ export const supportDocsApi = {
   createDraft: async (companyId: string, payload: Record<string, unknown>) =>
     (await apiClient.post<SupportDocument>("/support-documents/documents/", payload, { params: { company_id: companyId } })).data,
 
+  updateDraft: async (companyId: string, docId: string, payload: Record<string, unknown>) =>
+    (await apiClient.put<SupportDocument>(`/support-documents/documents/${docId}/`, payload, { params: { company_id: companyId } })).data,
+
   getDetail: async (companyId: string, docId: string) =>
     (
       await apiClient.get<{
@@ -247,8 +250,14 @@ export const supportDocsApi = {
   createAdjustmentNote: async (companyId: string, payload: Record<string, unknown>) =>
     (await apiClient.post<SupportAdjustmentNote>("/support-documents/adjustment-notes/", payload, { params: { company_id: companyId } })).data,
 
+  updateAdjustmentNote: async (companyId: string, noteId: string, payload: Record<string, unknown>) =>
+    (await apiClient.put<SupportAdjustmentNote>(`/support-documents/adjustment-notes/${noteId}/`, payload, { params: { company_id: companyId } })).data,
+
   emitAdjustmentNote: async (companyId: string, noteId: string, simulate = false) =>
     (await apiClient.post<SupportAdjustmentNote>(`/support-documents/adjustment-notes/${noteId}/emit/`, { simulate }, { params: { company_id: companyId } })).data,
+
+  reconcileAdjustmentNote: async (companyId: string, noteId: string) =>
+    (await apiClient.post<SupportAdjustmentNote>(`/support-documents/adjustment-notes/${noteId}/reconcile/`, {}, { params: { company_id: companyId } })).data,
 
   downloadAdjustmentNoteZip: async (companyId: string, noteId: string, fiscalNumber?: string) => {
     const resp = await apiClient.get(`/support-documents/adjustment-notes/${noteId}/zip/`, {
