@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, FileArchive, FilePenLine, Mail, Pencil, Plus, RefreshCw, Search, Send, Settings } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
@@ -19,6 +19,8 @@ import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fisca
 export default function AdjustmentNotesPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sourceParamId = searchParams.get("source_id") || "";
   const companyId = portal?.active_company?.id || "";
   const allowSimulated = false;
   const queryClient = useQueryClient();
@@ -52,9 +54,23 @@ export default function AdjustmentNotesPage() {
 
   const validatedDocsQuery = useQuery({
     queryKey: ["ds-validated-for-na", companyId],
-    enabled: Boolean(companyId && createOpen),
+    enabled: Boolean(companyId && (createOpen || sourceParamId)),
     queryFn: () => supportDocsApi.listDocuments(companyId, { status: "validated", scope: "real" }),
   });
+
+  const preloadedSourceQuery = useQuery({
+    queryKey: ["support-document-detail", companyId, sourceDocId || sourceParamId],
+    enabled: Boolean(companyId && createOpen && (sourceDocId || sourceParamId)),
+    queryFn: () => supportDocsApi.getDetail(companyId, sourceDocId || sourceParamId),
+  });
+
+  useEffect(() => {
+    if (!sourceParamId) return;
+    setEditingNoteId(null);
+    setSourceDocId(sourceParamId);
+    setResolutionAlert("");
+    setCreateOpen(true);
+  }, [sourceParamId]);
 
   const showFiscalFeedback = (feedback: ReturnType<typeof resolveFiscalFeedback>) => {
     inventoryToast[feedback.toastType](feedback.title, feedback.description);
@@ -106,6 +122,11 @@ export default function AdjustmentNotesPage() {
         setCreateOpen(false);
         setEditingNoteId(null);
         setDescription("");
+        if (sourceParamId) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("source_id");
+          setSearchParams(next, { replace: true });
+        }
       } else {
         setEditingNoteId(note.id);
       }
@@ -194,6 +215,8 @@ export default function AdjustmentNotesPage() {
   const validDocs = (validatedDocsQuery.data?.results || []).filter(
     (d) => d.commercial_status !== "cancelled" && !d.is_simulated && Boolean(d.fiscal_number)
   );
+  const selectedSourceDoc =
+    preloadedSourceQuery.data?.document || validDocs.find((d) => d.id === sourceDocId) || null;
 
   return (
     <div className="space-y-4">
@@ -407,6 +430,11 @@ export default function AdjustmentNotesPage() {
         onClose={() => {
           setCreateOpen(false);
           setEditingNoteId(null);
+          if (sourceParamId) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("source_id");
+            setSearchParams(next, { replace: true });
+          }
         }}
         title={editingNoteId ? "Editar y reintentar Nota de Ajuste" : "Nueva Nota de Ajuste a Documento Soporte"}
         size="md"
@@ -417,6 +445,11 @@ export default function AdjustmentNotesPage() {
               onClick={() => {
                 setCreateOpen(false);
                 setEditingNoteId(null);
+                if (sourceParamId) {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete("source_id");
+                  setSearchParams(next, { replace: true });
+                }
               }}
               className="rounded-xl border border-[#CFE4F5] bg-white px-4 py-2 text-xs font-bold text-[#102F4B]"
             >
@@ -450,6 +483,24 @@ export default function AdjustmentNotesPage() {
               ))}
             </select>
           </div>
+          )}
+          {selectedSourceDoc && (
+            <div className="rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3 text-xs space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-[#102F4B]">
+                  {selectedSourceDoc.fiscal_number || "Sin folio"} · {selectedSourceDoc.supplier_name}
+                </p>
+                <span className="font-extrabold text-[#178C68]">
+                  Saldo ajustable: {formatMoneyCOP(selectedSourceDoc.adjustable_balance || selectedSourceDoc.total_fiscal)}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#526E85]">
+                Total original: {formatMoneyCOP(selectedSourceDoc.total_fiscal)} · Fecha: {selectedSourceDoc.operation_date}
+              </p>
+              {selectedSourceDoc.cuds && (
+                <p className="break-all font-mono text-[10px] text-[#6C8398]">CUDS: {selectedSourceDoc.cuds}</p>
+              )}
+            </div>
           )}
           <div>
             <label className="mb-1 block text-xs font-bold text-[#102F4B]">Tipo de ajuste</label>
