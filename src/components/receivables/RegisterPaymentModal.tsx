@@ -6,6 +6,7 @@ import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { inventoryApiError } from "@/pages/portal/inventoryValidation";
 import { receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
+import { projectReceivablePayment, validateReceivablePayment } from "@/utils/receivables";
 
 function makeIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -51,24 +52,14 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
   }, [open, account]);
 
   const balanceDue = Number(account?.balance_due || 0);
-  const numericAmount = useMemo(() => {
-    const cleaned = amount.replace(/\s/g, "").replace(",", ".");
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) ? parsed : NaN;
-  }, [amount]);
-
-  const validationError = useMemo(() => {
-    if (!amount.trim()) return "Ingresa el valor del abono.";
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) return "El valor debe ser mayor a $ 0.";
-    if (numericAmount > balanceDue + 0.001) {
-      return `No se permiten sobrepagos. Máximo disponible: ${formatMoneyCOP(balanceDue)}.`;
-    }
-    if (!paymentDate) return "Selecciona la fecha de pago.";
-    return "";
-  }, [amount, numericAmount, balanceDue, paymentDate]);
-
-  const projectedBalance = Number.isFinite(numericAmount) && numericAmount > 0 ? Math.max(0, balanceDue - numericAmount) : balanceDue;
-  const willBePaid = projectedBalance <= 0.009 && Number.isFinite(numericAmount) && numericAmount > 0;
+  const validationError = useMemo(
+    () => validateReceivablePayment(amount, balanceDue, paymentDate),
+    [amount, balanceDue, paymentDate]
+  );
+  const { amount: numericAmount, projectedBalance, willBePaid } = useMemo(
+    () => projectReceivablePayment(balanceDue, amount),
+    [balanceDue, amount]
+  );
 
   const handleSubmit = async () => {
     if (!account || validationError || submitting) return;

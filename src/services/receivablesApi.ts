@@ -214,17 +214,4 @@ export const receivablesApi = {
   },
 };
 
-export function getReceivableStatusMeta(status: ReceivableAccount["status"]) {
-  switch (status) {
-    case "paid":
-      return { label: "Pagado", cls: "border-[#B7EBDC] bg-[#EBFBF5] text-[#178C68]" };
-    case "partial":
-      return { label: "Abonado parcialmente", cls: "border-[#C5DAF7] bg-[#E8F0FE] text-[#1D74C5]" };
-    case "overdue":
-      return { label: "Vencido", cls: "border-[#F5C6CD] bg-[#FFF5F6] text-[#9B2C3F]" };
-    case "cancelled":
-      return { label: "Anulado", cls: "border-[#CBD5E1] bg-[#F1F5F9] text-[#475569]" };
-    default:
-      return { label: "Pendiente", cls: "border-[#F5D487] bg-[#FFF8E6] text-[#946200]" };
-  }
-}
+export { getReceivableStatusMeta } from "@/utils/receivables";
