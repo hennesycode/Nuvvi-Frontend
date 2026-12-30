@@ -9,6 +9,7 @@ import { inventoryApiError } from "../inventoryValidation";
 import { useDebouncedValue } from "../useInventoryAvailability";
 import type { InvoiceRow } from "./billingTypes";
 import { computeMoney, formatMoneyCOP } from "./money";
+import { formatNoteReasonLabel } from "@/utils/posLabels";
 import type { AdjustmentKind, ElectronicNoteRow, InvoiceCommercialSummary, NoteLineTax, NoteReasonOption, NoteType } from "./noteTypes";
 import { EmissionProgressModal, EmissionResultModal, type EmissionState } from "./EmissionModals";
 
@@ -647,7 +648,7 @@ export function NoteFormModal({
                     className={`${fieldCls} disabled:cursor-not-allowed disabled:bg-[#F3F8FD] disabled:text-[#526E85]`}
                   >
                     {filteredReasons.map((r) => (
-                      <option key={r.code} value={r.code}>{r.code} · {r.name}</option>
+                      <option key={r.code} value={r.code}>{formatNoteReasonLabel(r.code, r.name, isCredit)}</option>
                     ))}
                   </select>
                 </div>

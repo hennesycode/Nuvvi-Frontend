@@ -3,6 +3,13 @@ import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { posApi, type PosSale } from "@/services/posApi";
+import {
+  getPosCommercialStatusMeta,
+  getPosDeliveryStatusMeta,
+  getPosFiscalStatusMeta,
+  getPosInventoryStatusMeta,
+  getPosPaymentStatusMeta,
+} from "@/utils/posLabels";
 import { formatDateCO } from "@/utils/receivables";
 
 type Props = {
@@ -15,14 +22,6 @@ type Props = {
   isRecovering?: boolean;
 };
 
-const FISCAL_BADGE: Record<string, { label: string; cls: string }> = {
-  accepted: { label: "Validado DIAN", cls: "bg-[#F2FBF8] text-[#13795B] border-[#BCE2D5]" },
-  processing: { label: "Procesando", cls: "bg-[#EFF6FC] text-[#1D74C5] border-[#BFDBFE]" },
-  uncertain: { label: "Incierto", cls: "bg-[#FFFBEB] text-[#9A6700] border-[#F2D091]" },
-  rejected: { label: "Rechazado", cls: "bg-[#FFF5F6] text-[#C8374B] border-[#F5C6CD]" },
-  pending: { label: "Pendiente", cls: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]" },
-};
-
 export function PosSaleDetailModal({
   isOpen,
   companyId = "",
@@ -33,7 +32,11 @@ export function PosSaleDetailModal({
   isRecovering,
 }: Props) {
   if (!sale) return null;
-  const badge = FISCAL_BADGE[sale.fiscal_status] || FISCAL_BADGE.pending;
+  const badge = getPosFiscalStatusMeta(sale.fiscal_status);
+  const commercialMeta = getPosCommercialStatusMeta(sale.commercial_status);
+  const paymentMeta = getPosPaymentStatusMeta(sale.payment_status);
+  const inventoryMeta = getPosInventoryStatusMeta(sale.inventory_status);
+  const deliveryMeta = getPosDeliveryStatusMeta(sale.delivery_status);
   const canRecover = onRecoverFiscal && (sale.fiscal_status === "rejected" || sale.fiscal_status === "uncertain");
   const canReturn = onCreateReturn && sale.fiscal_status === "accepted";
 
@@ -131,19 +134,11 @@ export function PosSaleDetailModal({
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           <div className="rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-2.5">
             <p className="text-[10px] font-bold uppercase text-[#64748B]">Venta</p>
-            <p className="mt-1 font-bold capitalize text-[#102F4B]">{sale.commercial_status}</p>
+            <p className="mt-1 font-bold text-[#102F4B]">{commercialMeta.label}</p>
           </div>
-          <div className="rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-2.5">
-            <p className="text-[10px] font-bold uppercase text-[#64748B]">Pago</p>
-            <p className="mt-1 font-bold text-[#13795B]">
-              {sale.payment_status === "credit"
-                ? "A crédito"
-                : sale.payment_status === "partial"
-                  ? "Mixto / Parcial"
-                  : sale.payment_status === "paid"
-                    ? "Pagado"
-                    : sale.payment_status}
-            </p>
+          <div className={`rounded-xl border p-2.5 ${paymentMeta.cls}`}>
+            <p className="text-[10px] font-bold uppercase opacity-75">Pago</p>
+            <p className="mt-1 font-bold">{paymentMeta.label}</p>
           </div>
           <div className={`rounded-xl border p-2.5 ${badge.cls}`}>
             <p className="text-[10px] font-bold uppercase opacity-75">Fiscal</p>
@@ -151,11 +146,11 @@ export function PosSaleDetailModal({
           </div>
           <div className="rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-2.5">
             <p className="text-[10px] font-bold uppercase text-[#64748B]">Inventario</p>
-            <p className="mt-1 font-bold capitalize text-[#102F4B]">{sale.inventory_status}</p>
+            <p className="mt-1 font-bold text-[#102F4B]">{inventoryMeta.label}</p>
           </div>
           <div className="rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-2.5">
             <p className="text-[10px] font-bold uppercase text-[#64748B]">Entrega</p>
-            <p className="mt-1 font-bold capitalize text-[#102F4B]">{sale.delivery_status}</p>
+            <p className="mt-1 font-bold text-[#102F4B]">{deliveryMeta.label}</p>
           </div>
         </div>
 

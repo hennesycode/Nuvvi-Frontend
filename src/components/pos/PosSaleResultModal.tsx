@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { posApi, type PosSale } from "@/services/posApi";
+import { getPosFiscalStatusMeta } from "@/utils/posLabels";
 import { formatDateCO } from "@/utils/receivables";
 
 type Props = {
@@ -204,7 +205,14 @@ export function PosSaleResultModal({
           </div>
           <div>
             <p className="text-[#64748B]">Estado fiscal</p>
-            <p className="mt-0.5 font-bold uppercase text-[#102F4B]">{sale.fiscal_status}</p>
+            {(() => {
+              const fm = getPosFiscalStatusMeta(sale.fiscal_status);
+              return (
+                <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${fm.cls}`}>
+                  {fm.label}
+                </span>
+              );
+            })()}
           </div>
         </div>
 

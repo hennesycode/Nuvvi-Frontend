@@ -35,6 +35,7 @@ import { Modal } from "@/components/ui/Modal";
 import { computeMoney, formatMoneyCOP, type MoneyResult, type MoneyTax } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
+import { invalidatePosAndReceivables } from "@/utils/queryInvalidation";
 import {
   posApi,
   type PosCatalogItem,
@@ -402,7 +403,7 @@ export default function PosTerminalPage() {
         }))
       );
       setSuspendedOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["pos-terminal-context", companyId] });
+      await invalidatePosAndReceivables(queryClient, companyId);
       if (res.stock_warnings.length > 0) {
         inventoryToast.info(res.stock_warnings[0]);
       } else {
@@ -950,7 +951,7 @@ export default function PosTerminalPage() {
               onClick={async () => {
                 if (!selectedRegisterId) return;
                 await posApi.openShift(companyId, { register_id: selectedRegisterId, opening_cash_amount: openingCash || "0" });
-                await queryClient.invalidateQueries({ queryKey: ["pos-terminal-context", companyId] });
+                await invalidatePosAndReceivables(queryClient, companyId);
                 setOpenShiftModal(false);
                 inventoryToast.success("Turno abierto. Listo para vender.");
                 searchInputRef.current?.focus();
@@ -1292,8 +1293,7 @@ export default function PosTerminalPage() {
               dni: ctx?.default_customer.dni || "222222222222",
             });
             setResultSale(res.sale);
-            await queryClient.invalidateQueries({ queryKey: ["pos-terminal-context", companyId] });
-            await queryClient.invalidateQueries({ queryKey: ["pos-catalog", companyId] });
+            await invalidatePosAndReceivables(queryClient, companyId);
             if (res.sale.fiscal_status === "accepted") {
               inventoryToast.success(
                 credit_amount

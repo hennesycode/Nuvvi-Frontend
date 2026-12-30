@@ -7,15 +7,10 @@ import { PosCreateReturnModal } from "@/components/pos/PosCreateReturnModal";
 import { PosSaleDetailModal } from "@/components/pos/PosSaleDetailModal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
+import { getPosFiscalStatusMeta, getPosPaymentStatusMeta } from "@/utils/posLabels";
+import { invalidatePosAndReceivables } from "@/utils/queryInvalidation";
 import { posApi, type PosSale } from "@/services/posApi";
-
-const FISCAL_STATUS_PILL: Record<string, { label: string; cls: string }> = {
-  accepted: { label: "Aceptada", cls: "bg-[#F2FBF8] text-[#13795B] border-[#BCE2D5]" },
-  processing: { label: "Procesando", cls: "bg-[#EFF6FC] text-[#1D74C5] border-[#BFDBFE]" },
-  uncertain: { label: "Incierta", cls: "bg-[#FFFBEB] text-[#9A6700] border-[#F2D091]" },
-  rejected: { label: "Rechazada", cls: "bg-[#FFF5F6] text-[#C8374B] border-[#F5C6CD]" },
-  pending: { label: "Pendiente", cls: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]" },
-};
 
 export default function PosSalesHistoryPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
@@ -64,16 +59,18 @@ export default function PosSalesHistoryPage() {
     try {
       const res = await posApi.recoverSaleFiscal(companyId, sale.id);
       setSelectedSale(res.sale);
-      await queryClient.invalidateQueries({ queryKey: ["pos-sales-history", companyId] });
-      if (res.sale.fiscal_status === "accepted") {
-        inventoryToast.success(`Documento fiscal aceptado (${res.sale.fiscal_number || res.sale.sale_number}).`);
-      } else if (res.sale.fiscal_status === "rejected") {
-        inventoryToast.error(res.sale.last_fiscal_error || "El documento fue rechazado.");
-      } else {
-        inventoryToast.info(`Estado fiscal actualizado: ${res.sale.fiscal_status}`);
-      }
-    } catch {
-      inventoryToast.error("No se pudo conciliar o reintentar el documento.");
+      await invalidatePosAndReceivables(queryClient, companyId);
+      const feedback = resolveFiscalFeedback(res.sale, {
+        label: `Documento ${res.sale.fiscal_number || res.sale.sale_number}`,
+        operation: "reconcile",
+      });
+      inventoryToast[feedback.toastType](feedback.title, feedback.description);
+    } catch (err: unknown) {
+      const info = classifyFiscalRequestError(err, "No se pudo conciliar o reintentar el documento.");
+      inventoryToast[info.isNetworkError ? "warning" : "error"](
+        info.isNetworkError ? info.title : info.message,
+        info.isNetworkError ? info.message : undefined
+      );
     } finally {
       setRecovering(false);
     }
@@ -194,7 +191,8 @@ export default function PosSalesHistoryPage() {
                 </tr>
               ) : (
                 (data?.results || []).map((sale) => {
-                  const pill = FISCAL_STATUS_PILL[sale.fiscal_status] || FISCAL_STATUS_PILL.pending;
+                  const pill = getPosFiscalStatusMeta(sale.fiscal_status);
+                  const payMeta = getPosPaymentStatusMeta(sale.payment_status);
                   const paySummary =
                     sale.payments && sale.payments.length > 0
                       ? sale.payments.map((p) => p.payment_method_name).join(" + ")
@@ -226,8 +224,8 @@ export default function PosSalesHistoryPage() {
                         {formatMoneyCOP(sale.total)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
-                        <span className="rounded-full border border-[#BCE2D5] bg-[#F2FBF8] px-2 py-0.5 text-[11px] font-bold text-[#13795B]">
-                          {sale.payment_status === "paid" ? "Registrado" : sale.payment_status}
+                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${payMeta.cls}`}>
+                          {payMeta.label}
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
@@ -298,7 +296,7 @@ export default function PosSalesHistoryPage() {
         registerId={returnTargetSale?.register_id || ""}
         paymentMethods={paymentMethodsQuery.data || []}
         onCreated={async () => {
-          await queryClient.invalidateQueries({ queryKey: ["pos-sales-history", companyId] });
+          await invalidatePosAndReceivables(queryClient, companyId);
         }}
       />
     </div>

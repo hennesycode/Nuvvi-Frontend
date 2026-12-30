@@ -4,6 +4,7 @@ import { AlertTriangle, Download, RotateCcw, Wallet } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { invalidatePosAndReceivables } from "@/utils/queryInvalidation";
 import { inventoryApiError } from "@/pages/portal/inventoryValidation";
 import {
   formatDateCO,
@@ -56,12 +57,7 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
     setReversing(true);
     try {
       await receivablesApi.reversePayment(companyId, reverseTarget.id, reverseReason.trim());
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["receivables-summary", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-accounts", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-detail", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-by-invoice", companyId] }),
-      ]);
+      await invalidatePosAndReceivables(queryClient, companyId);
       inventoryToast.success(
         `Pago ${reverseTarget.receipt_number} reversado`,
         "El saldo fue restaurado conservando el historial completo."
