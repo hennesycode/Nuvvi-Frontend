@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, Wallet } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Wallet } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
-import { inventoryApiError } from "@/pages/portal/inventoryValidation";
 import { receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
-import { projectReceivablePayment, validateReceivablePayment } from "@/utils/receivables";
+import {
+  formatDateCO,
+  formatReceivablePaymentError,
+  getBogotaTodayISO,
+  projectReceivablePayment,
+  validateReceivablePayment,
+} from "@/utils/receivables";
 
 function makeIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -26,12 +31,14 @@ interface RegisterPaymentModalProps {
 export function RegisterPaymentModal({ open, companyId, account, onClose, onSuccess }: RegisterPaymentModalProps) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(() => getBogotaTodayISO());
   const [meansPaymentId, setMeansPaymentId] = useState<number>(10);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [idemKey, setIdemKey] = useState(makeIdempotencyKey);
+  const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const lastPayloadSigRef = useRef("");
 
   const meansQuery = useQuery({
     queryKey: ["receivables-payment-means", companyId],
@@ -43,11 +50,13 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
   useEffect(() => {
     if (open && account) {
       setAmount(Number(account.balance_due) > 0 ? String(Number(account.balance_due).toFixed(2)) : "");
-      setPaymentDate(new Date().toISOString().slice(0, 10));
+      setPaymentDate(getBogotaTodayISO());
       setMeansPaymentId(10);
       setReference("");
       setNotes("");
+      setSubmitError("");
       setIdemKey(makeIdempotencyKey());
+      lastPayloadSigRef.current = "";
     }
   }, [open, account]);
 
@@ -64,14 +73,24 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
   const handleSubmit = async () => {
     if (!account || validationError || submitting) return;
     setSubmitting(true);
+    setSubmitError("");
+    const payloadBase = {
+      amount: numericAmount.toFixed(2),
+      payment_date: paymentDate,
+      means_payment_id: meansPaymentId,
+      reference: reference.trim(),
+      notes: notes.trim(),
+    };
+    const sig = JSON.stringify({ accountId: account.id, ...payloadBase });
+    const effectiveKey = !lastPayloadSigRef.current || lastPayloadSigRef.current === sig ? idemKey : makeIdempotencyKey();
+    if (effectiveKey !== idemKey) {
+      setIdemKey(effectiveKey);
+    }
+    lastPayloadSigRef.current = sig;
     try {
       const res = await receivablesApi.registerPayment(companyId, account.id, {
-        amount: numericAmount.toFixed(2),
-        payment_date: paymentDate,
-        means_payment_id: meansPaymentId,
-        reference: reference.trim(),
-        notes: notes.trim(),
-        idempotency_key: idemKey,
+        ...payloadBase,
+        idempotency_key: effectiveKey,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["receivables-summary", companyId] }),
@@ -87,8 +106,9 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
       onSuccess?.();
       onClose();
     } catch (err: unknown) {
-      const msg = inventoryApiError((err as { response?: { data?: unknown } })?.response?.data);
-      inventoryToast.error("No se pudo registrar el abono", msg || "Verifica los datos e intenta nuevamente.");
+      const msg = formatReceivablePaymentError(err);
+      setSubmitError(msg);
+      inventoryToast.error("No se pudo registrar el abono", msg);
     } finally {
       setSubmitting(false);
     }
@@ -106,12 +126,12 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
       description={`${account.source_number} · ${account.customer_name}`}
       size="md"
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="rounded-xl border border-[#CFE4F5] bg-white px-4 py-2 text-xs font-bold text-[#102F4B] disabled:opacity-50"
+            className="w-full rounded-xl border border-[#CFE4F5] bg-white px-4 py-2.5 text-xs font-bold text-[#102F4B] disabled:opacity-50 sm:w-auto sm:py-2"
           >
             Cancelar
           </button>
@@ -119,23 +139,23 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
             type="button"
             disabled={Boolean(validationError) || submitting}
             onClick={handleSubmit}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white hover:bg-[#155FA3] disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#155FA3] disabled:opacity-50 sm:w-auto sm:py-2"
           >
             {submitting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-            Confirmar abono
+            {submitError ? "Reintentar abono" : "Confirmar abono"}
           </button>
         </div>
       }
     >
       <div className="space-y-4 text-xs">
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3">
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#D9ECFA] bg-[#F8FCFF] p-3 sm:grid-cols-2">
           <div>
             <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo pendiente actual</p>
-            <p className="mt-0.5 text-lg font-extrabold text-[#102F4B]">{formatMoneyCOP(balanceDue)}</p>
+            <p className="mt-0.5 text-lg font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(balanceDue)}</p>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right">
             <p className="text-[10px] font-bold uppercase text-[#6C8398]">Vencimiento</p>
-            <p className="mt-0.5 text-sm font-bold text-[#102F4B]">{account.due_date}</p>
+            <p className="mt-0.5 text-sm font-bold text-[#102F4B]">{formatDateCO(account.due_date)}</p>
             {account.aging.days_overdue > 0 && (
               <p className="text-[10px] font-bold text-[#9B2C3F]">{account.aging.days_overdue} día(s) vencido</p>
             )}
@@ -178,14 +198,14 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
 
           <div>
             <label htmlFor="rcv-date" className="mb-1 block font-bold text-[#102F4B]">
-              Fecha de pago *
+              Fecha de pago (hora Colombia) *
             </label>
             <input
               id="rcv-date"
               type="date"
               value={paymentDate}
               onChange={(e) => setPaymentDate(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[#CFE4F5] bg-white px-3 text-sm text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-sm text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
             />
           </div>
         </div>
@@ -240,6 +260,16 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
             className="w-full rounded-xl border border-[#CFE4F5] bg-white p-2.5 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
           />
         </div>
+
+        {submitError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] px-3 py-2.5 text-[#9B2C3F]"
+          >
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+            <p className="font-semibold">{submitError}</p>
+          </div>
+        )}
 
         {validationError ? (
           <p className="rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] px-3 py-2 font-semibold text-[#9B2C3F]">

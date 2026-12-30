@@ -1,5 +1,107 @@
 export type ReceivableStatus = "pending" | "partial" | "paid" | "overdue" | "cancelled";
 
+export const BOGOTA_TIME_ZONE = "America/Bogota";
+
+export function getBogotaTodayISO(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BOGOTA_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value || "";
+  const month = parts.find((p) => p.type === "month")?.value || "";
+  const day = parts.find((p) => p.type === "day")?.value || "";
+  return year && month && day ? `${year}-${month}-${day}` : "";
+}
+
+export function formatDateCO(value: string | null | undefined): string {
+  const raw = String(value || "").trim();
+  if (!raw) return "—";
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (isoDateOnly) {
+    return `${isoDateOnly[3]}/${isoDateOnly[2]}/${isoDateOnly[1]}`;
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return new Intl.DateTimeFormat("es-CO", {
+    timeZone: BOGOTA_TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(parsed);
+}
+
+export function formatDateTimeCO(value: string | null | undefined): string {
+  const raw = String(value || "").trim();
+  if (!raw) return "—";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return new Intl.DateTimeFormat("es-CO", {
+    timeZone: BOGOTA_TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
+export function formatReceivablePaymentError(err: unknown): string {
+  const axiosLike = err as {
+    response?: { status?: number; data?: { detail?: unknown; errors?: Record<string, unknown> } };
+    code?: string;
+    message?: string;
+  };
+  if (!axiosLike?.response) {
+    return "No pudimos conectar con el servidor para registrar el abono. Verifica tu conexión e intenta de nuevo; no se duplicará el pago.";
+  }
+  const data = axiosLike.response.data;
+  if (typeof data?.detail === "string" && data.detail.trim()) {
+    return data.detail.trim();
+  }
+  if (data?.errors && typeof data.errors === "object") {
+    const first = Object.values(data.errors).flat()[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+  }
+  const status = axiosLike.response.status;
+  if (status === 403) return "Tu rol no tiene permisos para registrar abonos en esta empresa.";
+  if (status === 409) return "El pago ya fue procesado o la factura no admite nuevos abonos.";
+  return "Verifica los datos ingresados e intenta nuevamente.";
+}
+
+export function computeInvoiceEconomicSummary(input: {
+  subtotal_gross?: string | number | null;
+  line_discount_total?: string | number | null;
+  global_discount_total?: string | number | null;
+  subtotal_net?: string | number | null;
+  tax_total?: string | number | null;
+  total?: string | number | null;
+}): {
+  grossSubtotal: number;
+  lineDiscount: number;
+  globalDiscount: number;
+  totalDiscount: number;
+  netSubtotal: number;
+  taxTotal: number;
+  total: number;
+} {
+  const toNum = (v: string | number | null | undefined) => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const lineDiscount = round2(toNum(input.line_discount_total));
+  const globalDiscount = round2(toNum(input.global_discount_total));
+  const totalDiscount = round2(lineDiscount + globalDiscount);
+  const netSubtotal = round2(toNum(input.subtotal_net));
+  const rawGross = round2(toNum(input.subtotal_gross));
+  const grossSubtotal = rawGross > 0 ? rawGross : round2(netSubtotal + totalDiscount);
+  const taxTotal = round2(toNum(input.tax_total));
+  const total = round2(toNum(input.total));
+  return { grossSubtotal, lineDiscount, globalDiscount, totalDiscount, netSubtotal, taxTotal, total };
+}
+
 export function parseMoneyInput(raw: string): number {
   const cleaned = String(raw || "").replace(/\s/g, "").replace(",", ".");
   if (!cleaned) return NaN;

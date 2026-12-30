@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpDown, Eye, Search, Wallet } from "lucide-react";
+import { ArrowUpDown, Eye, RotateCcw, Search, Wallet } from "lucide-react";
 import type { PortalContextData } from "@/components/layout/PortalLayout";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { ReceivableDetailModal } from "@/components/receivables/ReceivableDetailModal";
 import { RegisterPaymentModal } from "@/components/receivables/RegisterPaymentModal";
-import { getReceivableStatusMeta, receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
+import {
+  formatDateCO,
+  getReceivableStatusMeta,
+  receivablesApi,
+  type ReceivableAccount,
+} from "@/services/receivablesApi";
 
 export default function CarteraPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
@@ -60,6 +65,17 @@ export default function CarteraPage() {
 
   const toggleSort = (field: string) => {
     setSort((prev) => (prev === field ? `-${field}` : field));
+    setPage(1);
+  };
+
+  const hasFilters = Boolean(query || statusFilter || customerId || locationId || dateFrom || dateTo);
+  const clearFilters = () => {
+    setQuery("");
+    setStatusFilter("");
+    setCustomerId("");
+    setLocationId("");
+    setDateFrom("");
+    setDateTo("");
     setPage(1);
   };
 
@@ -128,94 +144,134 @@ export default function CarteraPage() {
         </section>
       )}
 
-      <section className="grid gap-2 rounded-2xl border border-[#D9ECFA] bg-white p-3 text-xs sm:grid-cols-2 lg:grid-cols-6">
-        <div className="relative lg:col-span-2">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
-          <input
-            value={query}
+      <section className="rounded-2xl border border-[#D9ECFA] bg-white p-3.5 text-xs">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative sm:col-span-2 lg:col-span-4">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6C8398]" />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Buscar factura, cliente o documento..."
+              className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] pl-9 pr-3 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
+            />
+          </div>
+          <select
+            aria-label="Filtrar por estado"
+            value={statusFilter}
             onChange={(e) => {
-              setQuery(e.target.value);
+              setStatusFilter(e.target.value);
               setPage(1);
             }}
-            placeholder="Buscar factura, cliente o documento..."
-            className="h-9 w-full rounded-xl border border-[#CFE4F5] pl-8 pr-3 text-xs text-[#102F4B]"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 rounded-xl border border-[#CFE4F5] bg-white px-2.5 text-xs text-[#102F4B]"
-        >
-          <option value="">Todos los estados</option>
-          <option value="pending">Pendiente</option>
-          <option value="partial">Abonado parcialmente</option>
-          <option value="overdue">Vencido</option>
-          <option value="paid">Pagado</option>
-        </select>
-        <select
-          value={customerId}
-          onChange={(e) => {
-            setCustomerId(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 rounded-xl border border-[#CFE4F5] bg-white px-2.5 text-xs text-[#102F4B]"
-        >
-          <option value="">Todos los clientes</option>
-          {(filtersQuery.data?.customers || []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={locationId}
-          onChange={(e) => {
-            setLocationId(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 rounded-xl border border-[#CFE4F5] bg-white px-2.5 text-xs text-[#102F4B]"
-        >
-          <option value="">Todas las sedes</option>
-          {(filtersQuery.data?.locations || []).map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-        <div className="flex gap-1.5">
-          <input
-            type="date"
-            aria-label="Vencimiento desde"
-            value={dateFrom}
+            className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none lg:col-span-2"
+          >
+            <option value="">Todos los estados</option>
+            <option value="pending">Pendiente</option>
+            <option value="partial">Abonado parcialmente</option>
+            <option value="overdue">Vencido</option>
+            <option value="paid">Pagado</option>
+          </select>
+          <select
+            aria-label="Filtrar por cliente"
+            value={customerId}
             onChange={(e) => {
-              setDateFrom(e.target.value);
+              setCustomerId(e.target.value);
               setPage(1);
             }}
-            className="h-9 w-1/2 rounded-xl border border-[#CFE4F5] px-2 text-[11px] text-[#102F4B]"
-          />
-          <input
-            type="date"
-            aria-label="Vencimiento hasta"
-            value={dateTo}
+            className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none lg:col-span-3"
+          >
+            <option value="">Todos los clientes</option>
+            {(filtersQuery.data?.customers || []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filtrar por sede"
+            value={locationId}
             onChange={(e) => {
-              setDateTo(e.target.value);
+              setLocationId(e.target.value);
               setPage(1);
             }}
-            className="h-9 w-1/2 rounded-xl border border-[#CFE4F5] px-2 text-[11px] text-[#102F4B]"
-          />
+            className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none lg:col-span-3"
+          >
+            <option value="">Todas las sedes</option>
+            {(filtersQuery.data?.locations || []).map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+          <div className="sm:col-span-1 lg:col-span-3">
+            <label htmlFor="rcv-filter-from" className="mb-1 block text-[10px] font-bold uppercase text-[#6C8398]">
+              Vencimiento desde
+            </label>
+            <input
+              id="rcv-filter-from"
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
+            />
+          </div>
+          <div className="sm:col-span-1 lg:col-span-3">
+            <label htmlFor="rcv-filter-to" className="mb-1 block text-[10px] font-bold uppercase text-[#6C8398]">
+              Vencimiento hasta
+            </label>
+            <input
+              id="rcv-filter-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
+            />
+          </div>
+          {hasFilters && (
+            <div className="flex items-end sm:col-span-2 lg:col-span-6 lg:justify-end">
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#CFE4F5] bg-[#F8FCFF] px-3 text-xs font-bold text-[#1D74C5] hover:bg-[#EAF4FE] sm:w-auto"
+              >
+                <RotateCcw size={13} /> Limpiar filtros
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
       <section className="rounded-2xl border border-[#D9ECFA] bg-white">
         {accountsQuery.isLoading ? (
-          <p className="py-12 text-center text-xs text-[#526E85]">Cargando cuentas por cobrar...</p>
+          <div className="space-y-2.5 p-4">
+            <div className="h-10 animate-pulse rounded-xl bg-[#F4F9FD]" />
+            <div className="h-12 animate-pulse rounded-xl bg-[#F8FCFF]" />
+            <div className="h-12 animate-pulse rounded-xl bg-[#F8FCFF]" />
+          </div>
         ) : accountsQuery.isError ? (
-          <p className="py-12 text-center text-xs font-semibold text-[#9B2C3F]">
-            No se pudo cargar la cartera. Intenta nuevamente.
-          </p>
+          <div role="alert" className="py-12 text-center text-xs">
+            <p className="font-semibold text-[#9B2C3F]">
+              {String(
+                (accountsQuery.error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+                  "No se pudo cargar la cartera. Intenta nuevamente."
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => void accountsQuery.refetch()}
+              className="mt-3 rounded-xl border border-[#CFE4F5] bg-white px-4 py-2 font-bold text-[#102F4B] hover:bg-[#F8FCFF]"
+            >
+              Reintentar
+            </button>
+          </div>
         ) : rows.length === 0 ? (
           <p className="py-12 text-center text-xs text-[#526E85]">
             No hay facturas a crédito registradas con los filtros seleccionados.
@@ -262,7 +318,7 @@ export default function CarteraPage() {
                           <p className="text-[11px] text-[#6C8398]">{r.location_name}</p>
                         </td>
                         <td className="px-4 py-3 font-bold text-[#102F4B]">{r.source_number}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right text-[#526E85]">
+                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-[#526E85]">
                           <p>{formatMoneyCOP(r.original_amount)}</p>
                           {Number(r.initial_cash_paid || 0) > 0 && (
                             <p className="text-[10px] text-[#6C8398]">
@@ -270,10 +326,10 @@ export default function CarteraPage() {
                             </p>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-[#178C68]">
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-[#178C68]">
                           {formatMoneyCOP(r.paid_total)}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                           <p className="font-extrabold text-[#102F4B]">{formatMoneyCOP(r.balance_due)}</p>
                           {Number(r.credit_balance) > 0 && (
                             <p className="text-[10px] font-bold text-[#1D74C5]">
@@ -281,8 +337,8 @@ export default function CarteraPage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3">
-                          <p className="text-[#102F4B]">{r.due_date}</p>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <p className="text-[#102F4B]">{formatDateCO(r.due_date)}</p>
                           {r.aging.days_overdue > 0 && (
                             <p className="text-[10px] font-bold text-[#9B2C3F]">{r.aging.days_overdue} días</p>
                           )}
@@ -338,9 +394,9 @@ export default function CarteraPage() {
                       <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.cls}`}>
                         {meta.label}
                       </span>
-                      <span className="text-[#526E85]">Vence {r.due_date}</span>
+                      <span className="text-[#526E85]">Vence {formatDateCO(r.due_date)}</span>
                     </div>
-                    <div className="flex justify-end gap-1.5">
+                    <div className="flex flex-wrap justify-end gap-1.5">
                       {Number(r.balance_due) > 0 && (
                         <button
                           type="button"

@@ -20,7 +20,7 @@ export interface ReceivableAccount {
   customer_id: string | null;
   customer_name: string;
   customer_dni: string;
-  location_id: string | null;
+  location_id: string | number | null;
   location_name: string;
   currency: string;
   issue_date: string;
@@ -166,6 +166,16 @@ export const receivablesApi = {
       )
     ).data,
 
+  syncByInvoice: async (companyId: string, invoiceId: string) =>
+    (
+      await apiClient.post<{
+        has_receivable: boolean;
+        outcome: string;
+        detail: string;
+        account: ReceivableAccountDetail | null;
+      }>(`/receivables/by-invoice/${invoiceId}/sync/`, {}, { params: { company_id: companyId } })
+    ).data,
+
   registerPayment: async (
     companyId: string,
     accountId: string,
@@ -214,4 +224,10 @@ export const receivablesApi = {
   },
 };
 
-export { getReceivableStatusMeta } from "@/utils/receivables";
+export {
+  formatDateCO,
+  formatDateTimeCO,
+  formatReceivablePaymentError,
+  getBogotaTodayISO,
+  getReceivableStatusMeta,
+} from "@/utils/receivables";
