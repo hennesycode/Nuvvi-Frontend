@@ -765,7 +765,10 @@ export function InvoiceDetailModal({
                       <div>
                         <p className="font-bold text-[#102F4B]">{ev.title}</p>
                         <p className="text-[11px] text-[#526E85]">
-                          {formatDateCO(ev.date)} · {ev.detail}
+                          {ev.type === "invoice_issued" || ev.type === "reversal"
+                            ? formatDateTimeCO(ev.at)
+                            : formatDateCO(ev.date)}{" "}
+                          · {ev.detail}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

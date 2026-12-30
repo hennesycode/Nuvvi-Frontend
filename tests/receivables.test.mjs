@@ -103,6 +103,15 @@ test("Bogota timezone and es-CO date formatters avoid UTC day shift at 10:43 p.m
   assert.match(dt, /29\/12\/2026/);
   assert.match(dt, /10:43/);
   assert.equal(formatDateCO(""), "—");
+
+  // Límites exactos 18:59 / 19:00 / 23:59 / 00:00 America/Bogota (UTC-5)
+  assert.equal(getBogotaTodayISO(new Date("2026-12-29T23:59:00.000Z")), "2026-12-29");
+  assert.equal(getBogotaTodayISO(new Date("2026-12-30T00:00:00.000Z")), "2026-12-29");
+  assert.equal(getBogotaTodayISO(new Date("2026-12-30T04:59:59.000Z")), "2026-12-29");
+  assert.equal(getBogotaTodayISO(new Date("2026-12-30T05:00:00.000Z")), "2026-12-30");
+  assert.equal(formatDateCO("2026-12-30T00:00:00.000Z"), "29/12/2026");
+  assert.equal(formatDateCO("2026-12-30T04:59:59.000Z"), "29/12/2026");
+  assert.equal(formatDateCO("2026-12-30T05:00:00.000Z"), "30/12/2026");
 });
 
 test("computeInvoiceEconomicSummary reconciles FEV2 gross, discount, net, IVA and total", () => {
