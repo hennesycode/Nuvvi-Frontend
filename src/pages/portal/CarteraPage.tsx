@@ -263,7 +263,12 @@ export default function CarteraPage() {
                         </td>
                         <td className="px-4 py-3 font-bold text-[#102F4B]">{r.source_number}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-right text-[#526E85]">
-                          {formatMoneyCOP(r.original_amount)}
+                          <p>{formatMoneyCOP(r.original_amount)}</p>
+                          {Number(r.initial_cash_paid || 0) > 0 && (
+                            <p className="text-[10px] text-[#6C8398]">
+                              Fact. {formatMoneyCOP(r.original_invoice_total || r.original_amount)}
+                            </p>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-[#178C68]">
                           {formatMoneyCOP(r.paid_total)}

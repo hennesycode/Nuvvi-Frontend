@@ -25,6 +25,8 @@ export interface ReceivableAccount {
   currency: string;
   issue_date: string;
   due_date: string;
+  original_invoice_total?: string;
+  initial_cash_paid?: string;
   original_amount: string;
   debit_adjustments_total: string;
   credit_adjustments_total: string;

@@ -624,11 +624,16 @@ export function InvoiceDetailModal({
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
                   <div className="grid flex-1 gap-3 sm:grid-cols-3">
                     <div>
-                      <p className="text-[10px] font-bold uppercase text-[#6C8398]">Total / Abonado</p>
+                      <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo a crédito / Abonado</p>
                       <p className="mt-0.5 font-bold text-[#102F4B]">
                         {formatMoneyCOP(receivable.original_amount)} ·{" "}
                         <span className="text-[#178C68]">{formatMoneyCOP(receivable.paid_total)}</span>
                       </p>
+                      {Number(receivable.initial_cash_paid || 0) > 0 && (
+                        <p className="mt-0.5 text-[10px] text-[#526E85]">
+                          Contado inicial: {formatMoneyCOP(receivable.initial_cash_paid || 0)} (no se descuenta dos veces)
+                        </p>
+                      )}
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo pendiente</p>

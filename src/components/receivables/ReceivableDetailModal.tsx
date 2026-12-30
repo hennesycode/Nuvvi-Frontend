@@ -96,8 +96,14 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
           <div className="space-y-4 text-xs">
             <div className="grid gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#6C8398]">Total factura</p>
+                <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo a crédito</p>
                 <p className="mt-1 font-extrabold text-[#102F4B]">{formatMoneyCOP(detail.original_amount)}</p>
+                {Number(detail.initial_cash_paid || 0) > 0 && (
+                  <p className="mt-0.5 text-[10px] text-[#526E85]">
+                    Factura: {formatMoneyCOP(detail.original_invoice_total || detail.original_amount)} · Contado:{" "}
+                    {formatMoneyCOP(detail.initial_cash_paid || 0)}
+                  </p>
+                )}
               </div>
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
                 <p className="text-[10px] font-bold uppercase text-[#6C8398]">Abonado</p>
