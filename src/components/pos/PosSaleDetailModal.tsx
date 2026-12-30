@@ -3,6 +3,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { posApi, type PosSale } from "@/services/posApi";
+import { formatDateCO } from "@/utils/receivables";
 
 type Props = {
   isOpen: boolean;
@@ -134,7 +135,15 @@ export function PosSaleDetailModal({
           </div>
           <div className="rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-2.5">
             <p className="text-[10px] font-bold uppercase text-[#64748B]">Pago</p>
-            <p className="mt-1 font-bold capitalize text-[#13795B]">{sale.payment_status}</p>
+            <p className="mt-1 font-bold text-[#13795B]">
+              {sale.payment_status === "credit"
+                ? "A crédito"
+                : sale.payment_status === "partial"
+                  ? "Mixto / Parcial"
+                  : sale.payment_status === "paid"
+                    ? "Pagado"
+                    : sale.payment_status}
+            </p>
           </div>
           <div className={`rounded-xl border p-2.5 ${badge.cls}`}>
             <p className="text-[10px] font-bold uppercase opacity-75">Fiscal</p>
@@ -238,8 +247,26 @@ export function PosSaleDetailModal({
             </div>
             <div className="flex justify-between border-t border-[#DCE6F0] pt-1.5 text-sm font-extrabold text-[#102F4B]">
               <span>Total</span>
-              <span>{formatMoneyCOP(sale.total)}</span>
+              <span className="tabular-nums">{formatMoneyCOP(sale.total)}</span>
             </div>
+            {Number(sale.credit_total || 0) > 0 && (
+              <div className="mt-1.5 space-y-1 border-t border-[#DCE6F0] pt-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[#13795B]">Recibido hoy</span>
+                  <span className="font-bold tabular-nums text-[#13795B]">{formatMoneyCOP(sale.paid_total || 0)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#1D74C5]">Financiado a crédito</span>
+                  <span className="font-bold tabular-nums text-[#1D74C5]">{formatMoneyCOP(sale.credit_total)}</span>
+                </div>
+                {sale.credit_due_date && (
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B]">Vencimiento</span>
+                    <span className="font-semibold text-[#102F4B]">{formatDateCO(sale.credit_due_date)}</span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
