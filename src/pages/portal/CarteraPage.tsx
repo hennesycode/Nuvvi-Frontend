@@ -93,6 +93,19 @@ export default function CarteraPage() {
         </div>
       </header>
 
+      {summaryQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F5C6CD] bg-[#FFF5F6] px-4 py-3 text-xs text-[#9B2C3F]">
+          <p className="font-semibold">No se pudo actualizar el resumen de indicadores de cartera.</p>
+          <button
+            type="button"
+            onClick={() => void summaryQuery.refetch()}
+            className="rounded-lg border border-[#F5C6CD] bg-white px-3 py-1 font-bold text-[#9B2C3F]"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
           <p className="text-[11px] font-bold uppercase text-[#526E85]">Saldo total por cobrar</p>
