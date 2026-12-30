@@ -19,7 +19,14 @@ import {
 import apiClient from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
 import { RegisterPaymentModal } from "@/components/receivables/RegisterPaymentModal";
-import { getReceivableStatusMeta, receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
+import {
+  formatDateCO,
+  formatDateTimeCO,
+  getReceivableStatusMeta,
+  receivablesApi,
+  type ReceivableAccount,
+} from "@/services/receivablesApi";
+import { computeInvoiceEconomicSummary } from "@/utils/receivables";
 import { API_URL } from "@/config/env";
 import { resolvePaymentMeanName } from "@/utils/paymentMeans";
 import { inventoryApiError } from "../inventoryValidation";
@@ -92,6 +99,7 @@ type InvoiceDetail = {
   fiscal_number: string;
   cufe: string;
   total: string;
+  subtotal_gross?: string;
   subtotal_net: string;
   tax_total: string;
   line_discount_total: string;
@@ -137,7 +145,7 @@ const primary = "rounded-xl bg-[#246FC1] px-5 py-2.5 text-sm font-bold text-whit
 const secondary = "rounded-xl border border-[#D9ECFA] bg-white px-4 py-2.5 text-sm font-bold text-[#246FC1] hover:bg-[#F8FCFF] disabled:opacity-40";
 
 function formatDate(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
+  return formatDateTimeCO(value);
 }
 
 function formatBytes(value: number) {
@@ -189,6 +197,7 @@ export function InvoiceDetailModal({
   const [noteModal, setNoteModal] = useState<{ noteType: NoteType; initialAdjustment?: AdjustmentKind } | null>(null);
   const [openNoteId, setOpenNoteId] = useState("");
   const [payModalOpen, setPayModalOpen] = useState(false);
+  const [syncingReceivable, setSyncingReceivable] = useState(false);
   const queryClient = useQueryClient();
 
   const receivableQuery = useQuery({
@@ -197,6 +206,28 @@ export function InvoiceDetailModal({
     queryFn: () => receivablesApi.getByInvoice(companyId, invoiceId),
   });
   const receivable = receivableQuery.data?.account || null;
+
+  const handleSyncReceivable = async () => {
+    if (syncingReceivable) return;
+    setSyncingReceivable(true);
+    try {
+      const res = await receivablesApi.syncByInvoice(companyId, invoiceId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["receivables-by-invoice", companyId, invoiceId] }),
+        queryClient.invalidateQueries({ queryKey: ["receivables-accounts", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["receivables-summary", companyId] }),
+      ]);
+      if (res.has_receivable) {
+        inventoryToast.success("Cuenta sincronizada", "La factura ya aparece en cartera.");
+      } else {
+        inventoryToast.info("Sin cuenta por cobrar", res.detail || "Esta factura no genera saldo en cartera.");
+      }
+    } catch {
+      inventoryToast.error("No se pudo sincronizar", "Intenta nuevamente en unos segundos.");
+    } finally {
+      setSyncingReceivable(false);
+    }
+  };
 
   const detail = useQuery({
     queryKey: ["invoice-detail", companyId, invoiceId],
@@ -472,15 +503,37 @@ export function InvoiceDetailModal({
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-[#D9ECFA] bg-white">
-              <table className="w-full min-w-[680px] text-left text-sm">
+            <div className="space-y-2 md:hidden">
+              {invoice.lines.map((line) => (
+                <div key={line.id} className="rounded-xl border border-[#D9ECFA] bg-white p-3.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#102F4B]">{line.product_name}</p>
+                      {line.variant_sku && <p className="text-[11px] font-medium text-[#6C8398]">{line.variant_sku}</p>}
+                    </div>
+                    <p className="whitespace-nowrap text-sm font-extrabold tabular-nums text-[#102F4B]">
+                      {formatMoneyCOP(line.total)}
+                    </p>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#526E85]">
+                    <span>Cant.: <strong className="tabular-nums text-[#102F4B]">{line.quantity}</strong></span>
+                    <span className="text-right">Unit.: <strong className="tabular-nums text-[#102F4B]">{formatMoneyCOP(line.unit_price)}</strong></span>
+                    <span>Desc.: <strong className="tabular-nums text-[#178C68]">{formatMoneyCOP(line.discount_amount)}</strong></span>
+                    <span className="text-right">IVA: <strong className="tabular-nums text-[#102F4B]">{formatMoneyCOP(line.tax_amount)}</strong></span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#D9ECFA] bg-white md:block">
+              <table className="w-full text-left text-sm">
                 <thead className="bg-[#F8FCFF] text-[11px] uppercase tracking-wide text-[#6C8398]">
                   <tr>
                     <th className="px-4 py-3 font-bold">Producto</th>
-                    <th className="px-4 py-3 text-right font-bold">Cant.</th>
-                    <th className="px-4 py-3 text-right font-bold">Precio unit.</th>
-                    <th className="px-4 py-3 text-right font-bold">Descuento</th>
-                    <th className="px-4 py-3 text-right font-bold">Impuesto</th>
+                    <th className="px-3 py-3 text-right font-bold">Cant.</th>
+                    <th className="px-3 py-3 text-right font-bold">Precio unit.</th>
+                    <th className="px-3 py-3 text-right font-bold">Descuento</th>
+                    <th className="px-3 py-3 text-right font-bold">Impuesto</th>
                     <th className="px-4 py-3 text-right font-bold">Total</th>
                   </tr>
                 </thead>
@@ -491,65 +544,82 @@ export function InvoiceDetailModal({
                         <p className="font-bold text-[#102F4B]">{line.product_name}</p>
                         {line.variant_sku && <p className="text-xs font-medium text-[#6C8398]">{line.variant_sku}</p>}
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#39566F]">{line.quantity}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#39566F]">{formatMoneyCOP(line.unit_price)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#178C68]">{formatMoneyCOP(line.discount_amount)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#39566F]">{formatMoneyCOP(line.tax_amount)}</td>
-                      <td className="px-4 py-3 text-right font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(line.total)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-[#39566F]">{line.quantity}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-[#39566F]">{formatMoneyCOP(line.unit_price)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-[#178C68]">{formatMoneyCOP(line.discount_amount)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-[#39566F]">{formatMoneyCOP(line.tax_amount)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(line.total)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
-                <div className="space-y-3 p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Resumen económico</p>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-[#526E85]">Subtotal</span>
-                    <span className="text-base font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(invoice.subtotal_net)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-[#526E85]">Descuentos</span>
-                    <span className="text-base font-bold tabular-nums text-[#178C68]">
-                      −{formatMoneyCOP(Number(invoice.line_discount_total) + Number(invoice.global_discount_total))}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-[#526E85]">Impuestos</span>
-                    <span className="text-base font-bold tabular-nums text-[#102F4B]">{formatMoneyCOP(invoice.tax_total)}</span>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between bg-[#102F4B] px-4 py-3 text-white">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#B8D8F8]">Total</span>
-                  <span className="text-xl font-extrabold tabular-nums">{formatMoneyCOP(invoice.total)}</span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Medios de pago</p>
-                <div className="mt-3 space-y-2">
-                  {invoice.payments.length ? (
-                    invoice.payments.map((payment) => (
-                      <div key={payment.id} className="flex items-center justify-between rounded-xl bg-[#F8FCFF] px-3.5 py-2.5 text-sm">
-                        <div>
-                          <p className="font-bold text-[#102F4B]">
-                            {resolvePaymentMeanName(payment.means_payment_id, payment.means_payment_name) ||
-                              payment.means_payment_name ||
-                              "Pago"}
-                          </p>
-                          {payment.due_date && <p className="text-xs text-[#6C8398]">Vence: {payment.due_date}</p>}
-                        </div>
-                        <span className="text-base font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(payment.value_paid)}</span>
+            {(() => {
+              const econ = computeInvoiceEconomicSummary(invoice);
+              return (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="overflow-hidden rounded-2xl border border-[#D9ECFA] bg-white">
+                    <div className="space-y-2.5 p-4">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Resumen económico</p>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-semibold text-[#526E85]">Subtotal bruto</span>
+                        <span className="text-base font-bold tabular-nums text-[#102F4B]">
+                          {formatMoneyCOP(econ.grossSubtotal)}
+                        </span>
                       </div>
-                    ))
-                  ) : (
-                    <p className="rounded-xl bg-[#F8FCFF] px-3.5 py-3 text-sm text-[#6C8398]">Contado</p>
-                  )}
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-semibold text-[#526E85]">Descuentos</span>
+                        <span className="text-base font-bold tabular-nums text-[#178C68]">
+                          {econ.totalDiscount > 0 ? `−${formatMoneyCOP(econ.totalDiscount)}` : formatMoneyCOP(0)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-[#EFF6FC] pt-2 text-sm">
+                        <span className="font-semibold text-[#526E85]">Subtotal neto</span>
+                        <span className="text-base font-bold tabular-nums text-[#102F4B]">
+                          {formatMoneyCOP(econ.netSubtotal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-semibold text-[#526E85]">IVA</span>
+                        <span className="text-base font-bold tabular-nums text-[#102F4B]">
+                          {formatMoneyCOP(econ.taxTotal)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between bg-[#102F4B] px-4 py-3 text-white">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#B8D8F8]">Total</span>
+                      <span className="text-xl font-extrabold tabular-nums">{formatMoneyCOP(econ.total)}</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#D9ECFA] bg-white p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#6C8398]">Medios de pago</p>
+                    <div className="mt-3 space-y-2">
+                      {invoice.payments.length ? (
+                        invoice.payments.map((payment) => (
+                          <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FCFF] px-3.5 py-2.5 text-sm">
+                            <div>
+                              <p className="font-bold text-[#102F4B]">
+                                {resolvePaymentMeanName(payment.means_payment_id, payment.means_payment_name) ||
+                                  payment.means_payment_name ||
+                                  "Pago"}
+                              </p>
+                              {payment.due_date && (
+                                <p className="text-xs text-[#6C8398]">Vence: {formatDateCO(payment.due_date)}</p>
+                              )}
+                            </div>
+                            <span className="text-base font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(payment.value_paid)}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="rounded-xl bg-[#F8FCFF] px-3.5 py-3 text-sm text-[#6C8398]">Contado</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
         )}
 
@@ -611,13 +681,37 @@ export function InvoiceDetailModal({
           <div className="space-y-4 text-xs">
             {receivableQuery.isLoading ? (
               <p className="py-8 text-center text-[#526E85]">Consultando estado de cartera...</p>
+            ) : receivableQuery.isError ? (
+              <div role="alert" className="rounded-2xl border border-[#F5C6CD] bg-[#FFF5F6] p-5 text-center text-[#9B2C3F]">
+                <p className="font-bold">No se pudo consultar la cartera de esta factura.</p>
+                <button
+                  type="button"
+                  onClick={() => void receivableQuery.refetch()}
+                  className="mt-2 rounded-xl border border-[#F5C6CD] bg-white px-4 py-1.5 font-bold text-[#9B2C3F]"
+                >
+                  Reintentar
+                </button>
+              </div>
             ) : !receivable ? (
-              <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-5 text-center">
+              <div className="space-y-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-5 text-center">
                 <p className="font-bold text-[#102F4B]">
                   {invoice.payment_terms === "credit"
-                    ? "La cuenta por cobrar se genera al validar la factura."
+                    ? invoice.status === "validated"
+                      ? "Esta factura validada a crédito aún no tiene cuenta sincronizada en cartera."
+                      : "La cuenta por cobrar se genera automáticamente al validar la factura."
                     : "Esta factura es de contado y no genera cuenta por cobrar."}
                 </p>
+                {canWrite && invoice.payment_terms === "credit" && invoice.status === "validated" && (
+                  <button
+                    type="button"
+                    disabled={syncingReceivable}
+                    onClick={() => void handleSyncReceivable()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white hover:bg-[#155FA3] disabled:opacity-50"
+                  >
+                    {syncingReceivable ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                    {syncingReceivable ? "Sincronizando..." : "Sincronizar en cartera"}
+                  </button>
+                )}
               </div>
             ) : (
               <>
@@ -625,7 +719,7 @@ export function InvoiceDetailModal({
                   <div className="grid flex-1 gap-3 sm:grid-cols-3">
                     <div>
                       <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo a crédito / Abonado</p>
-                      <p className="mt-0.5 font-bold text-[#102F4B]">
+                      <p className="mt-0.5 font-bold tabular-nums text-[#102F4B]">
                         {formatMoneyCOP(receivable.original_amount)} ·{" "}
                         <span className="text-[#178C68]">{formatMoneyCOP(receivable.paid_total)}</span>
                       </p>
@@ -637,14 +731,14 @@ export function InvoiceDetailModal({
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo pendiente</p>
-                      <p className="mt-0.5 text-lg font-extrabold text-[#102F4B]">{formatMoneyCOP(receivable.balance_due)}</p>
+                      <p className="mt-0.5 text-lg font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(receivable.balance_due)}</p>
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase text-[#6C8398]">Estado y vencimiento</p>
                       <span className={`mt-0.5 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${getReceivableStatusMeta(receivable.status).cls}`}>
                         {getReceivableStatusMeta(receivable.status).label}
                       </span>
-                      <p className="mt-0.5 text-[10px] text-[#6C8398]">Vence: {receivable.due_date}</p>
+                      <p className="mt-0.5 text-[10px] text-[#6C8398]">Vence: {formatDateCO(receivable.due_date)}</p>
                     </div>
                   </div>
                   {canWrite && Number(receivable.balance_due) > 0 && (
@@ -667,15 +761,15 @@ export function InvoiceDetailModal({
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-[#526E85]">Línea de tiempo de pagos y ajustes</p>
                   {receivable.timeline.map((ev, idx) => (
-                    <div key={`${ev.type}-${ev.at}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-[#EFF6FC] bg-white px-3 py-2">
+                    <div key={`${ev.type}-${ev.at}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFF6FC] bg-white px-3 py-2">
                       <div>
                         <p className="font-bold text-[#102F4B]">{ev.title}</p>
                         <p className="text-[11px] text-[#526E85]">
-                          {ev.date} · {ev.detail}
+                          {formatDateCO(ev.date)} · {ev.detail}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className={`font-bold ${ev.direction === "credit" ? "text-[#178C68]" : "text-[#102F4B]"}`}>
+                        <span className={`font-bold tabular-nums ${ev.direction === "credit" ? "text-[#178C68]" : "text-[#102F4B]"}`}>
                           {ev.direction === "credit" ? "− " : "+ "}
                           {formatMoneyCOP(ev.amount)}
                         </span>

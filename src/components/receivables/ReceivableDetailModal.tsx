@@ -6,6 +6,7 @@ import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { inventoryApiError } from "@/pages/portal/inventoryValidation";
 import {
+  formatDateCO,
   getReceivableStatusMeta,
   receivablesApi,
   type ReceivableAccount,
@@ -26,6 +27,19 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
   const [reverseTarget, setReverseTarget] = useState<ReceivablePayment | null>(null);
   const [reverseReason, setReverseReason] = useState("");
   const [reversing, setReversing] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleDownloadReceipt = async (payment: ReceivablePayment) => {
+    if (downloadingId) return;
+    setDownloadingId(payment.id);
+    try {
+      await receivablesApi.downloadReceipt(companyId, payment.id, payment.receipt_number);
+    } catch {
+      inventoryToast.error("No se pudo descargar", "Intenta descargar el comprobante nuevamente.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const detailQuery = useQuery({
     queryKey: ["receivables-detail", companyId, accountId],
@@ -90,14 +104,25 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
           </div>
         }
       >
-        {detailQuery.isLoading || !detail ? (
+        {detailQuery.isLoading ? (
           <p className="py-10 text-center text-xs text-[#526E85]">Cargando estado de cartera...</p>
+        ) : detailQuery.isError || !detail ? (
+          <div role="alert" className="rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] p-5 text-center text-xs text-[#9B2C3F]">
+            <p className="font-bold">No se pudo cargar el detalle de cartera.</p>
+            <button
+              type="button"
+              onClick={() => void detailQuery.refetch()}
+              className="mt-2 rounded-lg border border-[#F5C6CD] bg-white px-3 py-1.5 font-bold text-[#9B2C3F]"
+            >
+              Reintentar
+            </button>
+          </div>
         ) : (
           <div className="space-y-4 text-xs">
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
                 <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo a crédito</p>
-                <p className="mt-1 font-extrabold text-[#102F4B]">{formatMoneyCOP(detail.original_amount)}</p>
+                <p className="mt-1 font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(detail.original_amount)}</p>
                 {Number(detail.initial_cash_paid || 0) > 0 && (
                   <p className="mt-0.5 text-[10px] text-[#526E85]">
                     Factura: {formatMoneyCOP(detail.original_invoice_total || detail.original_amount)} · Contado:{" "}
@@ -107,11 +132,11 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
               </div>
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
                 <p className="text-[10px] font-bold uppercase text-[#6C8398]">Abonado</p>
-                <p className="mt-1 font-extrabold text-[#178C68]">{formatMoneyCOP(detail.paid_total)}</p>
+                <p className="mt-1 font-extrabold tabular-nums text-[#178C68]">{formatMoneyCOP(detail.paid_total)}</p>
               </div>
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
                 <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo pendiente</p>
-                <p className="mt-1 font-extrabold text-[#102F4B]">{formatMoneyCOP(detail.balance_due)}</p>
+                <p className="mt-1 font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(detail.balance_due)}</p>
               </div>
               <div className="rounded-xl border border-[#E4F0FA] bg-[#F8FCFF] p-3">
                 <p className="text-[10px] font-bold uppercase text-[#6C8398]">Estado</p>
@@ -120,7 +145,7 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
                     {meta.label}
                   </span>
                 )}
-                <p className="mt-1 text-[10px] text-[#6C8398]">Vence: {detail.due_date}</p>
+                <p className="mt-1 text-[10px] text-[#6C8398]">Vence: {formatDateCO(detail.due_date)}</p>
               </div>
             </div>
 
@@ -157,18 +182,19 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
                           <span className="ml-2 font-medium text-[#526E85]">{p.means_payment_name}</span>
                         </p>
                         <p className="text-[11px] text-[#526E85]">
-                          {p.payment_date}
+                          {formatDateCO(p.payment_date)}
                           {p.reference ? ` · Ref: ${p.reference}` : ""}
                           {p.status === "reversed" ? ` · Reversado: ${p.reversal_reason}` : ""}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => receivablesApi.downloadReceipt(companyId, p.id, p.receipt_number)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#102F4B]"
+                          disabled={downloadingId === p.id}
+                          onClick={() => void handleDownloadReceipt(p)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#CFE4F5] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#102F4B] disabled:opacity-50"
                         >
-                          <Download size={12} /> Comprobante
+                          <Download size={12} /> {downloadingId === p.id ? "Descargando..." : "Comprobante"}
                         </button>
                         {p.status === "active" && (
                           <button
@@ -197,11 +223,11 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
                     <div>
                       <p className="font-bold text-[#102F4B]">{ev.title}</p>
                       <p className="text-[11px] text-[#526E85]">
-                        {ev.date} · {ev.detail}
+                        {formatDateCO(ev.date)} · {ev.detail}
                       </p>
                     </div>
                     <span
-                      className={`whitespace-nowrap font-bold ${
+                      className={`whitespace-nowrap font-bold tabular-nums ${
                         ev.direction === "credit" ? "text-[#178C68]" : "text-[#102F4B]"
                       }`}
                     >
