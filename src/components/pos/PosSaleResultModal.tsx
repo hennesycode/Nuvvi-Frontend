@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { posApi, type PosSale } from "@/services/posApi";
+import { formatDateCO } from "@/utils/receivables";
 
 type Props = {
   isOpen: boolean;
@@ -177,13 +178,23 @@ export function PosSaleResultModal({
 
         <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#DCE6F0] bg-[#F8FBFE] p-4 text-xs">
           <div>
-            <p className="text-[#64748B]">Total pagado</p>
-            <p className="mt-0.5 text-base font-extrabold text-[#102F4B]">{formatMoneyCOP(sale.paid_total || sale.total)}</p>
+            <p className="text-[#64748B]">Recibido hoy</p>
+            <p className="mt-0.5 text-base font-extrabold tabular-nums text-[#102F4B]">{formatMoneyCOP(sale.paid_total || 0)}</p>
           </div>
-          <div>
-            <p className="text-[#64748B]">Cambio entregado</p>
-            <p className="mt-0.5 text-base font-extrabold text-[#13795B]">{formatMoneyCOP(sale.change_total || "0")}</p>
-          </div>
+          {Number(sale.credit_total || 0) > 0 ? (
+            <div>
+              <p className="text-[#1D74C5]">Financiado a crédito</p>
+              <p className="mt-0.5 text-base font-extrabold tabular-nums text-[#1D74C5]">{formatMoneyCOP(sale.credit_total)}</p>
+              {sale.credit_due_date && (
+                <p className="text-[11px] font-semibold text-[#526E85]">Vence {formatDateCO(sale.credit_due_date)}</p>
+              )}
+            </div>
+          ) : (
+            <div>
+              <p className="text-[#64748B]">Cambio entregado</p>
+              <p className="mt-0.5 text-base font-extrabold tabular-nums text-[#13795B]">{formatMoneyCOP(sale.change_total || "0")}</p>
+            </div>
+          )}
           <div>
             <p className="text-[#64748B]">Documento fiscal</p>
             <p className="mt-0.5 font-bold text-[#102F4B]">

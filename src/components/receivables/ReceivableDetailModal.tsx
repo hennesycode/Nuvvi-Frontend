@@ -185,6 +185,10 @@ export function ReceivableDetailModal({ open, companyId, accountId, onClose }: R
                         <p className="text-[11px] text-[#526E85]">
                           {formatDateCO(p.payment_date)}
                           {p.reference ? ` · Ref: ${p.reference}` : ""}
+                          {p.collection_shift_number ? ` · Turno recaudo: ${p.collection_shift_number}` : ""}
+                          {p.sale_shift_number && p.sale_shift_number !== p.collection_shift_number
+                            ? ` · Turno venta: ${p.sale_shift_number}`
+                            : ""}
                           {p.status === "reversed" ? ` · Reversado: ${p.reversal_reason}` : ""}
                         </p>
                       </div>

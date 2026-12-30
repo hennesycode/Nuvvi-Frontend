@@ -110,6 +110,19 @@ export function PosCreateReturnModal({
     return Math.round(sum * 100) / 100;
   }, [availQuery.data, qtyByLine]);
 
+  const isCreditSale = Boolean(availQuery.data?.is_credit_sale);
+  const maxPaidRefund = Number(availQuery.data?.max_refundable_amount || 0);
+  const receivableDebt = Number(availQuery.data?.receivable_balance_due || 0);
+  const allowedRefundNow = isCreditSale
+    ? Math.max(0, Math.min(maxPaidRefund, Math.round((estimatedTotal - receivableDebt) * 100) / 100))
+    : estimatedTotal;
+
+  useEffect(() => {
+    if (isCreditSale && allowedRefundNow <= 0) {
+      setConfirmRefundNow(false);
+    }
+  }, [isCreditSale, allowedRefundNow]);
+
   if (!sale) return null;
 
   const selectedPm = paymentMethods.find((m) => m.id === refundMethodId);
@@ -130,6 +143,7 @@ export function PosCreateReturnModal({
     setSubmitting(true);
     try {
       const reasonObj = reasons.find((r) => r.code === reasonCode);
+      const shouldRefundNow = !isDebit && confirmRefundNow && allowedRefundNow > 0;
       const res = await posApi.createReturn(companyId, {
         sale_id: sale.id,
         register_id: registerId || sale.register_id,
@@ -141,10 +155,10 @@ export function PosCreateReturnModal({
         lines,
         return_to_inventory: noInventoryOp ? false : returnToInventory,
         item_condition: noInventoryOp || !returnToInventory ? "none" : itemCondition,
-        confirm_refund_now: !isDebit && confirmRefundNow,
+        confirm_refund_now: shouldRefundNow,
         refunds:
-          !isDebit && confirmRefundNow && refundMethodId
-            ? [{ payment_method_id: refundMethodId, amount: String(estimatedTotal), reference: refundReference }]
+          shouldRefundNow && refundMethodId
+            ? [{ payment_method_id: refundMethodId, amount: String(allowedRefundNow), reference: refundReference }]
             : [],
       });
       inventoryToast.success(`Devolución ${res.pos_return.return_number} registrada.`);
@@ -305,19 +319,33 @@ export function PosCreateReturnModal({
         )}
 
         {!isDebit && (
-          <div className="rounded-2xl border border-[#DCE6F0] bg-white p-3 space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="space-y-2 rounded-2xl border border-[#DCE6F0] bg-white p-3">
+            {isCreditSale && (
+              <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FC] px-3 py-2 text-[11px] text-[#102F4B]">
+                <p className="font-bold text-[#1D74C5]">Venta a crédito o mixta vinculada a cartera</p>
+                <p className="mt-0.5 text-[#526E85]">
+                  Pagado real: <strong>{formatMoneyCOP(availQuery.data?.real_paid_total || 0)}</strong> · Saldo pendiente:{" "}
+                  <strong>{formatMoneyCOP(receivableDebt)}</strong> · Máximo reintegrable hoy:{" "}
+                  <strong>{formatMoneyCOP(allowedRefundNow)}</strong>.
+                  {allowedRefundNow <= 0
+                    ? " Esta devolución se descontará directamente del saldo en cartera sin salida de caja."
+                    : " Si no reintegras ahora, el excedente quedará como saldo a favor explícito."}
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-bold text-[#102F4B]">Reintegro de dinero</p>
               <label className="flex items-center gap-1.5 font-semibold text-[#4E647B]">
                 <input
                   type="checkbox"
-                  checked={confirmRefundNow}
+                  disabled={isCreditSale && allowedRefundNow <= 0}
+                  checked={confirmRefundNow && allowedRefundNow > 0}
                   onChange={(e) => setConfirmRefundNow(e.target.checked)}
                 />
-                Confirmar reintegro ahora
+                Confirmar reintegro ahora ({formatMoneyCOP(allowedRefundNow)})
               </label>
             </div>
-            {confirmRefundNow && (
+            {confirmRefundNow && allowedRefundNow > 0 && (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <select
                   value={refundMethodId}

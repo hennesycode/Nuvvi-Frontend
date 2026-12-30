@@ -57,6 +57,10 @@ export interface ReceivablePayment {
   status_label: string;
   account_id: string | null;
   invoice_number: string;
+  collection_shift_id?: string | null;
+  collection_shift_number?: string;
+  sale_shift_id?: string | null;
+  sale_shift_number?: string;
   created_by_name: string;
   reversed_at: string | null;
   reversed_by_name: string;
@@ -186,6 +190,7 @@ export const receivablesApi = {
       reference?: string;
       notes?: string;
       idempotency_key: string;
+      collection_shift_id?: string | null;
     }
   ) =>
     (
@@ -199,13 +204,17 @@ export const receivablesApi = {
       })
     ).data,
 
-  reversePayment: async (companyId: string, paymentId: string, reason: string) =>
+  reversePayment: async (companyId: string, paymentId: string, reason: string, reversalShiftId?: string | null) =>
     (
       await apiClient.post<{
         reversal_id: string;
         payment: ReceivablePayment;
         account: ReceivableAccountDetail;
-      }>(`/receivables/payments/${paymentId}/reverse/`, { reason }, { params: { company_id: companyId } })
+      }>(
+        `/receivables/payments/${paymentId}/reverse/`,
+        { reason, ...(reversalShiftId ? { reversal_shift_id: reversalShiftId } : {}) },
+        { params: { company_id: companyId } }
+      )
     ).data,
 
   downloadReceipt: async (companyId: string, paymentId: string, receiptNumber: string) => {

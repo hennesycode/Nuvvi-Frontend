@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banknote, CheckCircle2, CreditCard, Delete, FileText, Layers, Plus, Receipt, Smartphone, Trash2 } from "lucide-react";
+import { AlertCircle, Banknote, CalendarClock, CheckCircle2, CreditCard, Delete, FileText, Layers, Plus, Receipt, Smartphone, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import type { PosPaymentMethod } from "@/services/posApi";
+import { getBogotaTodayISO } from "@/utils/receivables";
 
 type PaymentLineDraft = {
   key: string;
@@ -17,15 +18,25 @@ type Props = {
   totalAmount: number;
   defaultDocumentMode: "pos_equivalent" | "fev";
   paymentMethods: PosPaymentMethod[];
+  customer?: { id: string | null; name: string; dni: string };
   isSubmitting: boolean;
   errorMessage?: string | null;
   onConfirm: (payload: {
     document_mode: "pos_equivalent" | "fev";
     payments: Array<{ payment_method_id: string; received_amount: string; reference?: string }>;
+    credit_amount?: string;
+    credit_due_date?: string;
   }) => void;
 };
 
 const QUICK_CASH_VALUES = [10000, 20000, 50000, 100000, 200000];
+
+function addDaysISO(baseIso: string, days: number): string {
+  const [y, m, d] = baseIso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
 
 export function PosCheckoutModal({
   isOpen,
@@ -33,6 +44,7 @@ export function PosCheckoutModal({
   totalAmount,
   defaultDocumentMode,
   paymentMethods,
+  customer,
   isSubmitting,
   errorMessage,
   onConfirm,
@@ -41,13 +53,21 @@ export function PosCheckoutModal({
   const cashMethod = useMemo(() => activeMethods.find((m) => m.affects_cash_drawer) || activeMethods[0], [activeMethods]);
 
   const [documentMode, setDocumentMode] = useState<"pos_equivalent" | "fev">(defaultDocumentMode);
+  const [saleTerms, setSaleTerms] = useState<"cash" | "credit">("cash");
+  const [creditDueDate, setCreditDueDate] = useState(() => addDaysISO(getBogotaTodayISO(), 30));
   const [combinedMode, setCombinedMode] = useState(false);
   const [lines, setLines] = useState<PaymentLineDraft[]>([]);
   const [focusedKey, setFocusedKey] = useState<string>("");
 
+  const hasIdentifiedCustomer = Boolean(
+    customer?.id && String(customer.dni || "").trim() && String(customer.dni || "").trim() !== "222222222222"
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     setDocumentMode(defaultDocumentMode);
+    setSaleTerms("cash");
+    setCreditDueDate(addDaysISO(getBogotaTodayISO(), 30));
     setCombinedMode(false);
     if (cashMethod) {
       const k = `pay-${Date.now()}`;
@@ -63,10 +83,43 @@ export function PosCheckoutModal({
     }
   }, [isOpen, defaultDocumentMode, cashMethod, totalAmount]);
 
+  const switchTerms = (next: "cash" | "credit") => {
+    setSaleTerms(next);
+    if (next === "credit") {
+      setDocumentMode("fev");
+      setCombinedMode(false);
+      if (cashMethod) {
+        const k = lines[0]?.key || `pay-${Date.now()}`;
+        setLines([
+          {
+            key: k,
+            payment_method_id: cashMethod.id,
+            received_amount: "0",
+            reference: "",
+          },
+        ]);
+        setFocusedKey(k);
+      }
+    } else if (cashMethod) {
+      setDocumentMode(defaultDocumentMode);
+      const k = lines[0]?.key || `pay-${Date.now()}`;
+      setLines([
+        {
+          key: k,
+          payment_method_id: cashMethod.id,
+          received_amount: String(Math.round(totalAmount)),
+          reference: "",
+        },
+      ]);
+      setFocusedKey(k);
+    }
+  };
+
   const methodMap = useMemo(() => new Map(activeMethods.map((m) => [m.id, m])), [activeMethods]);
 
   const summary = useMemo(() => {
-    let remaining = Math.round(totalAmount * 100) / 100;
+    const totalRounded = Math.round(totalAmount * 100) / 100;
+    let remaining = totalRounded;
     let appliedTotal = 0;
     let changeTotal = 0;
     let hasElectronicOverpay = false;
@@ -101,18 +154,30 @@ export function PosCheckoutModal({
       }
     }
 
-    const totalRounded = Math.round(totalAmount * 100) / 100;
     const appliedRounded = Math.round(appliedTotal * 100) / 100;
-    const validSum = Math.abs(appliedRounded - totalRounded) < 0.01 && totalRounded > 0;
+    const creditAmount = saleTerms === "credit" ? Math.max(0, Math.round((totalRounded - appliedRounded) * 100) / 100) : 0;
+    const validSum =
+      saleTerms === "credit"
+        ? totalRounded > 0 && creditAmount > 0 && appliedRounded <= totalRounded
+        : Math.abs(appliedRounded - totalRounded) < 0.01 && totalRounded > 0;
+    const todayIso = getBogotaTodayISO();
+    const validDueDate = saleTerms !== "credit" || (Boolean(creditDueDate) && creditDueDate >= todayIso);
+    const customerOk = saleTerms !== "credit" || hasIdentifiedCustomer;
+    const docOk = saleTerms !== "credit" || documentMode === "fev";
+
     return {
       remaining,
       appliedTotal: appliedRounded,
+      creditAmount,
       changeTotal: Math.round(changeTotal * 100) / 100,
       hasElectronicOverpay,
       missingReference,
-      canConfirm: validSum && !hasElectronicOverpay && !missingReference,
+      validDueDate,
+      customerOk,
+      docOk,
+      canConfirm: validSum && !hasElectronicOverpay && !missingReference && validDueDate && customerOk && docOk,
     };
-  }, [lines, methodMap, totalAmount]);
+  }, [lines, methodMap, totalAmount, saleTerms, creditDueDate, hasIdentifiedCustomer, documentMode]);
 
   const focusedLine = lines.find((l) => l.key === focusedKey) || lines[0];
   const focusedMethod = focusedLine ? methodMap.get(focusedLine.payment_method_id) : undefined;
@@ -128,7 +193,7 @@ export function PosCheckoutModal({
       {
         key: k,
         payment_method_id: pm.id,
-        received_amount: String(Math.round(totalAmount)),
+        received_amount: saleTerms === "credit" ? (lines[0]?.received_amount || "0") : String(Math.round(totalAmount)),
         reference: "",
       },
     ]);
@@ -175,15 +240,22 @@ export function PosCheckoutModal({
 
   const handleConfirm = () => {
     if (!summary.canConfirm || isSubmitting) return;
+    const paidLines = lines
+      .filter((l) => Number(l.received_amount || 0) > 0)
+      .map((l) => ({
+        payment_method_id: l.payment_method_id,
+        received_amount: String(Number(l.received_amount || 0)),
+        reference: l.reference.trim() || undefined,
+      }));
     onConfirm({
-      document_mode: documentMode,
-      payments: lines
-        .filter((l) => Number(l.received_amount || 0) > 0)
-        .map((l) => ({
-          payment_method_id: l.payment_method_id,
-          received_amount: String(Number(l.received_amount || 0)),
-          reference: l.reference.trim() || undefined,
-        })),
+      document_mode: saleTerms === "credit" ? "fev" : documentMode,
+      payments: paidLines,
+      ...(saleTerms === "credit"
+        ? {
+            credit_amount: summary.creditAmount.toFixed(2),
+            credit_due_date: creditDueDate,
+          }
+        : {}),
     });
   };
 
@@ -198,12 +270,22 @@ export function PosCheckoutModal({
       footer={
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-[#64748B]">
-            {summary.hasElectronicOverpay ? (
+            {saleTerms === "credit" && !summary.customerOk ? (
+              <span className="font-semibold text-[#C8374B]">Selecciona un cliente identificado antes de vender a crédito.</span>
+            ) : saleTerms === "credit" && !summary.validDueDate ? (
+              <span className="font-semibold text-[#C8374B]">El vencimiento no puede estar en el pasado.</span>
+            ) : saleTerms === "credit" && summary.creditAmount <= 0 ? (
+              <span className="font-semibold text-[#B45309]">El valor a crédito debe ser mayor a $ 0 (o cambia a Contado).</span>
+            ) : summary.hasElectronicOverpay ? (
               <span className="font-semibold text-[#C8374B]">Los medios electrónicos no pueden exceder el saldo restante.</span>
             ) : summary.missingReference ? (
               <span className="font-semibold text-[#C8374B]">Ingresa la referencia de operación en los pagos electrónicos.</span>
-            ) : summary.remaining > 0 ? (
+            ) : saleTerms !== "credit" && summary.remaining > 0 ? (
               <span className="font-semibold text-[#B45309]">Falta por aplicar: {formatMoneyCOP(summary.remaining)}</span>
+            ) : saleTerms === "credit" ? (
+              <span className="font-semibold text-[#13795B]">
+                Recibido hoy: {formatMoneyCOP(summary.appliedTotal)} · Cartera: {formatMoneyCOP(summary.creditAmount)}
+              </span>
             ) : (
               <span className="font-semibold text-[#13795B]">Cobro cuadrado · Listo para confirmar</span>
             )}
@@ -236,17 +318,100 @@ export function PosCheckoutModal({
             {errorMessage}
           </div>
         )}
-        {/* Total destacado */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-[#102F4B] p-4 text-white sm:col-span-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-sky-200">Total a pagar</p>
-            <p className="mt-1 text-3xl font-black tracking-tight">{formatMoneyCOP(totalAmount)}</p>
-          </div>
-          <div className="rounded-2xl border border-[#DCE6F0] bg-[#F8FBFE] p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Cambio a entregar</p>
-            <p className="mt-1 text-2xl font-black text-[#13795B]">{formatMoneyCOP(summary.changeTotal)}</p>
-          </div>
+        {/* Selector Contado vs Crédito o Mixto */}
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#DCE6F0] bg-[#F8FBFE] p-1.5">
+          <button
+            type="button"
+            onClick={() => switchTerms("cash")}
+            className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+              saleTerms === "cash" ? "bg-white text-[#102F4B] shadow-sm ring-1 ring-[#DCE6F0]" : "text-[#64748B]"
+            }`}
+          >
+            Pago de contado
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTerms("credit")}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              saleTerms === "credit" ? "bg-white text-[#1D74C5] shadow-sm ring-1 ring-[#BFDBFE]" : "text-[#64748B]"
+            }`}
+          >
+            <CalendarClock size={14} /> Crédito o mixto
+          </button>
         </div>
+
+        {/* Total destacado */}
+        <div className={`grid grid-cols-1 gap-3 ${saleTerms === "credit" ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+          <div className={`rounded-2xl bg-[#102F4B] p-4 text-white ${saleTerms === "credit" ? "sm:col-span-2" : "sm:col-span-2"}`}>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-sky-200">Total venta</p>
+            <p className="mt-1 text-2xl font-black tabular-nums tracking-tight sm:text-3xl">{formatMoneyCOP(totalAmount)}</p>
+          </div>
+          {saleTerms === "credit" ? (
+            <>
+              <div className="rounded-2xl border border-[#BCE2D5] bg-[#F2FBF8] p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#13795B]">Recibido hoy</p>
+                <p className="mt-1 text-lg font-black tabular-nums text-[#13795B]">{formatMoneyCOP(summary.appliedTotal)}</p>
+              </div>
+              <div className="rounded-2xl border border-[#BFDBFE] bg-[#EFF6FC] p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#1D74C5]">A crédito (cartera)</p>
+                <p className="mt-1 text-lg font-black tabular-nums text-[#1D74C5]">{formatMoneyCOP(summary.creditAmount)}</p>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-[#DCE6F0] bg-[#F8FBFE] p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Cambio a entregar</p>
+              <p className="mt-1 text-2xl font-black tabular-nums text-[#13795B]">{formatMoneyCOP(summary.changeTotal)}</p>
+            </div>
+          )}
+        </div>
+
+        {saleTerms === "credit" && (
+          <div className="space-y-2.5 rounded-2xl border border-[#BFDBFE] bg-[#F4F9FE] p-3.5 text-xs">
+            {!hasIdentifiedCustomer && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#F5C6CD] bg-[#FFF5F6] p-2.5 text-[#9B2C3F]">
+                <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                <p className="font-semibold">
+                  Las ventas a crédito requieren un cliente identificado (no Consumidor final). Cierra este modal y selecciona un cliente.
+                </p>
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="pos-credit-due" className="block text-[11px] font-bold text-[#102F4B]">
+                  Fecha de vencimiento (Colombia) *
+                </label>
+                <input
+                  id="pos-credit-due"
+                  type="date"
+                  min={getBogotaTodayISO()}
+                  value={creditDueDate}
+                  onChange={(e) => setCreditDueDate(e.target.value)}
+                  className="mt-1 h-10 w-full min-w-0 rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs font-semibold text-[#102F4B]"
+                />
+              </div>
+              <div className="flex flex-wrap items-end gap-1.5">
+                {[
+                  { label: "Hoy", days: 0 },
+                  { label: "+15d", days: 15 },
+                  { label: "+30d", days: 30 },
+                  { label: "+60d", days: 60 },
+                ].map((opt) => (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    onClick={() => setCreditDueDate(addDaysISO(getBogotaTodayISO(), opt.days))}
+                    className="h-9 rounded-lg border border-[#CFE4F5] bg-white px-2.5 text-[11px] font-bold text-[#1D74C5] hover:bg-[#EAF4FE]"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-[#526E85]">
+              Deja el valor recibido en <strong>$ 0</strong> para venta totalmente a crédito, o ingresa el abono inicial para venta mixta. Solo el dinero recibido hoy entra a caja.
+            </p>
+          </div>
+        )}
 
         {/* Selección rápida de medios de pago */}
         <div>
@@ -447,17 +612,22 @@ export function PosCheckoutModal({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
+              disabled={saleTerms === "credit"}
               onClick={() => setDocumentMode("pos_equivalent")}
               className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
-                documentMode === "pos_equivalent"
-                  ? "border-[#1D74C5] bg-white ring-1 ring-[#1D74C5]"
-                  : "border-[#DCE6F0] bg-white/70"
+                saleTerms === "credit"
+                  ? "cursor-not-allowed border-[#E2E8F0] bg-[#F1F5F9] opacity-55"
+                  : documentMode === "pos_equivalent"
+                    ? "border-[#1D74C5] bg-white ring-1 ring-[#1D74C5]"
+                    : "border-[#DCE6F0] bg-white/70"
               }`}
             >
               <Receipt size={18} className="text-[#1D74C5]" />
               <div>
                 <p className="text-xs font-bold text-[#102F4B]">POS electrónico (Documento 20)</p>
-                <p className="text-[11px] text-[#64748B]">Documento equivalente con CUDE</p>
+                <p className="text-[11px] text-[#64748B]">
+                  {saleTerms === "credit" ? "Solo para ventas de contado" : "Documento equivalente con CUDE"}
+                </p>
               </div>
             </button>
             <button

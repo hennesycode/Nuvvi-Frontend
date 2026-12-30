@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Loader2, Wallet } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { posApi } from "@/services/posApi";
 import { receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
 import {
   formatDateCO,
@@ -35,6 +36,7 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
   const [meansPaymentId, setMeansPaymentId] = useState<number>(10);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  const [collectionShiftId, setCollectionShiftId] = useState("");
   const [idemKey, setIdemKey] = useState(makeIdempotencyKey);
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -47,6 +49,12 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
     queryFn: () => receivablesApi.getPaymentMeans(companyId),
   });
 
+  const openShiftsQuery = useQuery({
+    queryKey: ["pos-open-shifts-for-cartera", companyId],
+    enabled: Boolean(open && companyId && meansPaymentId === 10),
+    queryFn: () => posApi.listShifts(companyId, "open"),
+  });
+
   useEffect(() => {
     if (open && account) {
       setAmount(Number(account.balance_due) > 0 ? String(Number(account.balance_due).toFixed(2)) : "");
@@ -54,6 +62,7 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
       setMeansPaymentId(10);
       setReference("");
       setNotes("");
+      setCollectionShiftId("");
       setSubmitError("");
       setIdemKey(makeIdempotencyKey());
       lastPayloadSigRef.current = "";
@@ -91,6 +100,7 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
       const res = await receivablesApi.registerPayment(companyId, account.id, {
         ...payloadBase,
         idempotency_key: effectiveKey,
+        ...(meansPaymentId === 10 && collectionShiftId ? { collection_shift_id: collectionShiftId } : {}),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["receivables-summary", companyId] }),
@@ -98,6 +108,7 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
         queryClient.invalidateQueries({ queryKey: ["receivables-detail", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["receivables-by-invoice", companyId] }),
         queryClient.invalidateQueries({ queryKey: ["invoices", companyId] }),
+        queryClient.invalidateQueries({ queryKey: ["pos-open-shifts-for-cartera", companyId] }),
       ]);
       inventoryToast.success(
         `Recaudo ${res.payment.receipt_number} registrado`,
@@ -246,6 +257,30 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
             />
           </div>
         </div>
+
+        {meansPaymentId === 10 && (openShiftsQuery.data || []).length > 0 && (
+          <div>
+            <label htmlFor="rcv-shift" className="mb-1 block font-bold text-[#102F4B]">
+              Ingresar efectivo en turno abierto (opcional)
+            </label>
+            <select
+              id="rcv-shift"
+              value={collectionShiftId}
+              onChange={(e) => setCollectionShiftId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#CFE4F5] bg-white px-3 text-xs font-semibold text-[#102F4B] focus:border-[#1D74C5] focus:outline-none"
+            >
+              <option value="">Solo registrar en cartera (sin mover caja)</option>
+              {(openShiftsQuery.data || []).map((sh) => (
+                <option key={sh.id} value={sh.id}>
+                  {sh.register_name} · {sh.shift_number || sh.id.slice(0, 8)} ({sh.cashier_email})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[10px] text-[#6C8398]">
+              El ingreso se registra en el turno de recaudo seleccionado; nunca altera el turno original de la venta ni cierres históricos.
+            </p>
+          </div>
+        )}
 
         <div>
           <label htmlFor="rcv-notes" className="mb-1 block font-bold text-[#102F4B]">

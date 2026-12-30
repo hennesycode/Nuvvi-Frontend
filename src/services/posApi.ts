@@ -403,6 +403,9 @@ export const posApi = {
       version?: number | null;
       document_mode: "pos_equivalent" | "fev";
       payments: Array<{ payment_method_id: string; received_amount: string; reference?: string }>;
+      credit_amount?: string;
+      credit_due_date?: string;
+      credit_days?: number;
       cart?: Record<string, unknown>;
     }
   ) =>
@@ -538,6 +541,11 @@ export interface PosReturnAvailability {
   sale_total: string;
   prior_credit_total: string;
   available_credit_amount: string;
+  is_credit_sale?: boolean;
+  real_paid_total?: string;
+  prior_refunded_total?: string;
+  max_refundable_amount?: string;
+  receivable_balance_due?: string;
   lines: Array<{
     line_id: string;
     product_name: string;
@@ -762,6 +770,13 @@ export interface PosSale {
   tax_total: string;
   total: string;
   paid_total?: string;
+  credit_total?: string;
+  credit_due_date?: string | null;
+  credit_days?: number | null;
+  receivable_account_id?: string | null;
+  receivable_balance_due?: string | null;
+  receivable_credit_balance?: string | null;
+  receivable_status?: string | null;
   change_total?: string;
   notes: string;
   version: number;

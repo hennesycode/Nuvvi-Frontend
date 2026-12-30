@@ -1243,9 +1243,10 @@ export default function PosTerminalPage() {
         totalAmount={moneyResult.total}
         defaultDocumentMode={ctx?.config.default_document_mode || "pos_equivalent"}
         paymentMethods={ctx?.payment_methods || []}
+        customer={customer}
         isSubmitting={checkoutSubmitting}
         errorMessage={checkoutError}
-        onConfirm={async ({ document_mode, payments }) => {
+        onConfirm={async ({ document_mode, payments, credit_amount, credit_due_date }) => {
           if (!selectedRegisterId || checkoutSubmitting) return;
           setCheckoutSubmitting(true);
           setCheckoutError(null);
@@ -1257,6 +1258,7 @@ export default function PosTerminalPage() {
               version: activeSaleVersion,
               document_mode,
               payments,
+              ...(credit_amount ? { credit_amount, credit_due_date } : {}),
               cart: {
                 register_id: selectedRegisterId,
                 customer_id: customer.id,
@@ -1293,9 +1295,13 @@ export default function PosTerminalPage() {
             await queryClient.invalidateQueries({ queryKey: ["pos-terminal-context", companyId] });
             await queryClient.invalidateQueries({ queryKey: ["pos-catalog", companyId] });
             if (res.sale.fiscal_status === "accepted") {
-              inventoryToast.success(`Venta ${res.sale.sale_number || ""} validada (${res.sale.fiscal_number || ""}).`);
+              inventoryToast.success(
+                credit_amount
+                  ? `Venta ${res.sale.sale_number || ""} validada. Saldo en cartera: ${formatMoneyCOP(credit_amount)}.`
+                  : `Venta ${res.sale.sale_number || ""} validada (${res.sale.fiscal_number || ""}).`
+              );
             } else {
-              inventoryToast.info("Cobro registrado en caja. Revisa el seguimiento fiscal.");
+              inventoryToast.info("Venta registrada. Revisa el seguimiento fiscal.");
             }
           } catch (err: unknown) {
             const msg =
