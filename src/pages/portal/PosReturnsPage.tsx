@@ -8,15 +8,13 @@ import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
 import { classifyFiscalRequestError, resolveFiscalFeedback } from "@/utils/fiscalFeedback";
+import {
+  getPosFiscalStatusMeta,
+  getPosInventoryStatusMeta,
+  getPosRefundStatusMeta,
+} from "@/utils/posLabels";
+import { invalidatePosAndReceivables } from "@/utils/queryInvalidation";
 import { posApi, type PosReturn, type PosSale } from "@/services/posApi";
-
-const FISCAL_BADGE: Record<string, { label: string; cls: string }> = {
-  accepted: { label: "Aceptada", cls: "bg-[#F2FBF8] text-[#13795B] border-[#BCE2D5]" },
-  processing: { label: "Procesando", cls: "bg-[#EFF6FC] text-[#1D74C5] border-[#BFDBFE]" },
-  uncertain: { label: "Incierta", cls: "bg-[#FFFBEB] text-[#9A6700] border-[#F2D091]" },
-  rejected: { label: "Rechazada", cls: "bg-[#FFF5F6] text-[#C8374B] border-[#F5C6CD]" },
-  pending: { label: "Pendiente", cls: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]" },
-};
 
 export default function PosReturnsPage() {
   const { portal } = useOutletContext<{ portal?: PortalContextData }>();
@@ -95,7 +93,7 @@ export default function PosReturnsPage() {
     try {
       const res = await posApi.recoverReturnFiscal(companyId, ret.id);
       setDetailReturn(res.pos_return);
-      await queryClient.invalidateQueries({ queryKey: ["pos-returns", companyId] });
+      await invalidatePosAndReceivables(queryClient, companyId);
       const feedback = resolveFiscalFeedback(res.pos_return, {
         label: "Nota POS",
         operation: "reconcile",
@@ -213,7 +211,9 @@ export default function PosReturnsPage() {
                 </tr>
               ) : (
                 (data?.results || []).map((ret) => {
-                  const pill = FISCAL_BADGE[ret.fiscal_status] || FISCAL_BADGE.pending;
+                  const pill = getPosFiscalStatusMeta(ret.fiscal_status);
+                  const refundMeta = getPosRefundStatusMeta(ret.refund_status);
+                  const invMeta = getPosInventoryStatusMeta(ret.inventory_status);
                   return (
                     <tr key={ret.id} className="hover:bg-[#F8FBFE]">
                       <td className="whitespace-nowrap px-3 py-2.5 font-bold text-[#102F4B]">
@@ -240,8 +240,12 @@ export default function PosReturnsPage() {
                       <td className="whitespace-nowrap px-3 py-2.5">
                         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${pill.cls}`}>{pill.label}</span>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 capitalize text-[#4E647B]">{ret.refund_status}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 capitalize text-[#4E647B]">{ret.inventory_status}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${refundMeta.cls}`}>{refundMeta.label}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${invMeta.cls}`}>{invMeta.label}</span>
+                      </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right">
                         <button
                           type="button"
@@ -314,7 +318,7 @@ export default function PosReturnsPage() {
         registerId={activeReg?.id || returnTargetSale?.register_id || ""}
         paymentMethods={ctxQuery.data?.payment_methods || []}
         onCreated={async (ret) => {
-          await queryClient.invalidateQueries({ queryKey: ["pos-returns", companyId] });
+          await invalidatePosAndReceivables(queryClient, companyId);
           setDetailReturn(ret);
         }}
       />
@@ -364,18 +368,24 @@ export default function PosReturnsPage() {
           }
         >
           <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-3">
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#DCE6F0] bg-[#F8FBFE] p-3 sm:grid-cols-3">
               <div>
                 <p className="text-[#64748B]">Estado fiscal</p>
-                <p className="font-bold text-[#102F4B]">{detailReturn.fiscal_status}</p>
+                <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${getPosFiscalStatusMeta(detailReturn.fiscal_status).cls}`}>
+                  {getPosFiscalStatusMeta(detailReturn.fiscal_status).label}
+                </span>
               </div>
               <div>
                 <p className="text-[#64748B]">Reintegro</p>
-                <p className="font-bold text-[#102F4B]">{detailReturn.refund_status}</p>
+                <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${getPosRefundStatusMeta(detailReturn.refund_status).cls}`}>
+                  {getPosRefundStatusMeta(detailReturn.refund_status).label}
+                </span>
               </div>
               <div>
                 <p className="text-[#64748B]">Inventario</p>
-                <p className="font-bold text-[#102F4B]">{detailReturn.inventory_status}</p>
+                <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${getPosInventoryStatusMeta(detailReturn.inventory_status).cls}`}>
+                  {getPosInventoryStatusMeta(detailReturn.inventory_status).label}
+                </span>
               </div>
             </div>
             {detailReturn.cude && (

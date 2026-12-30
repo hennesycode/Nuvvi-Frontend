@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Loader2, Wallet } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { invalidatePosAndReceivables } from "@/utils/queryInvalidation";
 import { posApi } from "@/services/posApi";
 import { receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
 import {
@@ -102,14 +103,7 @@ export function RegisterPaymentModal({ open, companyId, account, onClose, onSucc
         idempotency_key: effectiveKey,
         ...(meansPaymentId === 10 && collectionShiftId ? { collection_shift_id: collectionShiftId } : {}),
       });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["receivables-summary", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-accounts", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-detail", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-by-invoice", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["invoices", companyId] }),
-        queryClient.invalidateQueries({ queryKey: ["pos-open-shifts-for-cartera", companyId] }),
-      ]);
+      await invalidatePosAndReceivables(queryClient, companyId);
       inventoryToast.success(
         `Recaudo ${res.payment.receipt_number} registrado`,
         willBePaid ? "La factura quedó pagada en su totalidad." : `Nuevo saldo pendiente: ${formatMoneyCOP(res.account.balance_due)}.`

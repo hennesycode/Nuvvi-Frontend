@@ -12,6 +12,7 @@ import { InvoiceDetailModal } from "./billing/InvoiceDetailModal";
 import { NoteDetailModal } from "./billing/NoteDetailModal";
 import { NoteFormModal } from "./billing/NoteFormModal";
 import { formatMoneyCOP } from "./billing/money";
+import { formatNoteReasonLabel } from "@/utils/posLabels";
 import type { ElectronicNoteRow, NoteReasonOption, NoteSummary, NoteType } from "./billing/noteTypes";
 
 const PAGE_SIZE = 20;
@@ -214,7 +215,11 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
         <label className="min-w-0 space-y-1 text-xs font-semibold text-[#39566F]">Motivo
           <select value={reason} onChange={(e) => { setReason(e.target.value); setPage(1); }} className={fieldCls}>
             <option value="">Todos</option>
-            {reasons.map((r) => <option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}
+            {reasons.map((r) => (
+              <option key={r.code} value={r.code}>
+                {formatNoteReasonLabel(r.code, r.name, isCredit)}
+              </option>
+            ))}
           </select>
         </label>
         <label className="min-w-0 space-y-1 text-xs font-semibold text-[#39566F]">Desde
@@ -257,7 +262,9 @@ export function NotesPage({ noteType }: { noteType: NoteType }) {
                       <p className="font-bold text-[#102F4B]">{row.customer_name}</p>
                       <p className="text-[11px] text-[#6C8398]">{row.customer_dni}</p>
                     </td>
-                    <td className="p-3.5 max-w-[220px] truncate text-[#39566F]" title={row.correction_name}>{row.correction_code} · {row.correction_name}</td>
+                    <td className="p-3.5 max-w-[220px] truncate text-[#39566F]" title={formatNoteReasonLabel(row.correction_code, row.correction_name, isCredit)}>
+                      {formatNoteReasonLabel(row.correction_code, row.correction_name, isCredit)}
+                    </td>
                     <td className="p-3.5 text-[#526E85]">{new Date(row.created_at).toLocaleDateString("es-CO")}</td>
                     <td className="p-3.5 text-right font-extrabold text-[#102F4B]">{formatMoneyCOP(row.total)}</td>
                     <td className="p-3.5">

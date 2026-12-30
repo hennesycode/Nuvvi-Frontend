@@ -4,6 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { formatMoneyCOP } from "@/pages/portal/billing/money";
 import { inventoryToast } from "@/pages/portal/inventoryToast";
+import { resolveFiscalFeedback } from "@/utils/fiscalFeedback";
 import { posApi, type PosPaymentMethod, type PosReturn, type PosSale } from "@/services/posApi";
 
 type Props = {
@@ -161,7 +162,11 @@ export function PosCreateReturnModal({
             ? [{ payment_method_id: refundMethodId, amount: String(allowedRefundNow), reference: refundReference }]
             : [],
       });
-      inventoryToast.success(`Devolución ${res.pos_return.return_number} registrada.`);
+      const feedback = resolveFiscalFeedback(res.pos_return, {
+        label: `Devolución ${res.pos_return.return_number}`,
+        operation: "emit",
+      });
+      inventoryToast[feedback.toastType](feedback.title, feedback.description);
       onCreated(res.pos_return);
       onClose();
     } catch (err: unknown) {
