@@ -13,10 +13,13 @@ import {
   Printer,
   RefreshCw,
   ShieldCheck,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import apiClient from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
+import { RegisterPaymentModal } from "@/components/receivables/RegisterPaymentModal";
+import { getReceivableStatusMeta, receivablesApi, type ReceivableAccount } from "@/services/receivablesApi";
 import { API_URL } from "@/config/env";
 import { resolvePaymentMeanName } from "@/utils/paymentMeans";
 import { inventoryApiError } from "../inventoryValidation";
@@ -27,7 +30,7 @@ import { NoteFormModal } from "./NoteFormModal";
 import type { AdjustmentKind, InvoiceCommercialSummary, NoteType } from "./noteTypes";
 import { PdfViewer } from "./PdfViewer";
 
-type Tab = "summary" | "invoice" | "documents" | "related" | "emails" | "activity";
+type Tab = "summary" | "invoice" | "cartera" | "documents" | "related" | "emails" | "activity";
 
 type DocumentEntry = {
   id: string;
@@ -123,6 +126,7 @@ type InvoiceDetail = {
 const TABS: { key: Tab; label: string }[] = [
   { key: "summary", label: "Resumen" },
   { key: "invoice", label: "Factura" },
+  { key: "cartera", label: "Cartera" },
   { key: "documents", label: "Documentos" },
   { key: "related", label: "Documentos relacionados" },
   { key: "emails", label: "Envíos" },
@@ -184,7 +188,15 @@ export function InvoiceDetailModal({
   const [printingPdf, setPrintingPdf] = useState(false);
   const [noteModal, setNoteModal] = useState<{ noteType: NoteType; initialAdjustment?: AdjustmentKind } | null>(null);
   const [openNoteId, setOpenNoteId] = useState("");
+  const [payModalOpen, setPayModalOpen] = useState(false);
   const queryClient = useQueryClient();
+
+  const receivableQuery = useQuery({
+    queryKey: ["receivables-by-invoice", companyId, invoiceId],
+    enabled: Boolean(companyId && invoiceId),
+    queryFn: () => receivablesApi.getByInvoice(companyId, invoiceId),
+  });
+  const receivable = receivableQuery.data?.account || null;
 
   const detail = useQuery({
     queryKey: ["invoice-detail", companyId, invoiceId],
@@ -595,6 +607,96 @@ export function InvoiceDetailModal({
           </div>
         )}
 
+        {invoice && tab === "cartera" && (
+          <div className="space-y-4 text-xs">
+            {receivableQuery.isLoading ? (
+              <p className="py-8 text-center text-[#526E85]">Consultando estado de cartera...</p>
+            ) : !receivable ? (
+              <div className="rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-5 text-center">
+                <p className="font-bold text-[#102F4B]">
+                  {invoice.payment_terms === "credit"
+                    ? "La cuenta por cobrar se genera al validar la factura."
+                    : "Esta factura es de contado y no genera cuenta por cobrar."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9ECFA] bg-[#F8FCFF] p-4">
+                  <div className="grid flex-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo a crédito / Abonado</p>
+                      <p className="mt-0.5 font-bold text-[#102F4B]">
+                        {formatMoneyCOP(receivable.original_amount)} ·{" "}
+                        <span className="text-[#178C68]">{formatMoneyCOP(receivable.paid_total)}</span>
+                      </p>
+                      {Number(receivable.initial_cash_paid || 0) > 0 && (
+                        <p className="mt-0.5 text-[10px] text-[#526E85]">
+                          Contado inicial: {formatMoneyCOP(receivable.initial_cash_paid || 0)} (no se descuenta dos veces)
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-[#6C8398]">Saldo pendiente</p>
+                      <p className="mt-0.5 text-lg font-extrabold text-[#102F4B]">{formatMoneyCOP(receivable.balance_due)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-[#6C8398]">Estado y vencimiento</p>
+                      <span className={`mt-0.5 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${getReceivableStatusMeta(receivable.status).cls}`}>
+                        {getReceivableStatusMeta(receivable.status).label}
+                      </span>
+                      <p className="mt-0.5 text-[10px] text-[#6C8398]">Vence: {receivable.due_date}</p>
+                    </div>
+                  </div>
+                  {canWrite && Number(receivable.balance_due) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPayModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D74C5] px-4 py-2 text-xs font-bold text-white hover:bg-[#155FA3]"
+                    >
+                      <Wallet size={14} /> Registrar abono
+                    </button>
+                  )}
+                </div>
+
+                {Number(receivable.credit_balance) > 0 && (
+                  <p className="rounded-xl border border-[#C5DAF7] bg-[#E8F0FE] px-3 py-2 font-semibold text-[#1D74C5]">
+                    Saldo a favor del cliente: {formatMoneyCOP(receivable.credit_balance)}
+                  </p>
+                )}
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#526E85]">Línea de tiempo de pagos y ajustes</p>
+                  {receivable.timeline.map((ev, idx) => (
+                    <div key={`${ev.type}-${ev.at}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-[#EFF6FC] bg-white px-3 py-2">
+                      <div>
+                        <p className="font-bold text-[#102F4B]">{ev.title}</p>
+                        <p className="text-[11px] text-[#526E85]">
+                          {ev.date} · {ev.detail}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`font-bold ${ev.direction === "credit" ? "text-[#178C68]" : "text-[#102F4B]"}`}>
+                          {ev.direction === "credit" ? "− " : "+ "}
+                          {formatMoneyCOP(ev.amount)}
+                        </span>
+                        {ev.type === "payment" && ev.payment_id && (
+                          <button
+                            type="button"
+                            onClick={() => receivablesApi.downloadReceipt(companyId, ev.payment_id!, ev.title.split(" ")[1] || "REC")}
+                            className="rounded-lg border border-[#CFE4F5] px-2 py-1 text-[10px] font-bold text-[#102F4B]"
+                          >
+                            <Download size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {invoice && tab === "emails" && (
           <div className="space-y-3 text-sm">
             {canWrite && invoice.status === "validated" && (
@@ -709,6 +811,19 @@ export function InvoiceDetailModal({
         companyId={companyId}
         canWrite={canWrite}
         onClose={() => setOpenNoteId("")}
+      />
+    )}
+
+    {receivable && (
+      <RegisterPaymentModal
+        open={payModalOpen}
+        companyId={companyId}
+        account={receivable as ReceivableAccount}
+        onClose={() => setPayModalOpen(false)}
+        onSuccess={() => {
+          void receivableQuery.refetch();
+          void detail.refetch();
+        }}
       />
     )}
   </>

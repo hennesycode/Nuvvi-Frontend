@@ -10,6 +10,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  CreditCard,
   Eye,
   FileCheck2,
   FileMinus2,
@@ -154,6 +155,7 @@ const portalSections = [
     title: "Gestión comercial",
     items: [
       { to: "/app/clientes", icon: Users, label: "Clientes" },
+      { to: "/app/cartera", icon: CreditCard, label: "Cartera" },
       { to: "/app/proveedores", icon: Truck, label: "Proveedores" },
     ],
   },
